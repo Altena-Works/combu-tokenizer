@@ -1,12 +1,15 @@
-//! `ctok` — Zero-dependency Pure-Rust CLI for CTOK inference, training, export, KGLY building, and SVG chart rendering.
+//! `ctok` — Zero-dependency Pure-Rust CLI for CTOK CPU & CUDA inference, training, export, KGLY, and SVG charts.
 
 use ctok::{CombuTok, CtokDirBasis};
+use ctok_cuda::{device_count, device_info, CtokCudaEngine};
 use ctok_train::{
-    builder::{build_ctok_v1_64k, build_ctok_v2_64k, build_glyph_from_tokenizer_json, BuildConfig},
+    builder::{build_ctok, build_glyph_from_tokenizer_json, BuildConfig, CtokSize},
     chart::render_fair_dashboard_file,
     export::export_hf_json_to_ctok,
 };
 use std::env;
+use std::fs::File;
+use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
 use std::process;
 use std::time::Instant;
@@ -14,24 +17,35 @@ use std::time::Instant;
 fn usage() -> ! {
     eprintln!(
         "Usage:
-  ctok info     <model.ctok> [model.glyph]
-  ctok encode   <model.ctok> <text>
-  ctok decode   <model.ctok> <id1,id2,...>
-  ctok verify   <model.ctok> [model.glyph]
-  ctok export   <tokenizer.json> <out.ctok> [--version 1|2]
-  ctok chart    <ctok_fair_results.json> <out.svg>
-  ctok glyph    <tokenizer.json> <out.glyph> [--kanji-dims 20] [--kana-dims 8] [--mozc-single-kanji <dir>]
-  ctok train-v1 [--wiki-jsonl <path>] [--wiki-lines 400000] [--mozc-dict <dir>] [--mozc-single-kanji <dir>] [--base-16k <json>] [--qwen-tok <json>] [--out-dir <dir>]
-  ctok train-v2 [--wiki-jsonl <path>] [--wiki-lines 400000] [--mozc-dict <dir>] [--mozc-single-kanji <dir>] [--base-16k <json>] [--qwen-tok <json>] [--out-dir <dir>]"
+  ctok info       <model.ctok> [model.glyph]
+  ctok encode     <model.ctok> [--gpu [--device N]] <text>
+  ctok decode     <model.ctok> <id1,id2,...>
+  ctok verify     <model.ctok> [model.glyph]
+  ctok gpu-info
+  ctok verify-gpu <model.ctok> [--device N] [--file <lines.txt>]
+  ctok gpu-bench  <model.ctok> <lines.txt> [--repeat N] [--iters N] [--device N]
+  ctok export     <tokenizer.json> <out.ctok> [--version 1|2]
+  ctok chart      <ctok_fair_results.json> <out.svg>
+  ctok glyph      <tokenizer.json> <out.glyph> [--kanji-dims 20] [--kana-dims 8] [--mozc-single-kanji <dir>]
+  ctok train      --size 16k|32k|64k [--wiki-jsonl <path>] [--wiki-lines 400000] [--mozc-dict <dir>] [--mozc-single-kanji <dir>] [--base-16k <json>] [--qwen-tok <json>] [--out-dir <dir>]"
     );
     process::exit(2);
 }
 
-fn parse_build_config(args: &[String], default_out: &str) -> BuildConfig {
-    let mut cfg = BuildConfig::default_with_out(PathBuf::from(default_out));
+fn parse_train_args(args: &[String]) -> (CtokSize, BuildConfig) {
+    let mut size = CtokSize::K64;
+    let mut out_dir_override: Option<PathBuf> = None;
+    let mut cfg = BuildConfig::default_with_out(PathBuf::from("models/ctok_64k"));
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
+            "--size" if i + 1 < args.len() => {
+                size = CtokSize::parse(&args[i + 1]).unwrap_or_else(|e| {
+                    eprintln!("Error: {e}");
+                    process::exit(2);
+                });
+                i += 2;
+            }
             "--wiki-jsonl" if i + 1 < args.len() => {
                 cfg.wiki_jsonl = PathBuf::from(&args[i + 1]);
                 i += 2;
@@ -57,13 +71,28 @@ fn parse_build_config(args: &[String], default_out: &str) -> BuildConfig {
                 i += 2;
             }
             "--out-dir" if i + 1 < args.len() => {
-                cfg.out_dir = PathBuf::from(&args[i + 1]);
+                out_dir_override = Some(PathBuf::from(&args[i + 1]));
                 i += 2;
             }
             _ => usage(),
         }
     }
-    cfg
+    cfg.out_dir =
+        out_dir_override.unwrap_or_else(|| PathBuf::from(format!("models/ctok_{}", size.name())));
+    (size, cfg)
+}
+
+fn default_verify_samples() -> Vec<String> {
+    vec![
+        "2026年12月9日の会議で令和8年度予算案について詳細を確認しました。".into(),
+        "髙橋さんと﨑山さんは鷗外の小説について議論し、曖昧な表現を修正した。".into(),
+        "今日 meeting の schedule を共有して PR を review してもらいます。".into(),
+        "    fn foo<'a>(x: &'static str) -> bool {\n        x != \"ok\" && x == \"yes\"\n    }".into(),
+        "I don't think 2026年 is far; we're building zero-dep CTOK!".into(),
+        "ありがとう🎉🚀🦀✨ 𠮷野家で𩸽定食を食べた後に한국어とМоскваを入力。".into(),
+        "   hello  world\t\t日本語 １２３ ￥1,000 -> 100%".into(),
+        "aaa aaaa 日本の会議で取り扱う... ..= <= >= :: && || += // /* */".into(),
+    ]
 }
 
 fn main() {
@@ -74,6 +103,169 @@ fn main() {
     let cmd = args[1].as_str();
 
     match cmd {
+        "gpu-info" => {
+            let cnt = device_count().unwrap_or_else(|e| {
+                eprintln!("Error: {e}");
+                process::exit(1);
+            });
+            println!("CUDA devices: {cnt}");
+            for d in 0..cnt {
+                match device_info(d) {
+                    Ok(info) => println!("  [{d}] {info}"),
+                    Err(e) => eprintln!("  [{d}] Error: {e}"),
+                }
+            }
+            return;
+        }
+        "verify-gpu" => {
+            if args.len() < 3 {
+                usage();
+            }
+            let model_path = &args[2];
+            let mut device_id = 0i32;
+            let mut file_path: Option<PathBuf> = None;
+            let mut i = 3;
+            while i < args.len() {
+                match args[i].as_str() {
+                    "--device" if i + 1 < args.len() => {
+                        device_id = args[i + 1].parse().unwrap_or_else(|_| usage());
+                        i += 2;
+                    }
+                    "--file" if i + 1 < args.len() => {
+                        file_path = Some(PathBuf::from(&args[i + 1]));
+                        i += 2;
+                    }
+                    _ => usage(),
+                }
+            }
+            let cpu = CombuTok::load(model_path).unwrap_or_else(|e| {
+                eprintln!("CPU load error: {e}");
+                process::exit(1);
+            });
+            let gpu = CtokCudaEngine::load(model_path, device_id).unwrap_or_else(|e| {
+                eprintln!("GPU load error: {e}");
+                process::exit(1);
+            });
+            let lines_owned: Vec<String> = if let Some(fp) = file_path {
+                let f = File::open(&fp).unwrap_or_else(|e| {
+                    eprintln!("Error opening {}: {e}", fp.display());
+                    process::exit(1);
+                });
+                BufReader::new(f)
+                    .lines()
+                    .map_while(Result::ok)
+                    .filter(|l| !l.is_empty())
+                    .take(5000)
+                    .collect()
+            } else {
+                default_verify_samples()
+            };
+            let line_refs: Vec<&str> = lines_owned.iter().map(String::as_str).collect();
+            let (gpu_flat, gpu_offs) = gpu.encode_batch(&line_refs).unwrap_or_else(|e| {
+                eprintln!("GPU encode error: {e}");
+                process::exit(1);
+            });
+            let mut total_toks = 0usize;
+            let mut diffs = 0usize;
+            for (li, &s) in line_refs.iter().enumerate() {
+                let cpu_ids: Vec<u16> = if cpu.version >= 4 {
+                    cpu.encode_v2(s).ids
+                } else {
+                    cpu.encode_vec(s).into_iter().map(|x| x as u16).collect()
+                };
+                let g_slice = &gpu_flat[gpu_offs[li] as usize..gpu_offs[li + 1] as usize];
+                total_toks += cpu_ids.len();
+                if cpu_ids.as_slice() != g_slice {
+                    diffs += 1;
+                    if diffs <= 5 {
+                        eprintln!(
+                            "MISMATCH line {li}: {:?}\n  CPU ({}): {:?}\n  GPU ({}): {:?}",
+                            s,
+                            cpu_ids.len(),
+                            cpu_ids,
+                            g_slice.len(),
+                            g_slice
+                        );
+                    }
+                }
+            }
+            let info = device_info(device_id).unwrap_or_default();
+            if diffs == 0 {
+                println!(
+                    "PASS [CPU vs CUDA]: {} (ver={}, V={}) on [{device_id}] {} | {} lines, {} tokens -> 100.000% BIT-EXACT (0 diffs)",
+                    model_path, cpu.version, cpu.vocab_size, info, line_refs.len(), total_toks
+                );
+            } else {
+                eprintln!("FAIL [CPU vs CUDA]: {diffs} mismatched lines");
+                process::exit(1);
+            }
+            return;
+        }
+        "gpu-bench" => {
+            if args.len() < 4 {
+                usage();
+            }
+            let model_path = &args[2];
+            let file_path = &args[3];
+            let mut repeat = 1usize;
+            let mut iters = 20i32;
+            let mut device_id = 0i32;
+            let mut i = 4;
+            while i < args.len() {
+                match args[i].as_str() {
+                    "--repeat" if i + 1 < args.len() => {
+                        repeat = args[i + 1].parse().unwrap_or_else(|_| usage());
+                        i += 2;
+                    }
+                    "--iters" if i + 1 < args.len() => {
+                        iters = args[i + 1].parse().unwrap_or_else(|_| usage());
+                        i += 2;
+                    }
+                    "--device" if i + 1 < args.len() => {
+                        device_id = args[i + 1].parse().unwrap_or_else(|_| usage());
+                        i += 2;
+                    }
+                    _ => usage(),
+                }
+            }
+            let f = File::open(file_path).unwrap_or_else(|e| {
+                eprintln!("Error opening {file_path}: {e}");
+                process::exit(1);
+            });
+            let base: Vec<String> = BufReader::new(f)
+                .lines()
+                .map_while(Result::ok)
+                .filter(|l| !l.is_empty())
+                .collect();
+            let mut refs: Vec<&str> = Vec::with_capacity(base.len() * repeat);
+            for _ in 0..repeat {
+                for s in &base {
+                    refs.push(s.as_str());
+                }
+            }
+            let eng = CtokCudaEngine::load(model_path, device_id).unwrap_or_else(|e| {
+                eprintln!("GPU load error: {e}");
+                process::exit(1);
+            });
+            let info = device_info(device_id).unwrap_or_default();
+            let res = eng.bench_batch(&refs, iters).unwrap_or_else(|e| {
+                eprintln!("GPU bench error: {e}");
+                process::exit(1);
+            });
+            let mb = refs.iter().map(|s| s.len()).sum::<usize>() as f64 / 1_048_576.0;
+            println!(
+                "[CTOK-CUDA] {} (ver={}, V={}) on [{device_id}] {}",
+                model_path,
+                eng.version(),
+                eng.vocab_size(),
+                info
+            );
+            println!(
+                "  Corpus: {} lines ({mb:.2} MB) | GPU-Resident: {:.2} GB/s ({:.1} M tok/s) | PCIe E2E: {:.2} GB/s | total_toks={}",
+                refs.len(), res.gpu_gb_s, res.mtok_s, res.pcie_gb_s, res.total_toks
+            );
+            return;
+        }
         "export" => {
             if args.len() < 4 {
                 usage();
@@ -153,17 +345,9 @@ fn main() {
             }
             return;
         }
-        "train-v1" => {
-            let cfg = parse_build_config(&args[2..], "out/ctok_v1_64k");
-            if let Err(e) = build_ctok_v1_64k(&cfg) {
-                eprintln!("Error: {e}");
-                process::exit(1);
-            }
-            return;
-        }
-        "train-v2" => {
-            let cfg = parse_build_config(&args[2..], "out/ctok_v2_64k");
-            if let Err(e) = build_ctok_v2_64k(&cfg) {
+        "train" => {
+            let (size, cfg) = parse_train_args(&args[2..]);
+            if let Err(e) = build_ctok(size, &cfg) {
                 eprintln!("Error: {e}");
                 process::exit(1);
             }
@@ -204,11 +388,47 @@ fn main() {
             }
         }
         "encode" => {
-            if args.len() < 4 {
+            let mut use_gpu = false;
+            let mut device_id = 0i32;
+            let mut i = 3;
+            while i < args.len() {
+                if args[i] == "--gpu" {
+                    use_gpu = true;
+                    i += 1;
+                } else if args[i] == "--device" && i + 1 < args.len() {
+                    device_id = args[i + 1].parse().unwrap_or_else(|_| usage());
+                    i += 2;
+                } else {
+                    break;
+                }
+            }
+            if i >= args.len() {
                 usage();
             }
-            let text = args[3..].join(" ");
-            if tok.version >= 4 {
+            let text = args[i..].join(" ");
+            if use_gpu {
+                let eng = CtokCudaEngine::load(model_path, device_id).unwrap_or_else(|e| {
+                    eprintln!("GPU load error: {e}");
+                    process::exit(1);
+                });
+                let (ids, _) = eng.encode_batch(&[text.as_str()]).unwrap_or_else(|e| {
+                    eprintln!("GPU encode error: {e}");
+                    process::exit(1);
+                });
+                println!("backend: CUDA device {device_id}");
+                println!("tokens ({}): {:?}", ids.len(), ids);
+                let pieces: Vec<String> = ids
+                    .iter()
+                    .map(|&id| {
+                        if tok.version >= 4 && id == tok.utf8_vec_id {
+                            "<UTF8_VEC>".to_string()
+                        } else {
+                            tok.piece_str(id as usize).to_string()
+                        }
+                    })
+                    .collect();
+                println!("pieces: {:?}", pieces);
+            } else if tok.version >= 4 {
                 let enc = tok.encode_v2(&text);
                 let roundtrip = tok.decode_v2(&enc);
                 println!("tokens ({}): {:?}", enc.ids.len(), enc.ids);
@@ -254,22 +474,16 @@ fn main() {
             println!("{}", tok.decode(&ids));
         }
         "verify" => {
-            let samples = [
-                "2026年12月9日の会議で令和8年度予算案について詳細を確認しました。",
-                "髙橋さんと﨑山さんは鷗外の小説について議論し、曖昧な表現を修正した。",
-                "今日 meeting の schedule を共有して PR を review してもらいます。",
-                "    fn main() {\n        println!(\"hello != world -> ok\");\n    }\n",
-                "ありがとう🎉🚀🦀✨ 𠮷野家で𩸽定食を食べた後に한국어とМоскваを入力。",
-            ];
-            for s in samples {
+            let samples = default_verify_samples();
+            for s in &samples {
                 if tok.version >= 4 {
                     let enc = tok.encode_v2(s);
                     let rt = tok.decode_v2(&enc);
-                    assert_eq!(rt, s, "CTOK v4 roundtrip failed on: {s}");
+                    assert_eq!(rt, *s, "CTOK v4 roundtrip failed on: {s}");
                 } else {
                     let ids = tok.encode_vec(s);
                     let rt = tok.decode(&ids);
-                    assert_eq!(rt, s, "CTOK v{} roundtrip failed on: {s}", tok.version);
+                    assert_eq!(rt, *s, "CTOK v{} roundtrip failed on: {s}", tok.version);
                 }
             }
             if let Some(glyph_path) = args.get(3) {

@@ -1,7 +1,5 @@
-//! Pure-Rust CTOK v1 64K (`ver = 3`), CTOK v2 64K (`ver = 4`), and standalone KGLY builders.
-//!
-//! Replaces `python/build_ctok_v1_64k.py`, `python/build_ctok_v2_64k.py`,
-//! `python/build_combu_jis2_16k.py`, and `python/build_combu_glyph.py`.
+//! Pure-Rust CTOK (`ver = 4`: 0-Ghost BPE + `<UTF8_VEC>` + 4-Subspace `KGLY`) unified builder
+//! for the 3 supported vocabulary sizes: `16k` (`16,384`), `32k` (`32,768`), and `64k` (`65,536`).
 
 use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
@@ -9,16 +7,97 @@ use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use crate::bpe::{
-    add_word_bpe_reachable, add_word_via_merge_chain, find_ghost_tokens, train_weighted_ja_bpe,
-};
-use crate::export::{
-    encode_ctok_v123_bytes, encode_ctok_v4_bytes, write_ctok_v3_tokenizer_json,
-    write_ctok_v4_tokenizer_json,
-};
+use crate::bpe::{add_word_bpe_reachable, find_ghost_tokens, train_weighted_ja_bpe};
+use crate::export::{encode_ctok_v4_bytes, write_ctok_v4_tokenizer_json};
 use crate::glyph::{build_unified_semantic_directional_basis, build_variant_tie_glyph};
 use crate::jis::{enumerate_jis123, is_ascii_en_word, is_cjk_kanji, load_variant_pairs, CODE_OPS};
 use crate::json::JsonValue;
+
+/// Supported CTOK vocabulary size lineup (`16k`, `32k`, `64k`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CtokSize {
+    K16,
+    K32,
+    K64,
+}
+
+impl CtokSize {
+    pub fn parse(s: &str) -> Result<Self, String> {
+        match s.to_ascii_lowercase().as_str() {
+            "16k" | "16384" => Ok(Self::K16),
+            "32k" | "32768" => Ok(Self::K32),
+            "64k" | "65536" => Ok(Self::K64),
+            _ => Err(format!("unsupported CTOK size '{s}' (supported: 16k, 32k, 64k)")),
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::K16 => "16k",
+            Self::K32 => "32k",
+            Self::K64 => "64k",
+        }
+    }
+
+    pub fn vocab_size(self) -> usize {
+        match self {
+            Self::K16 => 16_384,
+            Self::K32 => 32_768,
+            Self::K64 => 65_536,
+        }
+    }
+
+    fn include_jis3(self) -> bool {
+        matches!(self, Self::K32 | Self::K64)
+    }
+
+    fn ja_bpe_merges(self) -> usize {
+        match self {
+            Self::K16 => 5_500,
+            Self::K32 => 12_000,
+            Self::K64 => 20_000,
+        }
+    }
+
+    fn kanken_budget_add(self) -> usize {
+        match self {
+            Self::K16 => 600,
+            Self::K32 => 2_200,
+            Self::K64 => 6_200,
+        }
+    }
+
+    fn en_reserve(self) -> usize {
+        match self {
+            Self::K16 => 2_800,
+            Self::K32 => 9_500,
+            Self::K64 => 30_500,
+        }
+    }
+
+    fn tier0_end(self) -> usize {
+        match self {
+            Self::K16 => 4_096,
+            Self::K32 | Self::K64 => 8_192,
+        }
+    }
+
+    fn tier0_en_quota(self) -> usize {
+        match self {
+            Self::K16 => 500,
+            Self::K32 => 900,
+            Self::K64 => 1_200,
+        }
+    }
+
+    fn tier1_en_quota(self) -> usize {
+        match self {
+            Self::K16 => 800,
+            Self::K32 => 1_500,
+            Self::K64 => 2_000,
+        }
+    }
+}
 
 #[derive(Clone, Debug)]
 pub struct BuildConfig {
@@ -185,6 +264,7 @@ fn collect_base_chars(
     jis1: &[char],
     jis2: &[char],
     jis3: &[char],
+    include_jis3: bool,
     variant_pairs: &HashMap<char, char>,
     base_16k_json: Option<&Path>,
 ) -> HashSet<char> {
@@ -222,8 +302,13 @@ fn collect_base_chars(
             }
         }
     }
-    for &c in jis1.iter().chain(jis2).chain(jis3) {
+    for &c in jis1.iter().chain(jis2) {
         base_set.insert(c);
+    }
+    if include_jis3 {
+        for &c in jis3 {
+            base_set.insert(c);
+        }
     }
     for (&k, &v) in variant_pairs {
         base_set.insert(k);
@@ -232,10 +317,12 @@ fn collect_base_chars(
     base_set
 }
 
-/// Build `CTOK v1 64K` (`ver = 3`, `V = 65,536`) + `ctok_v1_64k.glyph` (`KGLY` 3-subspace).
-pub fn build_ctok_v1_64k(cfg: &BuildConfig) -> Result<(), String> {
+/// Build a unified `CTOK` (`ver = 4`, 0-ghost BPE + `<UTF8_VEC>` + 4-subspace `KGLY`)
+/// for `16k` (`16,384`), `32k` (`32,768`), or `64k` (`65,536`).
+pub fn build_ctok(size: CtokSize, cfg: &BuildConfig) -> Result<(), String> {
     let t0 = Instant::now();
-    const TARGET_V: usize = 65_536;
+    let target_v = size.vocab_size();
+    let max_merges = target_v.min(65_000);
 
     let (jis1, jis2, jis3) = enumerate_jis123();
     let variant_pairs = load_variant_pairs(cfg.mozc_single_kanji_dir.as_deref());
@@ -243,212 +330,26 @@ pub fn build_ctok_v1_64k(cfg: &BuildConfig) -> Result<(), String> {
         &jis1,
         &jis2,
         &jis3,
+        size.include_jis3(),
         &variant_pairs,
         cfg.base_16k_json.as_deref(),
     );
-
-    let (ja_merges, ja_tok_freq, _) = train_weighted_ja_bpe(
-        &cfg.wiki_jsonl,
-        cfg.wiki_lines,
-        &base_set,
-        19_400,
-        120_000,
-        false,
-        0,
-    )?;
-
-    let mut vocab_set: HashSet<String> = ["[PAD]", "[BOS]", "[REV_BOS]", "[EOS]"]
-        .into_iter()
-        .map(String::from)
-        .collect();
-    for b in 0..256usize {
-        vocab_set.insert(format!("<0x{b:02X}>"));
-    }
-    for &c in &base_set {
-        vocab_set.insert(c.to_string());
-    }
-
-    let mut merges_all: Vec<(String, String)> = Vec::new();
-    let mut merge_seen: HashSet<(String, String)> = HashSet::new();
-    for &op in CODE_OPS {
-        add_word_via_merge_chain(op, &mut vocab_set, &mut merges_all, &mut merge_seen, TARGET_V);
-    }
-    for (a, b) in ja_merges {
-        let ab = format!("{a}{b}");
-        if !vocab_set.contains(&ab)
-            && vocab_set.contains(&a)
-            && vocab_set.contains(&b)
-            && vocab_set.len() < TARGET_V
-        {
-            vocab_set.insert(ab);
-            merge_seen.insert((a.clone(), b.clone()));
-            merges_all.push((a, b));
-        }
-    }
-    let ja_after_bpe = vocab_set.len();
-
-    let jis1_set: HashSet<char> = jis1.iter().copied().collect();
-    let jis2_set: HashSet<char> = jis2.iter().copied().collect();
-    let jis3_set: HashSet<char> = jis3.iter().copied().collect();
-
-    let kanken_words = harvest_kanken1_and_mozc_compounds(
-        cfg.mozc_dict_dir.as_deref(),
-        &jis2_set,
-        &jis3_set,
-        &vocab_set,
-        6_200,
-    );
-    let kanken_budget = (TARGET_V - 31_000).min(ja_after_bpe + 6_200);
-    for w in kanken_words {
-        if vocab_set.len() >= kanken_budget {
-            break;
-        }
-        add_word_via_merge_chain(&w, &mut vocab_set, &mut merges_all, &mut merge_seen, kanken_budget);
-    }
-
-    let mut en_word_rank: HashMap<String, usize> = HashMap::new();
-    if let Some(qwen_p) = &cfg.qwen_tok_json {
-        let en_words = harvest_english_oed_and_code(qwen_p, 45_000)?;
-        for (rank_i, w) in en_words.into_iter().enumerate() {
-            en_word_rank.insert(w.clone(), rank_i);
-            if vocab_set.len() >= TARGET_V {
-                break;
-            }
-            add_word_via_merge_chain(&w, &mut vocab_set, &mut merges_all, &mut merge_seen, TARGET_V);
-        }
-    }
-    if vocab_set.len() < TARGET_V {
-        let all_jis: HashSet<char> = jis1_set.union(&jis2_set).copied().collect();
-        let extra = harvest_kanken1_and_mozc_compounds(
-            cfg.mozc_dict_dir.as_deref(),
-            &all_jis,
-            &jis3_set,
-            &vocab_set,
-            15_000,
-        );
-        for w in extra {
-            if vocab_set.len() >= TARGET_V {
-                break;
-            }
-            add_word_via_merge_chain(&w, &mut vocab_set, &mut merges_all, &mut merge_seen, TARGET_V);
-        }
-    }
-    if vocab_set.len() != TARGET_V {
-        return Err(format!(
-            "CTOK v1 64K vocab size mismatch: {} != {TARGET_V} (supply --qwen-tok / --mozc-dict)",
-            vocab_set.len()
-        ));
-    }
-
-    let mut id_to_piece: Vec<String> = Vec::with_capacity(TARGET_V);
-    let mut vocab: HashMap<String, usize> = HashMap::with_capacity(TARGET_V);
-    for sp in ["[PAD]", "[BOS]", "[REV_BOS]", "[EOS]"] {
-        vocab.insert(sp.to_string(), id_to_piece.len());
-        id_to_piece.push(sp.to_string());
-    }
-    for b in 0..256usize {
-        let k = format!("<0x{b:02X}>");
-        vocab.insert(k.clone(), id_to_piece.len());
-        id_to_piece.push(k);
-    }
-
-    let mut rest: Vec<String> = vocab_set
-        .iter()
-        .filter(|t| !vocab.contains_key(*t))
-        .cloned()
-        .collect();
-    let code_ops_set: HashSet<&str> = CODE_OPS.iter().copied().collect();
-    rest.sort_by(|a, b| {
-        let key = |tok: &str| -> (u8, i64) {
-            let f = *ja_tok_freq.get(tok).unwrap_or(&0) as i64;
-            let mut it = tok.chars();
-            let single = match (it.next(), it.next()) {
-                (Some(c), None) => Some(c),
-                _ => None,
-            };
-            if let Some(c) = single {
-                if (c as u32) < 128 || (0x3000..=0x30FF).contains(&(c as u32)) {
-                    return (0, -(f + 10_000_000));
-                }
-            }
-            if code_ops_set.contains(tok) {
-                return (0, -5_000_000);
-            }
-            if f > 0 {
-                return (1, -f);
-            }
-            if let Some(c) = single {
-                if jis1_set.contains(&c) {
-                    return (2, 0);
-                }
-            }
-            if let Some(&r) = en_word_rank.get(tok) {
-                if r < 2500 {
-                    return (2, r as i64);
-                }
-            }
-            if let Some(c) = single {
-                if jis2_set.contains(&c) {
-                    return (3, 0);
-                }
-            }
-            if let Some(&r) = en_word_rank.get(tok) {
-                return (4, r as i64);
-            }
-            (5, tok.chars().count() as i64)
-        };
-        key(a).cmp(&key(b)).then_with(|| a.cmp(b))
-    });
-    for tok in rest {
-        vocab.insert(tok.clone(), id_to_piece.len());
-        id_to_piece.push(tok);
-    }
-
-    fs::create_dir_all(&cfg.out_dir)
-        .map_err(|e| format!("failed to create {}: {e}", cfg.out_dir.display()))?;
-    let ctok_bytes = encode_ctok_v123_bytes(3, &vocab, &id_to_piece, &merges_all)?;
-    let out_ctok = cfg.out_dir.join("ctok_v1_64k.ctok");
-    let out_json = cfg.out_dir.join("tokenizer.json");
-    let out_glyph = cfg.out_dir.join("ctok_v1_64k.glyph");
-    fs::write(&out_ctok, &ctok_bytes)
-        .map_err(|e| format!("failed to write {}: {e}", out_ctok.display()))?;
-    write_ctok_v3_tokenizer_json(&out_json, &id_to_piece, &merges_all)?;
-    build_variant_tie_glyph(&vocab, &id_to_piece, &out_glyph, &variant_pairs, 20, 8)?;
 
     println!(
-        "[DONE CTOK v1 64K] {} ({:.1} KB | V={} merges={}) in {:.1}s",
-        out_ctok.display(),
-        ctok_bytes.len() as f64 / 1024.0,
-        id_to_piece.len(),
-        merges_all.len(),
-        t0.elapsed().as_secs_f64()
-    );
-    Ok(())
-}
-
-/// Build `CTOK v2 64K` (`ver = 4`, `V = 65,536`, 0-ghost BPE, `<UTF8_VEC>`) + 4-Subspace `KGLY`.
-pub fn build_ctok_v2_64k(cfg: &BuildConfig) -> Result<(), String> {
-    let t0 = Instant::now();
-    const TARGET_V: usize = 65_536;
-
-    let (jis1, jis2, jis3) = enumerate_jis123();
-    let variant_pairs = load_variant_pairs(cfg.mozc_single_kanji_dir.as_deref());
-    let base_set = collect_base_chars(
-        &jis1,
-        &jis2,
-        &jis3,
-        &variant_pairs,
-        cfg.base_16k_json.as_deref(),
+        "[CTOK {}] Target V={target_v} | base_chars={} (JIS1-2=100%, JIS3={})",
+        size.name(),
+        base_set.len(),
+        if size.include_jis3() { "100%" } else { "<UTF8_VEC>" }
     );
 
     let (ja_merges, ja_tok_freq, pmi_texts) = train_weighted_ja_bpe(
         &cfg.wiki_jsonl,
         cfg.wiki_lines,
         &base_set,
-        20_000,
+        size.ja_bpe_merges(),
         140_000,
         true,
-        160_000,
+        120_000,
     )?;
 
     let mut vocab_set: HashSet<String> = ["[PAD]", "[BOS]", "[REV_BOS]", "[EOS]", "<UTF8_VEC>"]
@@ -469,8 +370,8 @@ pub fn build_ctok_v2_64k(cfg: &BuildConfig) -> Result<(), String> {
             &mut vocab_set,
             &mut merges_all,
             &mut merge_rank,
-            TARGET_V,
-            65_000,
+            target_v,
+            max_merges,
         );
     }
     for (a, b) in ja_merges {
@@ -478,7 +379,7 @@ pub fn build_ctok_v2_64k(cfg: &BuildConfig) -> Result<(), String> {
         if !vocab_set.contains(&ab)
             && vocab_set.contains(&a)
             && vocab_set.contains(&b)
-            && vocab_set.len() < TARGET_V
+            && vocab_set.len() < target_v
         {
             merge_rank.insert((a.clone(), b.clone()), merges_all.len());
             merges_all.push((a, b));
@@ -496,9 +397,11 @@ pub fn build_ctok_v2_64k(cfg: &BuildConfig) -> Result<(), String> {
         &jis2_set,
         &jis3_set,
         &vocab_set,
-        7_500,
+        size.kanken_budget_add() + 1_500,
     );
-    let kanken_budget = (TARGET_V - 30_500).min(ja_after_bpe + 6_200);
+    let kanken_budget = target_v
+        .saturating_sub(size.en_reserve())
+        .min(ja_after_bpe + size.kanken_budget_add());
     for w in kanken_words {
         if vocab_set.len() >= kanken_budget {
             break;
@@ -510,7 +413,7 @@ pub fn build_ctok_v2_64k(cfg: &BuildConfig) -> Result<(), String> {
             &mut merges_all,
             &mut merge_rank,
             kanken_budget,
-            65_000,
+            max_merges,
         );
     }
 
@@ -519,7 +422,7 @@ pub fn build_ctok_v2_64k(cfg: &BuildConfig) -> Result<(), String> {
         let en_words = harvest_english_oed_and_code(qwen_p, 55_000)?;
         for (rank_i, w) in en_words.into_iter().enumerate() {
             en_word_rank.insert(w.clone(), rank_i);
-            if vocab_set.len() >= TARGET_V {
+            if vocab_set.len() >= target_v {
                 break;
             }
             add_word_bpe_reachable(
@@ -528,12 +431,12 @@ pub fn build_ctok_v2_64k(cfg: &BuildConfig) -> Result<(), String> {
                 &mut vocab_set,
                 &mut merges_all,
                 &mut merge_rank,
-                TARGET_V,
-                65_000,
+                target_v,
+                max_merges,
             );
         }
     }
-    if vocab_set.len() < TARGET_V {
+    if vocab_set.len() < target_v {
         let all_jis: HashSet<char> = jis1_set.union(&jis2_set).copied().collect();
         let extra = harvest_kanken1_and_mozc_compounds(
             cfg.mozc_dict_dir.as_deref(),
@@ -543,7 +446,7 @@ pub fn build_ctok_v2_64k(cfg: &BuildConfig) -> Result<(), String> {
             25_000,
         );
         for w in extra {
-            if vocab_set.len() >= TARGET_V {
+            if vocab_set.len() >= target_v {
                 break;
             }
             add_word_bpe_reachable(
@@ -552,14 +455,15 @@ pub fn build_ctok_v2_64k(cfg: &BuildConfig) -> Result<(), String> {
                 &mut vocab_set,
                 &mut merges_all,
                 &mut merge_rank,
-                TARGET_V,
-                65_000,
+                target_v,
+                max_merges,
             );
         }
     }
-    if vocab_set.len() != TARGET_V {
+    if vocab_set.len() != target_v {
         return Err(format!(
-            "CTOK v2 64K vocab size mismatch: {} != {TARGET_V} (supply --qwen-tok / --mozc-dict)",
+            "CTOK {} vocab size mismatch: {} != {target_v} (supply --qwen-tok / --mozc-dict)",
+            size.name(),
             vocab_set.len()
         ));
     }
@@ -568,15 +472,16 @@ pub fn build_ctok_v2_64k(cfg: &BuildConfig) -> Result<(), String> {
     let ghosts = find_ghost_tokens(&vocab_set, &base_set, &merge_rank);
     if !ghosts.is_empty() {
         return Err(format!(
-            "CTOK v2 Hard Gate FAILED: {} unreachable ghost tokens (first: {:?})",
+            "CTOK {} Hard Gate FAILED: {} unreachable ghost tokens (first: {:?})",
+            size.name(),
             ghosts.len(),
             &ghosts[..ghosts.len().min(5)]
         ));
     }
 
     // Balanced Bilingual Matryoshka Tiering
-    let mut id_to_piece: Vec<String> = Vec::with_capacity(TARGET_V);
-    let mut vocab: HashMap<String, usize> = HashMap::with_capacity(TARGET_V);
+    let mut id_to_piece: Vec<String> = Vec::with_capacity(target_v);
+    let mut vocab: HashMap<String, usize> = HashMap::with_capacity(target_v);
     for sp in ["[PAD]", "[BOS]", "[REV_BOS]", "[EOS]", "<UTF8_VEC>"] {
         vocab.insert(sp.to_string(), id_to_piece.len());
         id_to_piece.push(sp.to_string());
@@ -623,10 +528,13 @@ pub fn build_ctok_v2_64k(cfg: &BuildConfig) -> Result<(), String> {
     jis2_pool.sort();
     tail_pool.sort();
 
-    let tier0_en = 1_200usize.min(en_pool.len());
-    let tier1_en = 2_000usize.min(en_pool.len().saturating_sub(tier0_en));
+    let tier0_en = size.tier0_en_quota().min(en_pool.len());
+    let tier1_en = size
+        .tier1_en_quota()
+        .min(en_pool.len().saturating_sub(tier0_en));
     let t0_fixed = essential.len() + tier0_en;
-    let ja_need_t0 = 8_192usize
+    let ja_need_t0 = size
+        .tier0_end()
         .saturating_sub(id_to_piece.len())
         .saturating_sub(t0_fixed)
         .min(ja_freq_pool.len());
@@ -648,7 +556,7 @@ pub fn build_ctok_v2_64k(cfg: &BuildConfig) -> Result<(), String> {
         push_tok(t);
     }
 
-    let ja_t1_end = (ja_need_t0 + 6_200).min(ja_freq_pool.len());
+    let ja_t1_end = (ja_need_t0 + (size.tier0_end() * 3 / 4)).min(ja_freq_pool.len());
     for (_, t) in &en_pool[tier0_en..tier0_en + tier1_en] {
         push_tok(t);
     }
@@ -681,9 +589,10 @@ pub fn build_ctok_v2_64k(cfg: &BuildConfig) -> Result<(), String> {
         .map_err(|e| format!("failed to create {}: {e}", cfg.out_dir.display()))?;
     let flags = 1u32;
     let ctok_bytes = encode_ctok_v4_bytes(&vocab, &id_to_piece, &merges_all, flags)?;
-    let out_ctok = cfg.out_dir.join("ctok_v2_64k.ctok");
+    let stem = format!("ctok_{}", size.name());
+    let out_ctok = cfg.out_dir.join(format!("{stem}.ctok"));
     let out_json = cfg.out_dir.join("tokenizer.json");
-    let out_glyph = cfg.out_dir.join("ctok_v2_64k.glyph");
+    let out_glyph = cfg.out_dir.join(format!("{stem}.glyph"));
     fs::write(&out_ctok, &ctok_bytes)
         .map_err(|e| format!("failed to write {}: {e}", out_ctok.display()))?;
     write_ctok_v4_tokenizer_json(&out_json, &id_to_piece, &merges_all, flags)?;
@@ -699,7 +608,8 @@ pub fn build_ctok_v2_64k(cfg: &BuildConfig) -> Result<(), String> {
     )?;
 
     println!(
-        "[DONE CTOK v2 64K] {} ({:.1} KB | ver=4 V={} merges={} ghosts=0) in {:.1}s",
+        "[DONE CTOK {}] {} ({:.1} KB | ver=4 V={} merges={} ghosts=0) in {:.1}s",
+        size.name(),
         out_ctok.display(),
         ctok_bytes.len() as f64 / 1024.0,
         id_to_piece.len(),
@@ -758,8 +668,15 @@ mod tests {
     use ctok::{CombuTok, CtokDirBasis};
 
     #[test]
+    fn test_size_lineup_parse() {
+        assert_eq!(CtokSize::parse("16k").unwrap().vocab_size(), 16_384);
+        assert_eq!(CtokSize::parse("32k").unwrap().vocab_size(), 32_768);
+        assert_eq!(CtokSize::parse("64k").unwrap().vocab_size(), 65_536);
+        assert!(CtokSize::parse("12k").is_err());
+    }
+
+    #[test]
     fn test_synthetic_v2_end_to_end_pipeline() {
-        // End-to-end Pure-Rust test: BPE train -> 0-ghost closure -> .ctok v4 -> CombuTok -> KGLY -> CtokDirBasis
         let corpus = [
             "日本の会議で東京の予算案を確認しました。",
             "東京の会議で日本の技術とsystemを確認した。",

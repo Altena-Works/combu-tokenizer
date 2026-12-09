@@ -1364,25 +1364,13 @@ mod tests {
     }
 
     #[test]
-    fn test_bundled_ctok_v1_and_v2_64k_models() {
+    fn test_bundled_ctok_16k_32k_64k_lineup() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let v1_path = root.join("models/ctok_v1_64k/ctok_v1_64k.ctok");
-        let v2_path = root.join("models/ctok_v2_64k/ctok_v2_64k.ctok");
-        let v2_glyph_path = root.join("models/ctok_v2_64k/ctok_v2_64k.glyph");
-        if !v1_path.exists() || !v2_path.exists() {
-            return;
-        }
-
-        let tok1 = CombuTok::load(&v1_path).expect("load bundled CTOK v1 64K");
-        assert_eq!(tok1.version, 3);
-        assert_eq!(tok1.vocab_size, 65_536);
-
-        let tok2 = CombuTok::load(&v2_path).expect("load bundled CTOK v2 64K");
-        assert_eq!(tok2.version, 4);
-        assert_eq!(tok2.vocab_size, 65_536);
-        assert_eq!(tok2.utf8_vec_id, 4);
-        assert_ne!(tok2.flags & 1, 0, "CTOK v2 64K must have 0-ghost direct chunk cache enabled");
-
+        let specs = [
+            ("models/ctok_16k/ctok_16k.ctok", "models/ctok_16k/ctok_16k.glyph", 16_384usize),
+            ("models/ctok_32k/ctok_32k.ctok", "models/ctok_32k/ctok_32k.glyph", 32_768usize),
+            ("models/ctok_64k/ctok_64k.ctok", "models/ctok_64k/ctok_64k.glyph", 65_536usize),
+        ];
         let samples = [
             "2026年12月9日の会議で令和8年度予算案について詳細を確認しました。",
             "髙橋さんと﨑山さんは鷗外の小説について議論し、曖昧な表現を修正した。",
@@ -1390,28 +1378,38 @@ mod tests {
             "    fn foo<'a>(x: &'static str) -> bool {\n        x == \"ok\"\n    }",
             "ありがとう🎉🚀🦀✨ 𠮷野家で𩸽定食を食べた後に한국어とМоскваを入力。",
         ];
-        for s in samples {
-            let ids1 = tok1.encode_vec(s);
-            assert_eq!(tok1.decode(&ids1), s, "v1 64K roundtrip failed on {s}");
-            let enc2 = tok2.encode_v2(s);
-            assert_eq!(tok2.decode_v2(&enc2), s, "v2 64K roundtrip failed on {s}");
-        }
 
-        if v2_glyph_path.exists() {
-            let dir = CtokDirBasis::load(&v2_glyph_path).expect("load bundled CTOK v2 KGLY");
-            assert_eq!(dir.vocab_size, 65_536);
+        for (ctok_rel, glyph_rel, expected_v) in specs {
+            let ctok_p = root.join(ctok_rel);
+            let glyph_p = root.join(glyph_rel);
+            assert!(ctok_p.exists(), "missing lineup model: {}", ctok_p.display());
+            assert!(glyph_p.exists(), "missing lineup glyph: {}", glyph_p.display());
+
+            let tok = CombuTok::load(&ctok_p).expect("load bundled CTOK model");
+            assert_eq!(tok.version, 4);
+            assert_eq!(tok.vocab_size, expected_v);
+            assert_eq!(tok.utf8_vec_id, 4);
+            assert_ne!(tok.flags & 1, 0, "0-ghost direct chunk cache must be enabled");
+
+            for s in samples {
+                let enc = tok.encode_v2(s);
+                assert_eq!(tok.decode_v2(&enc), s, "{ctok_rel} roundtrip failed on {s}");
+            }
+
+            let dir = CtokDirBasis::load(&glyph_p).expect("load bundled KGLY");
+            assert_eq!(dir.vocab_size, expected_v);
             assert_eq!(dir.dim, 32);
-            let enc = tok2.encode_v2("東京🦀");
+            let enc = tok.encode_v2("東京🦀");
             let mut cp_i = 0usize;
             for &tid in &enc.ids {
-                let cp = if tid == tok2.utf8_vec_id {
+                let cp = if tid == tok.utf8_vec_id {
                     let c = enc.utf8_codepoints[cp_i];
                     cp_i += 1;
                     Some(c)
                 } else {
                     None
                 };
-                let v = dir.token_dir_vec(tid, tok2.utf8_vec_id, cp);
+                let v = dir.token_dir_vec(tid, tok.utf8_vec_id, cp);
                 let rms = (v.iter().map(|x| x * x).sum::<f32>() / 32.0).sqrt();
                 assert!(rms.is_finite() && rms > 0.1, "invalid direction vector rms={rms}");
             }

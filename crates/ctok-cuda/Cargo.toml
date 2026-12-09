@@ -1,0 +1,9 @@
+[package]
+name = "ctok-cuda"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Zero-dependency Pure-Rust runtime FFI bridge to CTOK-CUDA Warp-Register BPE GPU library (ctok_cuda.dll / libctok_cuda.so)"
+
+[dependencies]
+ctok = { path = "../ctok" }

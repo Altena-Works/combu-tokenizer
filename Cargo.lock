@@ -11,7 +11,15 @@ name = "ctok-cli"
 version = "0.2.0"
 dependencies = [
  "ctok",
+ "ctok-cuda",
  "ctok-train",
+]
+
+[[package]]
+name = "ctok-cuda"
+version = "0.2.0"
+dependencies = [
+ "ctok",
 ]
 
 [[package]]
