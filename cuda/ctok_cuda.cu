@@ -51,7 +51,30 @@ struct CtokHost {
     std::vector<uint64_t> merge_table;
     uint32_t merge_mask = 0;
     uint32_t merge_shift = 0;
+    // ver >= 5 (DP + SuperToken)
+    std::vector<uint32_t> vocab_offsets;
+    std::vector<uint8_t> vocab_bytes;
+    std::vector<uint64_t> chunk_table;
+    uint32_t chunk_mask = 0;
+    std::vector<uint8_t> first_char_max_len;
 };
+
+__host__ __device__ static inline uint32_t fnv_finalize(uint32_t h) {
+    h ^= h >> 16;
+    h *= 0x7FEB352Du;
+    h ^= h >> 15;
+    h *= 0x846CA68Bu;
+    return h ^ (h >> 16);
+}
+
+__host__ __device__ static inline uint32_t hash_chunk_bytes_dev(const uint8_t* p, uint32_t len) {
+    uint32_t h = 0x811C9DC5u;
+    for (uint32_t i = 0; i < len; ++i) {
+        h ^= (uint32_t)p[i];
+        h *= 0x01000193u;
+    }
+    return fnv_finalize(h);
+}
 
 static inline uint32_t rd_u32(const uint8_t* p, size_t& off) {
     uint32_t v;
@@ -105,7 +128,7 @@ static bool load_ctok_host(const std::string& path, CtokHost& c) {
     if (sz < 28 || memcmp(data.data(), "CTOK", 4) != 0) return false;
     size_t off = 4;
     c.version = rd_u32(data.data(), off);
-    if (c.version < 1 || c.version > 4) return false;
+    if (c.version < 1 || c.version > 5) return false;
     c.vocab_size = rd_u32(data.data(), off);
     c.pad_id = rd_u32(data.data(), off);
     c.bos_id = rd_u32(data.data(), off);
@@ -184,6 +207,46 @@ static bool load_ctok_host(const std::string& path, CtokHost& c) {
             }
             if ((uint32_t)cur == key) break;
             idx = (idx + 1) & c.merge_mask;
+        }
+    }
+
+    if (c.version >= 5) {
+        c.vocab_offsets = voff;
+        c.vocab_bytes.assign(vbytes, vbytes + vlen);
+        c.first_char_max_len.assign(65536, 1);
+        uint32_t kcap = next_pow2(c.vocab_size * 2 + 64);
+        c.chunk_mask = kcap - 1;
+        c.chunk_table.assign(kcap, UINT64_MAX);
+        for (uint32_t tid = 0; tid < c.vocab_size; ++tid) {
+            if (tid == c.pad_id || tid == c.bos_id || tid == c.rev_bos_id || tid == c.eos_id || tid == c.utf8_vec_id) continue;
+            uint32_t s = voff[tid], e = voff[tid + 1];
+            if (e <= s) continue;
+            // Count UTF-8 codepoints and record first-char max len for BMP
+            uint32_t p = s, clen = 0, first_cp = 0;
+            while (p < e) {
+                uint8_t b0 = vbytes[p];
+                uint32_t step = 1, cp = b0;
+                if (b0 < 0x80) { step = 1; cp = b0; }
+                else if ((b0 & 0xE0) == 0xC0 && p + 1 < e) { step = 2; cp = ((b0 & 0x1Fu) << 6) | (vbytes[p + 1] & 0x3Fu); }
+                else if ((b0 & 0xF0) == 0xE0 && p + 2 < e) { step = 3; cp = ((b0 & 0x0Fu) << 12) | ((vbytes[p + 1] & 0x3Fu) << 6) | (vbytes[p + 2] & 0x3Fu); }
+                else if ((b0 & 0xF8) == 0xF0 && p + 3 < e) { step = 4; cp = ((b0 & 0x07u) << 18) | ((vbytes[p + 1] & 0x3Fu) << 12) | ((vbytes[p + 2] & 0x3Fu) << 6) | (vbytes[p + 3] & 0x3Fu); }
+                if (clen == 0) first_cp = cp;
+                clen++;
+                p += step;
+            }
+            if (clen > 1 && first_cp < 65536u) {
+                uint8_t clamped = (uint8_t)(clen > 32u ? 32u : clen);
+                if (clamped > c.first_char_max_len[first_cp]) c.first_char_max_len[first_cp] = clamped;
+            }
+            uint32_t h = hash_chunk_bytes_dev(vbytes + s, e - s);
+            uint32_t idx = h & c.chunk_mask;
+            while (true) {
+                if (c.chunk_table[idx] == UINT64_MAX) {
+                    c.chunk_table[idx] = (uint64_t)h | ((uint64_t)tid << 32);
+                    break;
+                }
+                idx = (idx + 1) & c.chunk_mask;
+            }
         }
     }
     return true;
@@ -500,6 +563,20 @@ __host__ __device__ static inline uint32_t pretok_v4_ascii_next(
     return 1u;
 }
 
+__host__ __device__ static inline bool is_v5_ja_punct(uint32_t c) {
+    switch (c) {
+        case 0x3001u: case 0x3002u: case 0xFF01u: case 0xFF1Fu:
+        case 0x300Cu: case 0x300Du: case 0x300Eu: case 0x300Fu:
+        case 0xFF08u: case 0xFF09u: case 0x3010u: case 0x3011u:
+        case 0x30FBu: case 0xFF1Au:
+            return true;
+        default: return false;
+    }
+}
+__host__ __device__ static inline bool is_v5_ja_run(uint32_t c) {
+    return is_v4_ja_script(c) || is_v5_ja_punct(c);
+}
+
 __host__ __device__ static inline uint32_t pretok_next_chunk(
     const uint8_t* text, uint32_t line_start, uint32_t pos, uint32_t end, uint32_t version, bool at_ls, bool& next_ls
 ) {
@@ -513,6 +590,28 @@ __host__ __device__ static inline uint32_t pretok_next_chunk(
         }
         uint32_t clen = 0;
         uint32_t c0 = next_utf8(text, pos, end, clen);
+        if (version >= 5) {
+            if (is_v5_ja_run(c0)) {
+                uint32_t cur = pos + clen, cnt = 1;
+                while (cur < end && cnt < 32) {
+                    uint32_t l = 0, cp = next_utf8(text, cur, end, l);
+                    if (!is_v5_ja_run(cp)) break;
+                    cur += l; cnt++;
+                }
+                return cur - pos;
+            }
+            if (is_digit_cp(c0) || is_v4_punct_or_symbol(c0)) return clen;
+            if (is_ws_cp(c0)) {
+                uint32_t cur = pos + clen, cnt = 1;
+                while (cur < end && cnt < 8) {
+                    uint32_t l = 0, cp = next_utf8(text, cur, end, l);
+                    if (cp < 128 || !is_ws_cp(cp)) break;
+                    cur += l; cnt++;
+                }
+                return cur - pos;
+            }
+            return clen;
+        }
         if (version >= 4) {
             if (is_digit_cp(c0) || is_v4_punct_or_symbol(c0)) return clen;
             if (is_ws_cp(c0)) {
@@ -851,6 +950,160 @@ __global__ void ctok_bpe_warp_kernel(
     }
 }
 
+__host__ __device__ static inline uint16_t lookup_piece_fnv_dev(
+    const uint8_t* piece, uint32_t plen, uint32_t fnv_state,
+    const uint64_t* __restrict__ chunk_tbl, uint32_t chunk_mask,
+    const uint32_t* __restrict__ voff, const uint8_t* __restrict__ vbytes
+) {
+    uint32_t h = fnv_finalize(fnv_state);
+    uint32_t idx = h & chunk_mask;
+    while (true) {
+        uint64_t entry = chunk_tbl[idx];
+        if (entry == UINT64_MAX) return 0xFFFFu;
+        if ((uint32_t)entry == h) {
+            uint32_t tid = (uint32_t)(entry >> 32);
+            uint32_t vs = voff[tid];
+            uint32_t ve = voff[tid + 1];
+            if (ve - vs == plen) {
+                bool eq = true;
+                for (uint32_t k = 0; k < plen; ++k) {
+                    if (vbytes[vs + k] != piece[k]) { eq = false; break; }
+                }
+                if (eq) return (uint16_t)tid;
+            }
+        }
+        idx = (idx + 1u) & chunk_mask;
+    }
+}
+
+__host__ __device__ static inline uint32_t encode_chunk_dp_common(
+    const uint8_t* text, uint32_t s, uint32_t clen,
+    uint16_t utf8_vec_id,
+    const uint16_t* __restrict__ ascii_lut,
+    const uint64_t* __restrict__ char_tbl, uint32_t char_mask, uint32_t char_shift,
+    const uint64_t* __restrict__ chunk_tbl, uint32_t chunk_mask,
+    const uint32_t* __restrict__ voff, const uint8_t* __restrict__ vbytes,
+    const uint8_t* __restrict__ first_max,
+    uint16_t* out_dst
+) {
+    if (clen == 0) return 0;
+    // Fast path: O(1) whole-chunk lookup
+    {
+        uint32_t h = 0x811C9DC5u;
+        for (uint32_t k = 0; k < clen; ++k) {
+            h ^= (uint32_t)text[s + k];
+            h *= 0x01000193u;
+        }
+        uint16_t whole = lookup_piece_fnv_dev(text + s, clen, h, chunk_tbl, chunk_mask, voff, vbytes);
+        if (whole != 0xFFFFu) {
+            out_dst[0] = whole;
+            return 1u;
+        }
+    }
+
+    uint32_t offs[33];
+    uint32_t cps[32];
+    uint16_t singles[32];
+    uint32_t l = 0;
+    uint32_t p = 0;
+    while (p < clen && l < 32u) {
+        uint32_t step = 0;
+        uint32_t cp = next_utf8(text, s + p, s + clen, step);
+        offs[l] = p;
+        cps[l] = cp;
+        uint16_t tid = lookup_char_tbl(cp, ascii_lut, char_tbl, char_mask, char_shift);
+        singles[l] = (tid != 0xFFFFu) ? tid : utf8_vec_id;
+        l++;
+        p += step;
+    }
+    offs[l] = clen;
+    if (l == 0) return 0;
+    if (l == 1) {
+        out_dst[0] = singles[0];
+        return 1u;
+    }
+
+    uint16_t dp_cost[33];
+    uint8_t dp_len[32];
+    uint16_t dp_tid[32];
+    dp_cost[l] = 0;
+
+    for (int i = (int)l - 1; i >= 0; --i) {
+        uint16_t best_cost = (uint16_t)(1u + dp_cost[i + 1]);
+        uint8_t best_len = 1;
+        uint16_t best_tid = singles[i];
+
+        uint32_t cp0 = cps[i];
+        uint32_t max_l = (cp0 < 65536u) ? (uint32_t)first_max[cp0] : 1u;
+        if (max_l > l - (uint32_t)i) max_l = l - (uint32_t)i;
+
+        if (max_l >= 2u) {
+            uint32_t fnv = 0x811C9DC5u;
+            for (uint32_t b = offs[i]; b < offs[i + 1]; ++b) {
+                fnv ^= (uint32_t)text[s + b];
+                fnv *= 0x01000193u;
+            }
+            for (uint32_t len = 2u; len <= max_l; ++len) {
+                uint32_t b0 = offs[i + len - 1];
+                uint32_t b1 = offs[i + len];
+                for (uint32_t b = b0; b < b1; ++b) {
+                    fnv ^= (uint32_t)text[s + b];
+                    fnv *= 0x01000193u;
+                }
+                uint16_t cand_cost = (uint16_t)(1u + dp_cost[i + len]);
+                if (cand_cost <= best_cost) {
+                    uint16_t tid = lookup_piece_fnv_dev(
+                        text + s + offs[i], b1 - offs[i], fnv,
+                        chunk_tbl, chunk_mask, voff, vbytes
+                    );
+                    if (tid != 0xFFFFu && (cand_cost < best_cost || tid < best_tid)) {
+                        best_cost = cand_cost;
+                        best_len = (uint8_t)len;
+                        best_tid = tid;
+                    }
+                }
+            }
+        }
+        dp_cost[i] = best_cost;
+        dp_len[i] = best_len;
+        dp_tid[i] = best_tid;
+    }
+
+    uint32_t out_n = 0;
+    uint32_t idx = 0;
+    while (idx < l) {
+        out_dst[out_n++] = dp_tid[idx];
+        idx += dp_len[idx];
+    }
+    return out_n;
+}
+
+__global__ void ctok_dp_chunk_kernel(
+    const uint8_t* __restrict__ text,
+    const ChunkDesc* __restrict__ chunks,
+    uint32_t n_chunks,
+    uint16_t utf8_vec_id,
+    const uint16_t* __restrict__ ascii_lut,
+    const uint64_t* __restrict__ char_tbl, uint32_t char_mask, uint32_t char_shift,
+    const uint64_t* __restrict__ chunk_tbl, uint32_t chunk_mask,
+    const uint32_t* __restrict__ voff, const uint8_t* __restrict__ vbytes,
+    const uint8_t* __restrict__ first_max,
+    uint16_t* __restrict__ out_toks,
+    uint32_t* __restrict__ out_lens,
+    uint32_t max_toks_per_chunk
+) {
+    uint32_t cid = blockIdx.x * blockDim.x + threadIdx.x;
+    if (cid >= n_chunks) return;
+    ChunkDesc cd = chunks[cid];
+    uint16_t* dst = out_toks + (size_t)cid * max_toks_per_chunk;
+    out_lens[cid] = encode_chunk_dp_common(
+        text, cd.off, cd.len, utf8_vec_id,
+        ascii_lut, char_tbl, char_mask, char_shift,
+        chunk_tbl, chunk_mask, voff, vbytes, first_max,
+        dst
+    );
+}
+
 // =============================================================================
 // Persistent Engine Handle & C API Implementation
 // =============================================================================
@@ -861,6 +1114,11 @@ struct CtokCudaEngine {
     uint16_t* d_byte = nullptr;
     uint64_t* d_char = nullptr;
     uint64_t* d_merge = nullptr;
+    // ver >= 5 (DP mode)
+    uint32_t* d_voff = nullptr;
+    uint8_t* d_vbytes = nullptr;
+    uint64_t* d_chunk_tbl = nullptr;
+    uint8_t* d_first_max = nullptr;
 };
 
 CTOK_CUDA_API int ctok_cuda_device_count(void) {
@@ -899,6 +1157,19 @@ CTOK_CUDA_API CtokCudaEngine* ctok_cuda_create(const char* ctok_path, int device
     cudaMemcpy(eng->d_byte, eng->host.byte_to_tok, 256 * sizeof(uint16_t), cudaMemcpyHostToDevice);
     cudaMemcpy(eng->d_char, eng->host.char_table.data(), eng->host.char_table.size() * sizeof(uint64_t), cudaMemcpyHostToDevice);
     cudaMemcpy(eng->d_merge, eng->host.merge_table.data(), eng->host.merge_table.size() * sizeof(uint64_t), cudaMemcpyHostToDevice);
+    if (eng->host.version >= 5) {
+        if (cudaMalloc(&eng->d_voff, eng->host.vocab_offsets.size() * sizeof(uint32_t)) != cudaSuccess
+            || cudaMalloc(&eng->d_vbytes, eng->host.vocab_bytes.size() * sizeof(uint8_t)) != cudaSuccess
+            || cudaMalloc(&eng->d_chunk_tbl, eng->host.chunk_table.size() * sizeof(uint64_t)) != cudaSuccess
+            || cudaMalloc(&eng->d_first_max, eng->host.first_char_max_len.size() * sizeof(uint8_t)) != cudaSuccess) {
+            ctok_cuda_destroy(eng);
+            return nullptr;
+        }
+        cudaMemcpy(eng->d_voff, eng->host.vocab_offsets.data(), eng->host.vocab_offsets.size() * sizeof(uint32_t), cudaMemcpyHostToDevice);
+        cudaMemcpy(eng->d_vbytes, eng->host.vocab_bytes.data(), eng->host.vocab_bytes.size() * sizeof(uint8_t), cudaMemcpyHostToDevice);
+        cudaMemcpy(eng->d_chunk_tbl, eng->host.chunk_table.data(), eng->host.chunk_table.size() * sizeof(uint64_t), cudaMemcpyHostToDevice);
+        cudaMemcpy(eng->d_first_max, eng->host.first_char_max_len.data(), eng->host.first_char_max_len.size() * sizeof(uint8_t), cudaMemcpyHostToDevice);
+    }
     return eng;
 }
 
@@ -909,6 +1180,10 @@ CTOK_CUDA_API void ctok_cuda_destroy(CtokCudaEngine* engine) {
     if (engine->d_byte) cudaFree(engine->d_byte);
     if (engine->d_char) cudaFree(engine->d_char);
     if (engine->d_merge) cudaFree(engine->d_merge);
+    if (engine->d_voff) cudaFree(engine->d_voff);
+    if (engine->d_vbytes) cudaFree(engine->d_vbytes);
+    if (engine->d_chunk_tbl) cudaFree(engine->d_chunk_tbl);
+    if (engine->d_first_max) cudaFree(engine->d_first_max);
     delete engine;
 }
 
@@ -1048,13 +1323,25 @@ static int run_ordered(
     ctok_pretok_emit_ordered_kernel<<<blk_l, 256>>>(b.raw, b.lo, b.lcoff, n_lines, ver, b.chunks);
     uint32_t blk_w = (n_chunks + 7) / 8;
     if (n_chunks > 0) {
-        ctok_bpe_warp_kernel<<<blk_w, 256>>>(
-            b.raw, b.chunks, n_chunks, ver, eng->host.utf8_vec_id,
-            eng->d_ascii, eng->d_byte,
-            eng->d_char, eng->host.char_mask, eng->host.char_shift,
-            eng->d_merge, eng->host.merge_mask, eng->host.merge_shift,
-            b.pad, b.clens, mtpc, b.flag
-        );
+        if (ver >= 5) {
+            uint32_t blk_c = (n_chunks + 255) / 256;
+            ctok_dp_chunk_kernel<<<blk_c, 256>>>(
+                b.raw, b.chunks, n_chunks, eng->host.utf8_vec_id,
+                eng->d_ascii,
+                eng->d_char, eng->host.char_mask, eng->host.char_shift,
+                eng->d_chunk_tbl, eng->host.chunk_mask,
+                eng->d_voff, eng->d_vbytes, eng->d_first_max,
+                b.pad, b.clens, mtpc
+            );
+        } else {
+            ctok_bpe_warp_kernel<<<blk_w, 256>>>(
+                b.raw, b.chunks, n_chunks, ver, eng->host.utf8_vec_id,
+                eng->d_ascii, eng->d_byte,
+                eng->d_char, eng->host.char_mask, eng->host.char_shift,
+                eng->d_merge, eng->host.merge_mask, eng->host.merge_shift,
+                b.pad, b.clens, mtpc, b.flag
+            );
+        }
     }
     CUDA_CHECK_RET(exclusive_scan(b, b.clens, b.coffs, n_chunks + 1), -7);
     if (n_chunks > 0) {
@@ -1190,13 +1477,25 @@ CTOK_CUDA_API int ctok_cuda_bench_batch(
                 if (cudaMemsetAsync(d_nc, 0, sizeof(uint32_t)) != cudaSuccess) return -8;
                 ctok_pretok_fast_kernel<<<(n_lines + 255) / 256, 256>>>(b.raw, b.lo, n_lines, ver, b.chunks, d_nc);
                 if (n_chunks > 0) {
-                    ctok_bpe_warp_kernel<<<blk_w, 256>>>(
-                        b.raw, b.chunks, n_chunks, ver, engine->host.utf8_vec_id,
-                        engine->d_ascii, engine->d_byte,
-                        engine->d_char, engine->host.char_mask, engine->host.char_shift,
-                        engine->d_merge, engine->host.merge_mask, engine->host.merge_shift,
-                        b.pad, b.clens, mtpc, b.flag
-                    );
+                    if (ver >= 5) {
+                        uint32_t blk_c = (n_chunks + 255) / 256;
+                        ctok_dp_chunk_kernel<<<blk_c, 256>>>(
+                            b.raw, b.chunks, n_chunks, engine->host.utf8_vec_id,
+                            engine->d_ascii,
+                            engine->d_char, engine->host.char_mask, engine->host.char_shift,
+                            engine->d_chunk_tbl, engine->host.chunk_mask,
+                            engine->d_voff, engine->d_vbytes, engine->d_first_max,
+                            b.pad, b.clens, mtpc
+                        );
+                    } else {
+                        ctok_bpe_warp_kernel<<<blk_w, 256>>>(
+                            b.raw, b.chunks, n_chunks, ver, engine->host.utf8_vec_id,
+                            engine->d_ascii, engine->d_byte,
+                            engine->d_char, engine->host.char_mask, engine->host.char_shift,
+                            engine->d_merge, engine->host.merge_mask, engine->host.merge_shift,
+                            b.pad, b.clens, mtpc, b.flag
+                        );
+                    }
                 }
                 return cudaGetLastError() == cudaSuccess ? 0 : -8;
             };
@@ -1236,6 +1535,21 @@ static void cpu_encode_line(const CtokHost& c, const uint8_t* text, uint32_t s, 
         bool nls = false;
         uint32_t cl = pretok_next_chunk(text, s, p, e, c.version, at_ls, nls);
         at_ls = nls;
+        if (c.version >= 5) {
+            uint16_t dp_buf[32];
+            uint32_t n = encode_chunk_dp_common(
+                text, p, cl, c.utf8_vec_id,
+                c.ascii_to_tok,
+                c.char_table.data(), c.char_mask, c.char_shift,
+                c.chunk_table.data(), c.chunk_mask,
+                c.vocab_offsets.data(), c.vocab_bytes.data(),
+                c.first_char_max_len.data(),
+                dp_buf
+            );
+            for (uint32_t k = 0; k < n; ++k) out.push_back(dp_buf[k]);
+            p += cl;
+            continue;
+        }
         tmp.clear();
         uint32_t cp_pos = p;
         while (cp_pos < p + cl) {

@@ -7,8 +7,8 @@ use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use crate::bpe::{add_word_bpe_reachable, find_ghost_tokens, train_weighted_ja_bpe};
-use crate::export::{encode_ctok_v4_bytes, write_ctok_v4_tokenizer_json};
+use crate::bpe::train_super_dp_ja_vocab;
+use crate::export::encode_ctok_v5_bytes;
 use crate::glyph::{build_unified_semantic_directional_basis, build_variant_tie_glyph};
 use crate::jis::{
     enumerate_jis123, is_ascii_code_or_en_word, is_cjk_kanji, load_variant_pairs, CODE_OPS,
@@ -57,33 +57,33 @@ impl CtokSize {
 
     fn ja_bpe_merges(self) -> usize {
         match self {
-            Self::K16 => 6_600,
-            Self::K32 => 16_500,
-            Self::K64 => 37_500,
+            Self::K16 => 7_200,
+            Self::K32 => 18_500,
+            Self::K64 => 46_000,
         }
     }
 
     fn ja_top_k_chunks(self) -> usize {
         match self {
-            Self::K16 => 300_000,
-            Self::K32 => 400_000,
-            Self::K64 => 450_000,
+            Self::K16 => 350_000,
+            Self::K32 => 450_000,
+            Self::K64 => 550_000,
         }
     }
 
     fn kanken_budget_add(self) -> usize {
         match self {
             Self::K16 => 100,
-            Self::K32 => 500,
-            Self::K64 => 1_200,
+            Self::K32 => 400,
+            Self::K64 => 800,
         }
     }
 
     fn en_reserve(self) -> usize {
         match self {
-            Self::K16 => 2_500,
-            Self::K32 => 7_400,
-            Self::K64 => 18_500,
+            Self::K16 => 2_000,
+            Self::K32 => 5_600,
+            Self::K64 => 10_400,
         }
     }
 
@@ -351,7 +351,6 @@ fn collect_base_chars(
 pub fn build_ctok(size: CtokSize, cfg: &BuildConfig) -> Result<(), String> {
     let t0 = Instant::now();
     let target_v = size.vocab_size();
-    let max_merges = target_v.min(65_000);
 
     let (jis1, jis2, jis3) = enumerate_jis123();
     let variant_pairs = load_variant_pairs(cfg.mozc_single_kanji_dir.as_deref());
@@ -380,14 +379,13 @@ pub fn build_ctok(size: CtokSize, cfg: &BuildConfig) -> Result<(), String> {
         .as_deref()
         .map(|p| vec![(p, cfg.extra_ja_lines)])
         .unwrap_or_default();
-    let (ja_merges, ja_tok_freq, pmi_texts) = train_weighted_ja_bpe(
+    let (ja_super_tokens, ja_tok_freq, pmi_texts) = train_super_dp_ja_vocab(
         &cfg.wiki_jsonl,
         cfg.wiki_lines,
         &extra_corpora,
         &base_set,
         size.ja_bpe_merges(),
         size.ja_top_k_chunks(),
-        true,
         120_000,
     )?;
 
@@ -398,32 +396,16 @@ pub fn build_ctok(size: CtokSize, cfg: &BuildConfig) -> Result<(), String> {
     for &c in &base_set {
         vocab_set.insert(c.to_string());
     }
-
-    let mut merges_all: Vec<(String, String)> = Vec::new();
-    let mut merge_rank: HashMap<(String, String), usize> = HashMap::new();
-
     for &op in CODE_OPS {
-        add_word_bpe_reachable(
-            op,
-            &base_set,
-            &mut vocab_set,
-            &mut merges_all,
-            &mut merge_rank,
-            target_v,
-            max_merges,
-        );
-    }
-    for (a, b) in ja_merges {
-        let ab = format!("{a}{b}");
-        if !vocab_set.contains(&ab)
-            && vocab_set.contains(&a)
-            && vocab_set.contains(&b)
-            && vocab_set.len() < target_v
-        {
-            merge_rank.insert((a.clone(), b.clone()), merges_all.len());
-            merges_all.push((a, b));
-            vocab_set.insert(ab);
+        if vocab_set.len() < target_v {
+            vocab_set.insert(op.to_string());
         }
+    }
+    for tok in ja_super_tokens {
+        if vocab_set.len() >= target_v {
+            break;
+        }
+        vocab_set.insert(tok);
     }
     let ja_after_bpe = vocab_set.len();
 
@@ -445,15 +427,9 @@ pub fn build_ctok(size: CtokSize, cfg: &BuildConfig) -> Result<(), String> {
         if vocab_set.len() >= kanken_budget {
             break;
         }
-        add_word_bpe_reachable(
-            &w,
-            &base_set,
-            &mut vocab_set,
-            &mut merges_all,
-            &mut merge_rank,
-            kanken_budget,
-            max_merges,
-        );
+        if w.chars().all(|c| base_set.contains(&c)) {
+            vocab_set.insert(w);
+        }
     }
 
     let mut en_word_rank: HashMap<String, usize> = HashMap::new();
@@ -464,15 +440,9 @@ pub fn build_ctok(size: CtokSize, cfg: &BuildConfig) -> Result<(), String> {
             if vocab_set.len() >= target_v {
                 break;
             }
-            add_word_bpe_reachable(
-                &w,
-                &base_set,
-                &mut vocab_set,
-                &mut merges_all,
-                &mut merge_rank,
-                target_v,
-                max_merges,
-            );
+            if w.chars().all(|c| base_set.contains(&c)) {
+                vocab_set.insert(w);
+            }
         }
     }
     if vocab_set.len() < target_v {
@@ -488,15 +458,9 @@ pub fn build_ctok(size: CtokSize, cfg: &BuildConfig) -> Result<(), String> {
             if vocab_set.len() >= target_v {
                 break;
             }
-            add_word_bpe_reachable(
-                &w,
-                &base_set,
-                &mut vocab_set,
-                &mut merges_all,
-                &mut merge_rank,
-                target_v,
-                max_merges,
-            );
+            if w.chars().all(|c| base_set.contains(&c)) {
+                vocab_set.insert(w);
+            }
         }
     }
     if vocab_set.len() != target_v {
@@ -504,17 +468,6 @@ pub fn build_ctok(size: CtokSize, cfg: &BuildConfig) -> Result<(), String> {
             "CTOK {} vocab size mismatch: {} != {target_v} (supply --qwen-tok / --mozc-dict)",
             size.name(),
             vocab_set.len()
-        ));
-    }
-
-    // Hard 0-Ghost Gate
-    let ghosts = find_ghost_tokens(&vocab_set, &base_set, &merge_rank);
-    if !ghosts.is_empty() {
-        return Err(format!(
-            "CTOK {} Hard Gate FAILED: {} unreachable ghost tokens (first: {:?})",
-            size.name(),
-            ghosts.len(),
-            &ghosts[..ghosts.len().min(5)]
         ));
     }
 
@@ -626,20 +579,19 @@ pub fn build_ctok(size: CtokSize, cfg: &BuildConfig) -> Result<(), String> {
 
     fs::create_dir_all(&cfg.out_dir)
         .map_err(|e| format!("failed to create {}: {e}", cfg.out_dir.display()))?;
-    let flags = 1u32;
-    let ctok_bytes = encode_ctok_v4_bytes(&vocab, &id_to_piece, &merges_all, flags)?;
+    let flags = 3u32;
+    let ctok_bytes = encode_ctok_v5_bytes(&vocab, &id_to_piece, flags)?;
     let stem = format!("ctok_{}", size.name());
     let out_ctok = cfg.out_dir.join(format!("{stem}.ctok"));
-    let out_json = cfg.out_dir.join("tokenizer.json");
     let out_glyph = cfg.out_dir.join(format!("{stem}.glyph"));
     fs::write(&out_ctok, &ctok_bytes)
         .map_err(|e| format!("failed to write {}: {e}", out_ctok.display()))?;
-    write_ctok_v4_tokenizer_json(&out_json, &id_to_piece, &merges_all, flags)?;
 
+    let empty_merges: Vec<(String, String)> = Vec::new();
     build_unified_semantic_directional_basis(
         &vocab,
         &id_to_piece,
-        &merges_all,
+        &empty_merges,
         &base_set,
         &pmi_texts,
         &variant_pairs,
@@ -647,12 +599,11 @@ pub fn build_ctok(size: CtokSize, cfg: &BuildConfig) -> Result<(), String> {
     )?;
 
     println!(
-        "[DONE CTOK {}] {} ({:.1} KB | ver=4 V={} merges={} ghosts=0) in {:.1}s",
+        "[DONE CTOK {}] {} ({:.1} KB | DP V={} ghosts=0) in {:.1}s",
         size.name(),
         out_ctok.display(),
         ctok_bytes.len() as f64 / 1024.0,
         id_to_piece.len(),
-        merges_all.len(),
         t0.elapsed().as_secs_f64()
     );
     Ok(())
@@ -704,6 +655,8 @@ pub fn build_glyph_from_tokenizer_json<P: AsRef<Path>, Q: AsRef<Path>>(
 mod tests {
     use super::*;
     use crate::bpe::train_bpe_from_weighted_chunks;
+    use crate::bpe::{add_word_bpe_reachable, find_ghost_tokens};
+    use crate::export::encode_ctok_v4_bytes;
     use ctok::{CombuTok, CtokDirBasis};
 
     #[test]

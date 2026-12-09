@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-09",
+  "date": "2026-12-10",
   "harness": "target/cuda/ctok_cuda_bench <model.ctok> <lines.txt> <repeat> <device>  (cuda/ctok_cuda.cu, 3 warmups + 20 timed iterations per mode, host wall clock with device sync)",
   "corpus": {
     "description": "Japanese Wikipedia sentences, one per line, not redistributed. Drawn from the same Wikipedia dump family used for vocabulary training (in-domain, possibly overlapping training text).",
@@ -9,78 +9,78 @@
   },
   "units": "GB/s = 1e9 UTF-8 input bytes per second; M tok/s = 1e6 output tokens per second",
   "modes": {
-    "ordered_gpu_resident": "text already in VRAM; pretok in line order + Warp-BPE + compaction to dense tokens and per-line offsets; output left in VRAM; includes two 4-byte scalar readbacks",
+    "ordered_gpu_resident": "text already in VRAM; pretok in line order + Minimum-Token DP + compaction to dense tokens and per-line offsets; output left in VRAM; includes two 4-byte scalar readbacks",
     "ordered_e2e": "ordered_gpu_resident + pinned-memory H2D of text and line offsets + D2H of ALL dense tokens and per-line offsets (= ctok_cuda_encode_batch minus device allocation and pageable->pinned staging)",
     "unordered_kernels": "reference only: atomicAdd chunk placement (nondeterministic order), padded per-chunk output, no compaction, no transfers; not a usable token stream"
   },
-  "verification": "For every row, the dense tokens returned by the last timed E2E iteration matched the CPU reference for the first 5,000 lines, and `ctok verify-gpu` (Rust CPU vs CUDA, including `encode_batch_v2` / `decode_v2` lossless roundtrip) reported 0 mismatching lines on the same 5,000 JA lines, 1,846 lines of Rust source (`crates/ctok/src/lib.rs`), and 8 mixed JA/EN/code/emoji samples.",
+  "verification": "For every row, the dense tokens returned by the last timed E2E iteration matched the CPU reference for the first 5,000 lines, and `ctok verify-gpu` (Rust CPU vs CUDA, including `encode_batch_v2` / `decode_v2` lossless roundtrip) reported 0 mismatching lines on the same 5,000 JA lines, 2,116 lines of Rust source (`crates/ctok/src/lib.rs`), and 8 mixed JA/EN/code/emoji samples.",
   "host": "AMD Ryzen 9 9950X, Windows 11 x64, CUDA 13.3, driver 621.40",
   "results": [
     {
       "gpu": "NVIDIA GeForce RTX 4080 (sm_89, 76 SMs, 64 MB L2)",
       "model": "ctok_16k",
       "corpus": "ja_wiki x1",
-      "total_tokens": 2949782,
-      "ordered_gpu_resident_gb_s": 5.98,
-      "ordered_gpu_resident_mtok_s": 1327.5,
-      "ordered_e2e_gb_s": 3.54,
-      "ordered_e2e_mtok_s": 784.7,
-      "unordered_kernels_gb_s": 6.8
+      "total_tokens": 2768007,
+      "ordered_gpu_resident_gb_s": 5.23,
+      "ordered_gpu_resident_mtok_s": 1089.8,
+      "ordered_e2e_gb_s": 3.34,
+      "ordered_e2e_mtok_s": 695.7,
+      "unordered_kernels_gb_s": 6.07
     },
     {
       "gpu": "NVIDIA GeForce RTX 4080 (sm_89, 76 SMs, 64 MB L2)",
       "model": "ctok_16k",
       "corpus": "ja_wiki x4",
-      "total_tokens": 11799128,
-      "ordered_gpu_resident_gb_s": 7.1,
-      "ordered_gpu_resident_mtok_s": 1575.2,
-      "ordered_e2e_gb_s": 3.92,
-      "ordered_e2e_mtok_s": 870.1,
-      "unordered_kernels_gb_s": 8.16
+      "total_tokens": 11072028,
+      "ordered_gpu_resident_gb_s": 6.9,
+      "ordered_gpu_resident_mtok_s": 1437.1,
+      "ordered_e2e_gb_s": 3.9,
+      "ordered_e2e_mtok_s": 811.3,
+      "unordered_kernels_gb_s": 7.32
     },
     {
       "gpu": "NVIDIA GeForce RTX 4080 (sm_89, 76 SMs, 64 MB L2)",
       "model": "ctok_32k",
       "corpus": "ja_wiki x1",
-      "total_tokens": 2667425,
-      "ordered_gpu_resident_gb_s": 6.41,
-      "ordered_gpu_resident_mtok_s": 1286.9,
-      "ordered_e2e_gb_s": 3.67,
-      "ordered_e2e_mtok_s": 736.6,
-      "unordered_kernels_gb_s": 7.08
+      "total_tokens": 2423968,
+      "ordered_gpu_resident_gb_s": 5.45,
+      "ordered_gpu_resident_mtok_s": 993.0,
+      "ordered_e2e_gb_s": 3.42,
+      "ordered_e2e_mtok_s": 623.1,
+      "unordered_kernels_gb_s": 5.91
     },
     {
       "gpu": "NVIDIA GeForce RTX 4080 (sm_89, 76 SMs, 64 MB L2)",
       "model": "ctok_32k",
       "corpus": "ja_wiki x4",
-      "total_tokens": 10669700,
-      "ordered_gpu_resident_gb_s": 6.83,
-      "ordered_gpu_resident_mtok_s": 1370.1,
+      "total_tokens": 9695872,
+      "ordered_gpu_resident_gb_s": 6.53,
+      "ordered_gpu_resident_mtok_s": 1190.5,
       "ordered_e2e_gb_s": 3.83,
-      "ordered_e2e_mtok_s": 768.0,
-      "unordered_kernels_gb_s": 7.64
+      "ordered_e2e_mtok_s": 698.6,
+      "unordered_kernels_gb_s": 6.9
     },
     {
       "gpu": "NVIDIA GeForce RTX 4080 (sm_89, 76 SMs, 64 MB L2)",
       "model": "ctok_64k",
       "corpus": "ja_wiki x1",
-      "total_tokens": 2504035,
-      "ordered_gpu_resident_gb_s": 6.3,
-      "ordered_gpu_resident_mtok_s": 1185.7,
-      "ordered_e2e_gb_s": 3.71,
-      "ordered_e2e_mtok_s": 698.2,
-      "unordered_kernels_gb_s": 7.13
+      "total_tokens": 2135508,
+      "ordered_gpu_resident_gb_s": 5.11,
+      "ordered_gpu_resident_mtok_s": 820.7,
+      "ordered_e2e_gb_s": 3.3,
+      "ordered_e2e_mtok_s": 530.2,
+      "unordered_kernels_gb_s": 5.4
     },
     {
       "gpu": "NVIDIA GeForce RTX 4080 (sm_89, 76 SMs, 64 MB L2)",
       "model": "ctok_64k",
       "corpus": "ja_wiki x4",
-      "total_tokens": 10016140,
-      "ordered_gpu_resident_gb_s": 6.7,
-      "ordered_gpu_resident_mtok_s": 1261.8,
-      "ordered_e2e_gb_s": 3.88,
-      "ordered_e2e_mtok_s": 730.0,
-      "unordered_kernels_gb_s": 7.7
+      "total_tokens": 8542032,
+      "ordered_gpu_resident_gb_s": 6.01,
+      "ordered_gpu_resident_mtok_s": 964.9,
+      "ordered_e2e_gb_s": 3.69,
+      "ordered_e2e_mtok_s": 592.1,
+      "unordered_kernels_gb_s": 6.27
     }
   ]
 }

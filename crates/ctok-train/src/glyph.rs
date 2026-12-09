@@ -8,9 +8,10 @@ use std::fs;
 use std::path::Path;
 use std::time::Instant;
 
-use ctok::pretokenize_v4;
+use ctok::{pretokenize_v4, CombuTok, CtokScratch};
 
 use crate::bpe::bpe_sim_str;
+use crate::export::encode_ctok_v5_bytes;
 use crate::jis::{is_hira, is_kanji, is_kata, kana_phonetic_vec};
 use crate::linalg::{randomized_svd_basis, sparse_ppmi_svd, Rng};
 
@@ -549,23 +550,40 @@ pub fn build_unified_semantic_directional_basis<P: AsRef<Path>>(
     let mut total_toks: u64 = 0;
     let mut tids: Vec<u32> = Vec::with_capacity(256);
 
+    let dp_tok = if merges.is_empty() {
+        encode_ctok_v5_bytes(vocab, id2str, 3)
+            .ok()
+            .and_then(|b| CombuTok::from_bytes(&b).ok())
+    } else {
+        None
+    };
+    let mut dp_scratch = CtokScratch::new();
+    let mut dp_enc = ctok::CtokV2Encoded::default();
+
     for txt in pmi_texts {
         tids.clear();
-        for ck in pretokenize_v4(txt) {
-            if let Some(hit) = ck_cache.get(ck) {
-                tids.extend_from_slice(hit);
-            } else if let Some(res) = bpe_sim_str(ck, base_chars, &merge_rank) {
-                let enc: Vec<u32> = res
-                    .iter()
-                    .map(|x| *vocab.get(x).unwrap_or(&4) as u32)
-                    .collect();
-                tids.extend_from_slice(&enc);
-                ck_cache.insert(ck.to_string(), enc);
-            } else {
-                for ch in ck.chars() {
-                    let mut buf = [0u8; 4];
-                    let cs = ch.encode_utf8(&mut buf);
-                    tids.push(*vocab.get(cs).unwrap_or(&4) as u32);
+        if let Some(ref tok) = dp_tok {
+            tok.encode_v2_with_scratch(txt, &mut dp_scratch, &mut dp_enc);
+            for &id in &dp_enc.ids {
+                tids.push(id as u32);
+            }
+        } else {
+            for ck in pretokenize_v4(txt) {
+                if let Some(hit) = ck_cache.get(ck) {
+                    tids.extend_from_slice(hit);
+                } else if let Some(res) = bpe_sim_str(ck, base_chars, &merge_rank) {
+                    let enc: Vec<u32> = res
+                        .iter()
+                        .map(|x| *vocab.get(x).unwrap_or(&4) as u32)
+                        .collect();
+                    tids.extend_from_slice(&enc);
+                    ck_cache.insert(ck.to_string(), enc);
+                } else {
+                    for ch in ck.chars() {
+                        let mut buf = [0u8; 4];
+                        let cs = ch.encode_utf8(&mut buf);
+                        tids.push(*vocab.get(cs).unwrap_or(&4) as u32);
+                    }
                 }
             }
         }

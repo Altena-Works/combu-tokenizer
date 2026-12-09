@@ -653,7 +653,7 @@ mod tests {
             return;
         }
         let tok = CombuTok::load(&model).expect("load ctok_16k");
-        assert_eq!(tok.version, 4);
+        assert!(tok.version >= 4);
         let sample = "東京🦀𠮷野家🚀";
         let mut sc = CtokScratch::new();
         let mut enc = CtokV2Encoded::default();

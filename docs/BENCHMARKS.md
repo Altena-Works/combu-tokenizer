@@ -4,7 +4,7 @@ This page separates two kinds of results:
 
 | Section | Tokenizers | Status |
 |---|---|---|
-| [1](#1-current-lineup-cpu-ctok_16k--32k--64k-ver--4) / [2](#2-current-lineup-cuda-ctok_16k--32k--64k-ver--4) | Published models `ctok_16k`, `ctok_32k`, `ctok_64k` (`ver = 4`) | **Current.** Measured on 2026-12-09 with the harnesses in this repository. |
+| [1](#1-current-lineup-cpu-ctok_16k--32k--64k) / [2](#2-current-lineup-cuda-ctok_16k--32k--64k) | Published models `ctok_16k`, `ctok_32k`, `ctok_64k` | **Current.** Measured on 2026-12-10 with the harnesses in this repository. |
 | [5](#5-legacy-prototype-results-historical-not-the-published-models) | Unreleased prototypes `CTOK-JA-v1 (12k, ver = 1)` and `CTOK-JA-v2 (16k-JIS2, ver = 2)` | **Historical only.** Not the published models; some numbers are known to be invalid (flagged below). |
 
 No number from section 5 describes the published models, and no GPU-vs-GPU speedup is currently
@@ -12,10 +12,12 @@ claimed for them (see [section 4](#4-gpu-vs-gpu-baselines-rapids-blockbpe)).
 
 ---
 
-## 1. Current lineup, CPU (`ctok_16k / 32k / 64k`, `ver = 4`)
+## 1. Current lineup, CPU (`ctok_16k / 32k / 64k`)
+
+![CTOK Tokenizer Benchmark Suite](assets/ctok_benchmark_suite.svg)
 
 Raw data: [`results/ctok_v4_cpu_results.json`](results/ctok_v4_cpu_results.json) ·
-Harness: [`benches/fair-bench`](../benches/fair-bench/src/main.rs)
+Harnesses: [`benches/fair-bench`](../benches/fair-bench/src/main.rs), [`std_tok_bench`](../benches/fair-bench/src/bin/std_tok_bench.rs)
 
 ### Setup
 
@@ -39,24 +41,28 @@ Harness: [`benches/fair-bench`](../benches/fair-bench/src/main.rs)
 
 | Tokenizer | Vocab | 1T (MiB/s) | 4T (MiB/s) | 16T (MiB/s) | 16T (M tok/s) |
 |---|---:|---:|---:|---:|---:|
-| `ctok_16k` | 16,384 | 92.8 | 272.6 | 805.2 | 187.3 |
-| `ctok_32k` | 32,768 | 86.9 | 198.7 | 801.1 | 168.5 |
-| `ctok_64k` | 65,536 | 82.2 | 227.4 | 845.9 | 167.1 |
-| `Qwen3.5-4B` (HF Rust) | 248,070 | 5.2 | 11.4 | 31.8 | 7.2 |
-| `Qwen2.5-3B` (HF Rust) | 151,665 | 5.2 | 11.1 | 32.9 | 9.0 |
+| `ctok_16k` | 16,384 | 32.7 | 114.4 | 426.0 | 93.0 |
+| `ctok_32k` | 32,768 | 27.2 | 104.1 | 375.7 | 71.8 |
+| `ctok_64k` | 65,536 | 24.3 | 85.7 | 308.7 | 52.0 |
+| `LLM-jp-3-100k` (HF Rust) | 99,574 | 7.7 | 20.2 | 55.1 | 10.7 |
+| `CALM3-65k` (HF Rust) | 65,003 | 6.0 | 14.6 | 39.8 | 7.7 |
+| `Qwen3.5-4B` (HF Rust) | 248,070 | 5.0 | 12.4 | 33.5 | 7.6 |
+| `Qwen2.5-3B` (HF Rust) | 151,665 | 5.4 | 12.2 | 34.2 | 9.3 |
 
 ### Single-sentence latency (1 thread, first 10,000 sentences) and cold load
 
 | Tokenizer | p50 (µs) | p95 (µs) | p99 (µs) | File size (KB) | `from_file` median (ms) |
 |---|---:|---:|---:|---:|---:|
-| `ctok_16k` | 1.60 | 4.50 | 77.70 | 204.9 | 0.397 |
-| `ctok_32k` | 1.60 | 3.60 | 4.60 | 482.9 | 1.091 |
-| `ctok_64k` | 1.80 | 3.90 | 5.00 | 1,059.9 | 2.673 |
-| `Qwen3.5-4B` (HF Rust) | 26.40 | 57.80 | 81.00 | 12,507.8 | 351.375 |
-| `Qwen2.5-3B` (HF Rust) | 24.60 | 52.60 | 64.00 | 6,866.8 | 189.509 |
+| `ctok_16k` | 3.70 | 8.30 | 9.90 | 176.8 | 0.489 |
+| `ctok_32k` | 4.00 | 9.10 | 10.80 | 394.7 | 1.200 |
+| `ctok_64k` | 4.80 | 11.20 | 13.40 | 884.6 | 2.913 |
+| `CALM3-65k` (HF Rust) | 21.60 | 44.40 | 54.80 | 3,196.2 | 89.681 |
+| `LLM-jp-3-100k` (HF Rust) | 7.60 | 33.50 | 42.10 | 6,266.0 | 185.326 |
+| `Qwen3.5-4B` (HF Rust) | 25.10 | 54.20 | 67.10 | 12,507.8 | 356.146 |
+| `Qwen2.5-3B` (HF Rust) | 24.80 | 52.50 | 63.90 | 6,866.8 | 216.588 |
 
 Latencies are per-call `Instant` measurements; Windows' timer resolution is 100 ns, so the CTOK
-percentiles are quantized to 0.1 µs (occasional OS scheduler preemption can spike p99 on unpinned runs).
+percentiles are quantized to 0.1 µs.
 
 ### Identical-pipeline JSONL → 256-token shards
 
@@ -64,31 +70,37 @@ Same JSONL reader, string extractor and shard writer for every engine; only the 
 
 | Tokenizer | 1T (MiB/s of JSONL) | 16T (MiB/s of JSONL) |
 |---|---:|---:|
-| `ctok_16k` | 73.9 | 211.1 |
-| `ctok_32k` | 65.2 | 217.5 |
-| `ctok_64k` | 62.0 | 145.3 |
-| `Qwen3.5-4B` (HF Rust) | 4.7 | 30.1 |
-| `Qwen2.5-3B` (HF Rust) | 5.0 | 30.0 |
+| `ctok_16k` | 35.4 | 142.9 |
+| `ctok_32k` | 32.2 | 164.0 |
+| `ctok_64k` | 26.0 | 151.4 |
+| `LLM-jp-3-100k` (HF Rust) | 8.0 | 52.9 |
+| `CALM3-65k` (HF Rust) | 5.9 | 39.7 |
+| `Qwen3.5-4B` (HF Rust) | 4.6 | 34.2 |
+| `Qwen2.5-3B` (HF Rust) | 5.0 | 32.6 |
 
 At 16 threads the shared I/O and serialization dominate, so the gap shrinks relative to encode-only.
 
 ### Compression (characters per token, higher = shorter sequences)
 
-| Tokenizer | JA Wiki (in-domain) | JA General (held-out) | EN prose | Rust source | `<UTF8_VEC>` share (JA-W / JA-G / EN / Rust) |
-|---|---:|---:|---:|---:|---:|
-| `ctok_16k` | 1.567 | 1.511 | 3.129 | 1.844 | 0.01% / 0.03% / 0.01% / 0.13% |
-| `ctok_32k` | 1.733 | 1.667 | 3.666 | 2.047 | 0.01% / 0.03% / 0.01% / 0.14% |
-| `ctok_64k` | 1.846 | 1.770 | 4.127 | 2.179 | 0.01% / 0.03% / 0.01% / 0.15% |
-| `Qwen3.5-4B` | 1.614 | 1.634 | 4.498 | 2.571 | n/a (byte-level BPE) |
-| `Qwen2.5-3B` | 1.339 | 1.348 | 4.491 | 2.568 | n/a (byte-level BPE) |
+| Tokenizer | JA Wiki (in-domain) | JA General (held-out) | EN prose | Rust source | OPUS-100 JA | Rényi $E_{2.5}$ |
+|---|---:|---:|---:|---:|---:|---:|
+| `ctok_16k` | 1.670 (4.80 B/t) | 1.628 (4.72 B/t) | 2.750 | 1.721 | 1.593 | **0.580** |
+| `ctok_32k` | 1.907 (5.49 B/t) | 1.844 (5.34 B/t) | 3.309 | 1.895 | 1.817 | **0.566** |
+| `ctok_64k` | **2.164 (6.23 B/t)** | **2.084 (6.04 B/t)** | 3.621 | 1.997 | **2.020** | **0.550** |
+| `CALM3-65k` | 1.894 (5.45 B/t) | 1.860 (5.39 B/t) | 4.241 | 2.152 | 1.969 | 0.429 |
+| `LLM-jp-3-100k` | 1.880 (5.41 B/t) | 1.815 (5.26 B/t) | 4.311 | 2.273 | 1.960 | 0.430 |
+| `Qwen3.5-4B` | 1.614 (4.64 B/t) | 1.577 (4.57 B/t) | 4.498 | 2.571 | 1.755 | 0.392 |
+| `Qwen2.5-3B` | 1.339 (3.85 B/t) | 1.318 (3.82 B/t) | 4.491 | 2.568 | 1.457 | 0.421 |
 
 Fixed probe phrases (all reported, token counts):
 
 | Tokenizer | `思います` | `あります` | `しました` | `という` | `について` | `ことができます` | `よろしくお願いいたします` | `﨑山髙橋齋藤` |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| `ctok_16k` | 2 | 1 | 1 | 1 | 1 | 3 | 7 | 6 |
-| `ctok_32k` | 1 | 1 | 1 | 1 | 1 | 2 | 6 | 5 |
+| `ctok_16k` | 1 | 1 | 1 | 1 | 1 | 3 | 7 | 6 |
+| `ctok_32k` | 1 | 1 | 1 | 1 | 1 | 2 | 3 | 5 |
 | `ctok_64k` | 1 | 1 | 1 | 1 | 1 | 2 | 3 | 5 |
+| `CALM3-65k` | 1 | 1 | 1 | 1 | 1 | 2 | 3 | 5 |
+| `LLM-jp-3-100k` | 2 | 2 | 2 | 1 | 2 | 3 | 2 | 6 |
 | `Qwen3.5-4B` | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 10 |
 | `Qwen2.5-3B` | 1 | 1 | 1 | 1 | 1 | 1 | 5 | 8 |
 
@@ -139,7 +151,7 @@ and cost grows linearly with input length.
 
 ---
 
-## 2. Current lineup, CUDA (`ctok_16k / 32k / 64k`, `ver = 4`)
+## 2. Current lineup, CUDA (`ctok_16k / 32k / 64k`)
 
 Raw data: [`results/ctok_v4_gpu_results.json`](results/ctok_v4_gpu_results.json) ·
 Harness: `target/cuda/ctok_cuda_bench` built from [`cuda/ctok_cuda.cu`](../cuda/ctok_cuda.cu)
@@ -166,12 +178,12 @@ GB/s = 10^9 UTF-8 input bytes per second. Corpus: the JA Wikipedia file from sec
 
 | GPU | Model | Corpus | ordered E2E (GB/s) | ordered E2E (M tok/s) | ordered GPU-resident (GB/s) | unordered kernels (GB/s) |
 |---|---|---|---:|---:|---:|---:|
-| RTX 4080 | `ctok_16k` | ×1 | 3.54 | 785 | 5.98 | 6.80 |
-| RTX 4080 | `ctok_16k` | ×4 | 3.92 | 870 | 7.10 | 8.16 |
-| RTX 4080 | `ctok_32k` | ×1 | 3.67 | 737 | 6.41 | 7.08 |
-| RTX 4080 | `ctok_32k` | ×4 | 3.83 | 768 | 6.83 | 7.64 |
-| RTX 4080 | `ctok_64k` | ×1 | 3.71 | 698 | 6.30 | 7.13 |
-| RTX 4080 | `ctok_64k` | ×4 | 3.88 | 730 | 6.70 | 7.70 |
+| RTX 4080 | `ctok_16k` | ×1 | 3.34 | 696 | 5.23 | 6.07 |
+| RTX 4080 | `ctok_16k` | ×4 | 3.90 | 811 | 6.90 | 7.32 |
+| RTX 4080 | `ctok_32k` | ×1 | 3.42 | 623 | 5.45 | 5.91 |
+| RTX 4080 | `ctok_32k` | ×4 | 3.83 | 699 | 6.53 | 6.90 |
+| RTX 4080 | `ctok_64k` | ×1 | 3.30 | 530 | 5.11 | 5.40 |
+| RTX 4080 | `ctok_64k` | ×4 | 3.69 | 592 | 6.01 | 6.27 |
 
 Host: Ryzen 9 9950X, Windows 11, CUDA 13.3, driver 621.40 (measured on an idle RTX 4080).
 

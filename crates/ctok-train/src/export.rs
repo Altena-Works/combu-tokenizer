@@ -185,6 +185,53 @@ pub fn encode_ctok_v123_bytes(
     Ok(buf)
 }
 
+/// Serialize a `CTOK` (`ver = 5`) DP + SuperToken binary (`<UTF8_VEC>`, `flags = 3`, `n_merges = 0`).
+pub fn encode_ctok_v5_bytes(
+    vocab: &HashMap<String, usize>,
+    id_to_piece: &[String],
+    flags: u32,
+) -> Result<Vec<u8>, String> {
+    let v = id_to_piece.len();
+    if v == 0 || v > 65_536 {
+        return Err(format!("vocab size {v} out of range 1..=65536"));
+    }
+
+    let pad_id = *vocab.get("[PAD]").unwrap_or(&0) as u32;
+    let bos_id = *vocab.get("[BOS]").unwrap_or(&1) as u32;
+    let rev_bos_id = *vocab.get("[REV_BOS]").unwrap_or(&2) as u32;
+    let eos_id = *vocab.get("[EOS]").unwrap_or(&3) as u32;
+    let utf8_vec_id = *vocab
+        .get("<UTF8_VEC>")
+        .ok_or_else(|| "missing <UTF8_VEC> special token".to_string())?
+        as u32;
+
+    let mut v_offsets: Vec<u32> = Vec::with_capacity(v + 1);
+    let mut v_bytes: Vec<u8> = Vec::new();
+    v_offsets.push(0);
+    for piece in id_to_piece {
+        v_bytes.extend_from_slice(piece.as_bytes());
+        v_offsets.push(v_bytes.len() as u32);
+    }
+
+    let mut buf: Vec<u8> = Vec::with_capacity(44 + (v + 1) * 4 + v_bytes.len());
+    buf.extend_from_slice(b"CTOK");
+    buf.extend_from_slice(&5u32.to_le_bytes());
+    buf.extend_from_slice(&(v as u32).to_le_bytes());
+    buf.extend_from_slice(&pad_id.to_le_bytes());
+    buf.extend_from_slice(&bos_id.to_le_bytes());
+    buf.extend_from_slice(&rev_bos_id.to_le_bytes());
+    buf.extend_from_slice(&eos_id.to_le_bytes());
+    buf.extend_from_slice(&utf8_vec_id.to_le_bytes());
+    buf.extend_from_slice(&flags.to_le_bytes());
+    for &o in &v_offsets {
+        buf.extend_from_slice(&o.to_le_bytes());
+    }
+    buf.extend_from_slice(&(v_bytes.len() as u32).to_le_bytes());
+    buf.extend_from_slice(&v_bytes);
+    buf.extend_from_slice(&0u32.to_le_bytes()); // n_merges = 0 (DP mode)
+    Ok(buf)
+}
+
 /// Serialize a `CTOK v2` (`ver = 4`) binary (with `<UTF8_VEC>` ID and `flags`).
 pub fn encode_ctok_v4_bytes(
     vocab: &HashMap<String, usize>,

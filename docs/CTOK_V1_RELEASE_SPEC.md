@@ -1,4 +1,4 @@
-# CTOK Release Specification (`ver = 4` lineup: 16k / 32k / 64k)
+# CTOK Release Specification (16k / 32k / 64k)
 
 This document describes what the current release contains, the `.ctok` / `.glyph` file formats,
 the pretokenizer, and which release properties are verified and how. Measured performance is in
@@ -10,14 +10,14 @@ the pretokenizer, and which release properties are verified and how. Measured pe
 
 ## 1. Release contents
 
-| Model | `V` | Merges | `.ctok` | `.glyph` (`KGLY`, `V × 32` f32) |
-|---|---:|---:|---:|---:|
-| `models/ctok_16k/` | 16,384 | 9,325 | 209,777 B | 2,097,168 B |
-| `models/ctok_32k/` | 32,768 | 24,556 | 494,494 B | 4,194,320 B |
-| `models/ctok_64k/` | 65,536 | 57,324 | 1,085,338 B | 8,388,624 B |
+| Model | `V` | Mode | `.ctok` | `.glyph` (`KGLY`, `V × 32` f32) |
+|---|---:|---|---:|---:|
+| `models/ctok_16k/` | 16,384 | Minimum-Token DP (`n_merges = 0`) | 176.8 KiB | 2,097,168 B |
+| `models/ctok_32k/` | 32,768 | Minimum-Token DP (`n_merges = 0`) | 394.7 KiB | 4,194,320 B |
+| `models/ctok_64k/` | 65,536 | Minimum-Token DP (`n_merges = 0`) | 884.6 KiB | 8,388,624 B |
 
-All three: `ver = 4`, special tokens `<pad> = 0`, `<bos> = 1`, `<rev_bos> = 2`, `<eos> = 3`,
-`<UTF8_VEC> = 4`, `flags = 1` (whole-chunk lookup table enabled).
+All three: binary format `ver = 5` (DP + SuperToken), special tokens `<pad> = 0`, `<bos> = 1`,
+`<rev_bos> = 2`, `<eos> = 3`, `<UTF8_VEC> = 4`, `flags = 3` (bit 0: piece lookup table, bit 1: DP mode).
 
 Runtimes:
 
