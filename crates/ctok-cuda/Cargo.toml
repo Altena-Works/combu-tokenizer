@@ -5,7 +5,6 @@ edition.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-homepage.workspace = true
 readme.workspace = true
 keywords.workspace = true
 description = "Dependency-free runtime loader (dlopen/LoadLibrary) for the CTOK-CUDA GPU tokenizer library (ctok_cuda.dll / libctok_cuda.so)"

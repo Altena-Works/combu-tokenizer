@@ -91,8 +91,8 @@ impl CtokDirBasis {
             ));
         }
         let mut basis = Vec::with_capacity(vocab_size * dim);
-        for ch in raw[16..].chunks_exact(4) {
-            basis.push(f32::from_le_bytes([ch[0], ch[1], ch[2], ch[3]]));
+        for &ch in raw[16..].as_chunks::<4>().0 {
+            basis.push(f32::from_le_bytes(ch));
         }
         Ok(Self {
             vocab_size,
