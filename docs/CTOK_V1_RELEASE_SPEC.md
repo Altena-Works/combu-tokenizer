@@ -1,68 +1,138 @@
-# `CTOK (v1)` Release Specification — Unified 64K Bilingual (JA + EN + Code) CPU + CUDA Tokenizer
+# CTOK Release Specification (`ver = 4` lineup: 16k / 32k / 64k)
 
-> **Release Policy**: Intermediate internal prototypes (`12k`, `16k-JIS2`) are **NOT released publicly**.  
-> **`CTOK (v1)` is declared complete and releasable ONLY when all 4 pillars below are implemented and verified end-to-end**:
-> 1. **Single Unified `64K` (`V = 65,536`) Bilingual Vocabulary** (JIS Level 1–3 + Kanken Grade-1 compounds + OED core English + Code)
-> 2. **Zero-Regex Branchless FSM Pretokenizer** (`O(N)` worst-case, 100% lossless UTF-8 ByteFallback)
-> 3. **Dual-Backend Bit-Exact Execution**: Pure-Rust CPU (`dashi::tok`) **AND** CUDA GPU Warp-Register BPE (`cuox_ctok_encode`, 100.000% `0`-diff parity)
-> 4. **Peer-Review Fair Benchmarks** (Pure-Rust CPU vs `tokenizers` / `tiktoken-rs`, CUDA GPU vs CPU & `cuOx` zero-copy training, honest multi-domain compression across JA / EN / Code / Mixed)
+This document describes what the current release contains, the `.ctok` / `.glyph` file formats,
+the pretokenizer, and which release properties are verified and how. Measured performance is in
+[`BENCHMARKS.md`](BENCHMARKS.md).
 
----
+> Earlier prototypes (`CTOK-JA-v1` 12k `ver = 1`, `CTOK-JA-v2` 16k-JIS2 `ver = 2`, and a 64K
+> `ver = 3` design) are **not released**. The loaders still accept `ver = 1..=3` files for
+> backward compatibility, but no such model ships in this repository.
 
-## 1. Exact `64K` (`V = 65,536`) Vocabulary Blueprint
+## 1. Release contents
 
-`dashi::tok` packs every BPE merge `(a: u16, b: u16, rank: u16, ab: u16)` into one 64-bit slot (`u64::MAX` empty sentinel). Because `n_merges < 65,535`, **`V = 65,536` (`IDs 0..=65,535`)** is the exact theoretical maximum of the 64-bit flat table with zero struct bloat and zero sentinel collision (verified by `test_ctok_v3_exact_64k_capacity_no_u16_sentinel_collision`).
+| Model | `V` | Merges | `.ctok` | `.glyph` (`KGLY`, `V × 32` f32) |
+|---|---:|---:|---:|---:|
+| `models/ctok_16k/` | 16,384 | 9,325 | 210,419 B | 2,097,168 B |
+| `models/ctok_32k/` | 32,768 | 24,556 | 492,367 B | 4,194,320 B |
+| `models/ctok_64k/` | 65,536 | 57,324 | 1,079,645 B | 8,388,624 B |
 
-| ID Budget | Category | Coverage Requirement |
-|---:|---|---|
-| `4` | Special Tokens | `<pad>`, `<bos>`, `<rev_bos>`, `<eos>` (`0..4`) |
-| `256` | Raw UTF-8 Byte Fallback | `<0x00> .. <0xFF>` — 100.00% lossless roundtrip, zero `<unk>`, zero Unicode normalization |
-| `~460` | ASCII + Kana + Symbols + Code Primitives | Printable ASCII (`95`), Hiragana/Katakana (`~180`), JP/EN punct (`~140`), dedicated indents (`2/4/6/8/12/16` spaces, `\t`, `\r\n`, `\n\n`), multi-char code operators (`== != <= >= -> => :: && || += // /* */ ...`) |
-| **`~8,400`** | **JIS Level 1–3 Complete Kanji + Variants** | **100% 1-token**: JIS X 0208 Level 1 (`2,965`) + Level 2 (`3,390`) + **JIS X 0213 Level 3 (`1,259`)** = `7,614` JIS 1–3 kanji + Mozc/Kanken/CJK Compatibility Variants (`~787` non-overlapping) |
-| **`~25,400`** | **Japanese Subwords + Kanken Grade-1 (`漢検1級相当`) Compounds** | `~19,400` `Combu-SuperBPE` JA subwords (Kanji+Okurigana, IME everyday/news/web) + **`~6,000` Kanken Pre-1st / 1st-Grade compounds & yojijukugo** (1-token resolution) |
-| **`~31,000`** | **Oxford English Dictionary (OED) Core + Tech/Code** | Core OED English vocabulary (Oxford 3000/5000 + top ~22k–25k OED headwords & inflections in `' ' + word` & bare forms, sourced cleanly from open-license lexical lists for Apache-2.0) + programming/technical terms |
-| **`65,536`** | **Total (`CTOK v1` Release Binary)** | `.ctok` `~0.9 MB` (`< 1 MB`), Cold Load `~1.0–1.5 ms`, `dashi::v4` `S_NRM` latency overhead **`+0.00 ms`** ($O(1)$ in $V$) |
+All three: `ver = 4`, special tokens `<pad> = 0`, `<bos> = 1`, `<rev_bos> = 2`, `<eos> = 3`,
+`<UTF8_VEC> = 4`, `flags = 1` (whole-chunk lookup table enabled).
 
----
+Runtimes:
 
-## 2. Unified Zero-Regex Pretokenizer (`dashi::tok` CPU + `cuox_ctok` CUDA Identical FSM)
+| Crate / file | Role | Dependencies |
+|---|---|---|
+| `crates/ctok` | CPU tokenizer (`CombuTok`, `CtokDirBasis`) | `std` only |
+| `crates/ctok-cuda` | Runtime loader for the CUDA library (`dlopen` / `LoadLibraryA`) | `std` + `ctok` |
+| `crates/ctok-train` | Vocabulary builder, `.ctok` / `tokenizer.json` export, `KGLY` builder, SVG renderer | `std` + `ctok` |
+| `crates/ctok-cli` | `ctok`, `pack_corpus_ctok`, `bench_ctok` | workspace crates only |
+| `cuda/ctok_cuda.cu` | CUDA engine with a C ABI (`cuda/ctok_cuda.h`) | CUDA toolkit (incl. CUB) |
 
-1. **Line-Start Indentation Preservation**: Contiguous `[ ]{1,16}` or `[\t]{1,8}` at line start stay standalone (`"    def"` → `["    ", "def"]`).
-2. **Newline Isolation**: `"\r\n"` or `"\n"{1,4}` reset `at_line_start = true` (also serves as independent GPU parallel split boundary!).
-3. **ASCII-Preceded English Contractions**: `'s | 't | 'm | 'd | 're | 've | 'll` only when preceded by ASCII alpha (Rust lifetimes `'a`, `'static` stay intact).
-4. **Conflict-Free Conditional Leading-Space English Attachment**: `' ' + [A-Za-z]+` attaches ONLY before ASCII letters — **0% space duplication on all 8,400 Kanji**.
-5. **IME-Stable Single-Digit `\d`**: ASCII `'0'..='9'` and Fullwidth `'０'..='９'` stay 1 digit per chunk.
-6. **Multi-Char Code Operator Fast-Path**: `== != <= >= -> => :: && || += -= *= /= // /* */ ** << >> ... ..= ?? ?.`
-7. **Strict Chunk Bound (`≤ 32` chars)**: Guarantees $O(N)$ CPU worst-case **AND** 1-warp (32-lane) zero-spill register residency on CUDA GPUs!
+## 2. Vocabulary composition (how it was built)
 
----
+`ctok train --size 16k|32k|64k` (see `crates/ctok-train/src/builder.rs`) assembles:
 
-## 3. Dual-Backend Architecture: Pure-Rust CPU + CUDA GPU (`cuOx`)
+1. 4 special tokens + `<UTF8_VEC>`.
+2. ASCII, kana, punctuation/symbols, indentation runs and multi-character code operators.
+3. Single-character kanji from the bundled JIS lists (`crates/ctok-train/data/jis{1,2,3}.txt`)
+   and variant pairs (`variants.tsv`). Measured single-token coverage of the shipped models:
+   - `ctok_16k`: JIS level 1 2,965/2,965, level 2 3,390/3,390, level 3 107/1,260.
+   - `ctok_32k`, `ctok_64k`: all 2,965 + 3,390 + 1,260 kanji.
+   - All three: 785/785 single characters listed in `variants.tsv`.
+4. Japanese subwords learned by weighted BPE on a Japanese Wikipedia JSONL corpus (`--wiki-jsonl`).
+5. Optional rare-kanji compounds from a Mozc dictionary (`--mozc-dict`): 2–4 kanji entries that
+   contain a JIS level 2/3 kanji, plus low-cost 4-kanji compounds. This is a heuristic proxy for
+   advanced (Kanken grade-1 level) vocabulary, **not** an official Kanken list.
+6. Optional English words / identifiers harvested from the vocabulary of a reference BPE
+   `tokenizer.json` (`--qwen-tok`, e.g. Qwen). Despite some identifiers in the code mentioning
+   "OED", **no Oxford English Dictionary data is used**.
 
-| Backend | Target Use Case | Core Implementation | Performance Target |
-|---|---|---|---|
-| **Pure-Rust CPU** (`dashi::tok`) | Real-time single-keystroke IME (Sweet IME / Meltype), edge CPU inference, zero-GPU environments | Zero-dep Rust, L1 `ascii_to_tok: [u16; 128]`, zero-alloc `CtokScratch`, `u64` flat merge table | `~1–2 µs p50` single sentence · `650–1,400 MB/s` (16T) · `~1.0–1.5 ms` cold load |
-| **CUDA GPU** (`cuox_ctok_encode` + `cuox_bpe_train`) | Bulk corpus packing (`100M–100B` tok), on-GPU zero-copy `cuOx` training, 64K BPE training, cloud batch servers | 32-lane **Warp-Register BPE** (`__shfl_down_sync` min-rank + `__ballot_sync` compaction) + **`2.0 MB` L2-resident `merge_table`** + `__constant__` ASCII/byte LUTs | **`8–20 GB/s`** batch throughput (`12–30×` vs 16T CPU) · **0-copy** on-GPU training |
+Every vocabulary entry is reachable by the merge list ("0-ghost"); this is what makes the
+whole-chunk lookup table valid.
 
----
+### Data provenance
 
-## 4. `CTOK (v1)` Definition of Done (Hard Release Gates)
+The shipped models were trained from Japanese Wikipedia text, the Mozc OSS dictionary data, and
+the vocabulary of a Qwen tokenizer. These upstream sources have their own licenses (e.g.
+Wikipedia: CC BY-SA; Mozc: BSD-3-Clause with additional dictionary-data notices; Qwen: see the
+model card of the release used). The repository's Apache-2.0 license covers the code; users who
+redistribute the model files should review the upstream terms. The exact corpus snapshot is not
+distributed, so retraining reproduces the procedure, not bit-identical files.
 
-- [x] `dashi::tok` zero-regex unified bilingual FSM (`pretokenize_v3`) + L1 `ascii_to_tok` + exact `65,536` `u16` capacity unit-tested (**22/22 PASS**).
-- [x] **GPU-vs-GPU Peer-Review Baseline Measurement on RTX 5070 Ti (`sm_120`, 70 SMs, 48 MB L2)** ([`cuda/ctok_cuda_bench.cu`](../cuda/ctok_cuda_bench.cu), [`cuda/bench_blockbpe_gpu.cu`](../cuda/bench_blockbpe_gpu.cu), [`cuda/bench_rapids_nvtext.py`](../cuda/bench_rapids_nvtext.py)):
-  - **CTOK-CUDA (`0 B stack / 0 B spill`, `40 regs` BPE / `19 regs` pretok, `100.000%` `0`-diff CPU↔GPU parity)**:
-    - `12k (ver=1)`: JA 400k **`6.78 GB/s` (`1.48B tok/s`)** GPU-resident / **`4.28 GB/s`** PCIe E2E
-    - `16k-JIS2 (ver=2)`: JA 400k **`4.69 GB/s` (`974M tok/s`)** GPU-resident / **`3.66 GB/s`** PCIe E2E · EN 14MB **`2.14 GB/s` (`1.57B tok/s`)** GPU-resident / **`1.60 GB/s`** PCIe E2E
-  - **NVIDIA RAPIDS 26.10 `nvtext::wordpiece_tokenize` (GPU WordPiece ceiling, `16k`)**: JA 100k `1.40 GB/s` · JA 400k **`1.92 GB/s`** · EN 14MB **`1.75 GB/s`** → **`CTOK-CUDA` full exact BPE beats NVIDIA GPU WordPiece by `2.44×` (JA) / `1.22×` (EN)!**
-  - **ICML 2025 `BlockBPE` (`gputok_blockbpe_optimized`, no-pretok block BPE, `GPT-2 50k`)**: JA 100k `1.40 GB/s` (`c=128`) / `0.45 GB/s` (`c=512`) · EN 14MB `0.97 GB/s` (`c=128`) / `0.33 GB/s` (`c=512`) / `0.06 GB/s` (`c=2048`) → **`CTOK-CUDA` is `3.4×–10.5×` faster (JA) & `2.2×–6.5×` faster (EN) while preserving exact pretokenization!**
-  - **NVIDIA RAPIDS 26.10 `nvtext::byte_pair_encoding` (Official NVIDIA GPU BPE)**: Same-Vocab `16k-JIS2` JA 100k `0.24 GB/s` (`0.18 GB/s` E2E) · JA 400k **`0.25 GB/s`** (`0.19 GB/s` E2E) · `GPT-2 50k` EN 14MB **`0.13 GB/s`** (`0.11 GB/s` E2E) → **`CTOK-CUDA` is `18.8×` faster GPU-resident & `19.5×` faster E2E on the exact same `16k-JIS2` vocab & GPU!**
-- [ ] **Vocabulary Build (`64K`)**: Compile JIS 1–3 (`7,614` kanji) + variants + Kanken-1 compounds + OED core wordlists & train `CTOK (v1) 64K` (using GPU `cuox_bpe_train`).
-- [ ] **CUDA Engine (`cuox_ctok_encode` Production Integration)**: Port `pretokenize_v3` + 32-lane warp-register BPE into `crates/cuox-kernels` (`pack_corpus_ctok --gpu` & zero-copy `cuOx` trainer stream).
-- [ ] **Bit-Exact Parity Gate**: `100.000%` (`0` diff) token-ID identity between **CPU `dashi::tok`** and **CUDA `cuox_ctok_encode`** across 100k JA + EN + Code + Mixed lines + adversarial Unicode, plus **100.00% lossless roundtrip** and **100.00% 1-token JIS 1–3** coverage.
-- [ ] **Peer-Review Fair Benchmark Suite (CPU-vs-CPU & GPU-vs-GPU)**:
-  - **CPU vs CPU (Same Rust Binary)**: `CTOK (v1) 64K CPU` vs `HF tokenizers v0.21` (`Qwen3.5`, `Llama-3`, `kototok`) & `tiktoken-rs` (`o200k`, `cl100k`) across `1T / 4T / 16T`, single-sentence `p50/p99`, cold load, and multi-domain compression (JA Wiki, JA IME, Kanken-1, EN Prose, Rust/Python Code, Mixed JA+EN).
-  - **GPU vs GPU (Same CUDA GPU — Zero Unfair CPU-Only Claims)**:
-    1. **`NVIDIA RAPIDS cuDF / nvtext::byte_pair_encoding`** (Official NVIDIA CUDA BPE baseline; tested on identical GPU via WSL2/Linux `libcudf` on matched text columns)
-    2. **`BlockBPE` / `gpu-tokenizer` (`gputok_blockbpe`, ICML 2025 ES-FoMo SOTA GPU BPE)** (Academic GPU BPE baseline; directly compares throughput **AND** exact CPU↔GPU parity since `BlockBPE` drops pretokenization while `CTOK` preserves `100.000%` exact bilingual pretokenization!)
-    3. **`NVIDIA nvtext::subword_tokenize`** (GPU WordPiece throughput ceiling reference)
-    - All GPU benchmarks report **both** **GPU-resident (`Compute Only`)** AND **Full PCIe (`H2D + Compute + D2H`)** throughput honestly!
+## 3. File formats (little-endian)
+
+### `.ctok` (`ver = 4`)
+
+| Field | Type |
+|---|---|
+| magic `"CTOK"` | 4 bytes |
+| `ver`, `V`, `pad_id`, `bos_id`, `rev_bos_id`, `eos_id` | 6 × u32 |
+| `utf8_vec_id`, `flags` (bit 0: whole-chunk table valid) | 2 × u32 |
+| vocabulary offsets | (`V` + 1) × u32 |
+| vocabulary byte length, then UTF-8 bytes of all pieces | u32 + bytes |
+| `n_merges` (must be < 65,535), then `n_merges` × (`a`, `b`, `ab`) | u32 + 3 × u16 each; rank = position |
+
+`ver = 1..=3` replace `utf8_vec_id` / `flags` with a 256 × u16 byte-fallback table.
+
+### `.glyph` (`KGLY` v1)
+
+magic `"KGLY"`, `ver = 1`, `V`, `dim = 32` (u32 each), then `V × dim` f32 row-major.
+`CtokDirBasis::token_dir_vec` maps a token (and, for `<UTF8_VEC>`, its codepoint) to a
+32-dim direction vector.
+
+## 4. Encoding semantics
+
+- `encode_v2` / `decode_v2` (use these for `ver = 4`): every codepoint that is not a vocabulary
+  character becomes one `<UTF8_VEC>` token, and its codepoint is appended to `utf8_codepoints`.
+  The pair `(ids, utf8_codepoints)` decodes losslessly. No Unicode normalization is applied.
+- `encode` returns IDs only; for `ver = 4` it drops the `<UTF8_VEC>` codepoints and is therefore
+  lossy on out-of-vocabulary characters. `pack_corpus_ctok` currently uses this path (see its
+  module docs).
+- No special tokens are added by either call.
+
+### Pretokenizer (`ver = 4`, zero-regex FSM)
+
+Identical rules are implemented in Rust (`pretokenize_v4_next`) and CUDA (`pretok_next_chunk`).
+
+ASCII bytes:
+
+1. At line start, runs of spaces (≤ 16) or tabs (≤ 8) form one chunk.
+2. `"\r\n"`, `"\r"`, or 1–4 `"\n"` form one chunk and reset the line-start state.
+3. `'s 't 'm 'd 're 've 'll` (case-insensitive) after an ASCII letter and not followed by a letter.
+4. A space followed by ASCII letters attaches to the word (`" word"`, ≤ 32 bytes).
+5. Other space/tab runs (≤ 16); a trailing space before a letter is left for rule 4.
+6. ASCII letter runs (≤ 32); single ASCII digits.
+7. Operators `... ..= == != <= >= -> => :: && || += -= *= /= // /* */ ** << >> ?? ?.`; otherwise 1 byte.
+
+Non-ASCII codepoints:
+
+8. Digits (incl. full-width) and listed punctuation/symbols: one codepoint per chunk.
+9. Non-ASCII whitespace runs (≤ 8 codepoints).
+10. Japanese-script runs (hiragana, katakana incl. half-width, CJK incl. Ext-A..Ext-H range up to
+    U+323AF, compatibility ideographs, `ー 々 〆 ヵ ヶ ヽ ヾ ゝ ゞ`) of ≤ 32 codepoints.
+11. Anything else: one codepoint per chunk.
+
+Consequence: every chunk has at most 32 initial tokens, which bounds per-chunk BPE work on CPU and
+lets one CUDA warp process one chunk.
+
+## 5. Release properties and how they are verified
+
+| Property | Verification | Where |
+|---|---|---|
+| Models load; `ver = 4`, `V`, special IDs, `flags` as above; roundtrip on mixed samples; `KGLY` shape | `cargo test --workspace` (`test_bundled_ctok_16k_32k_64k_lineup`) | CI |
+| `cargo clippy -D warnings`, `cargo fmt --check` clean; no external crates | CI | CI |
+| Lossless roundtrip on 100k JA sentences + 8 adversarial Unicode cases | `benches/fair-bench` | [`BENCHMARKS.md` §1](BENCHMARKS.md) |
+| JIS coverage numbers in §2 | Direct check of single-codepoint vocabulary entries against the bundled lists | this document |
+| CPU ↔ CUDA token-ID identity | `ctok verify-gpu` (Rust CPU vs CUDA) on 5,000 JA lines + 8 mixed samples per model: 0 mismatches | [`BENCHMARKS.md` §2](BENCHMARKS.md); requires a CUDA GPU, not run in CI |
+
+Not verified / out of scope for this release:
+
+- CPU ↔ CUDA identity beyond the inputs listed above (no fuzzing; English/code coverage is
+  limited to the 8 mixed samples).
+- The CUDA library is built and tested on Windows only; the Linux build command in the README is
+  provided but untested.
+- `KGLY` glyph features are rasterized with Win32 GDI. On other platforms `ctok glyph` / `ctok train`
+  fall back to deterministic pseudo-random bitmaps, so glyph-derived dimensions built there are
+  not meaningful and differ from the shipped `.glyph` files.
+- No GPU-vs-GPU comparison against other tokenizers has been run for the `ver = 4` models.

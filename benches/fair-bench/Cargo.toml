@@ -2,7 +2,9 @@
 name = "ctok-fair-bench"
 version = "0.1.0"
 edition = "2021"
-description = "Adversarial peer-review fair benchmark comparing Pure-Rust ctok (CTOK v1/v2) vs native Rust HuggingFace tokenizers crate under identical conditions"
+description = "Same-process CPU benchmark of ctok against the Rust Hugging Face tokenizers crate"
+license = "Apache-2.0"
+publish = false
 
 [workspace]
 

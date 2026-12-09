@@ -14,6 +14,9 @@ exclude = [
 version = "0.2.0"
 edition = "2021"
 license = "Apache-2.0"
+authors = ["4ltena / Combu-IME Contributors"]
+readme = "README.md"
+keywords = ["tokenizer", "bpe", "japanese", "nlp", "cuda"]
 
 [profile.release]
 opt-level = 3

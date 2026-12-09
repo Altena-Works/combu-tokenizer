@@ -39,10 +39,9 @@ type FnBenchBatch = unsafe extern "C" fn(
     *const u32,
     u32,
     c_int,
-    *mut f64,
-    *mut f64,
-    *mut f64,
-    *mut u64,
+    *mut CudaBenchResult,
+    *mut u16,
+    u32,
 ) -> c_int;
 
 struct CudaApi {
@@ -116,7 +115,11 @@ fn candidate_lib_paths() -> Vec<PathBuf> {
             }
         }
     }
-    paths.push(PathBuf::from("target").join("cuda").join(dynlib::LIB_FILENAME));
+    paths.push(
+        PathBuf::from("target")
+            .join("cuda")
+            .join(dynlib::LIB_FILENAME),
+    );
     paths.push(PathBuf::from(dynlib::LIB_FILENAME));
     paths
 }
@@ -139,7 +142,8 @@ fn load_api() -> Result<&'static CudaApi, String> {
         if handle.is_null() {
             return Err(format!(
                 "failed to load {} (run `cuda/build_cuda.ps1` first). Tried: {:?}",
-                dynlib::LIB_FILENAME, tried
+                dynlib::LIB_FILENAME,
+                tried
             ));
         }
 
@@ -148,7 +152,11 @@ fn load_api() -> Result<&'static CudaApi, String> {
                 let cs = CString::new($name).unwrap();
                 let p = unsafe { dynlib::sym(handle, &cs) };
                 if p.is_null() {
-                    return Err(format!("missing symbol '{}' in {}", $name, dynlib::LIB_FILENAME));
+                    return Err(format!(
+                        "missing symbol '{}' in {}",
+                        $name,
+                        dynlib::LIB_FILENAME
+                    ));
                 }
                 unsafe { std::mem::transmute::<*mut c_void, $ty>(p) }
             }};
@@ -171,13 +179,19 @@ fn load_api() -> Result<&'static CudaApi, String> {
 
 pub fn device_count() -> Result<i32, String> {
     let api = load_api()?;
-    Ok(unsafe { (api.device_count)() } as i32)
+    Ok(unsafe { (api.device_count)() })
 }
 
 pub fn device_info(device_id: i32) -> Result<String, String> {
     let api = load_api()?;
     let mut buf = [0u8; 256];
-    let rc = unsafe { (api.device_info)(device_id as c_int, buf.as_mut_ptr() as *mut c_char, buf.len()) };
+    let rc = unsafe {
+        (api.device_info)(
+            device_id as c_int,
+            buf.as_mut_ptr() as *mut c_char,
+            buf.len(),
+        )
+    };
     if rc != 0 {
         return Err(format!("CUDA device {device_id} not available (rc={rc})"));
     }
@@ -185,12 +199,21 @@ pub fn device_info(device_id: i32) -> Result<String, String> {
     Ok(cs.to_string_lossy().into_owned())
 }
 
-#[derive(Clone, Debug)]
+/// Mirror of `CtokCudaBenchStats` in `cuda/ctok_cuda.h` (see that header for the exact
+/// definition of each measurement; throughputs are decimal GB/s of UTF-8 input).
+#[repr(C)]
+#[derive(Clone, Debug, Default)]
 pub struct CudaBenchResult {
-    pub gpu_gb_s: f64,
-    pub pcie_gb_s: f64,
-    pub mtok_s: f64,
+    /// Line-ordered pipeline with text already in VRAM; dense tokens stay in VRAM.
+    pub ordered_gpu_resident_gb_s: f64,
+    pub ordered_gpu_resident_mtok_s: f64,
+    /// Same pipeline plus pinned H2D of the text and D2H of all tokens + line offsets.
+    pub ordered_e2e_gb_s: f64,
+    pub ordered_e2e_mtok_s: f64,
+    /// Kernel-only reference (unordered chunk placement, padded output, no transfers).
+    pub unordered_kernel_gb_s: f64,
     pub total_toks: u64,
+    pub iters: u32,
 }
 
 pub struct CtokCudaEngine {
@@ -205,7 +228,9 @@ impl CtokCudaEngine {
         let cs = CString::new(p_str.clone()).map_err(|_| "path contains NUL byte".to_string())?;
         let raw = unsafe { (api.create)(cs.as_ptr(), device_id as c_int) };
         if raw.is_null() {
-            return Err(format!("ctok_cuda_create failed for '{p_str}' on device {device_id}"));
+            return Err(format!(
+                "ctok_cuda_create failed for '{p_str}' on device {device_id}"
+            ));
         }
         Ok(Self { api, raw })
     }
@@ -283,10 +308,7 @@ impl CtokCudaEngine {
             utf8.extend_from_slice(s.as_bytes());
             line_offs.push(utf8.len() as u32);
         }
-        let mut gpu_gb_s = 0.0;
-        let mut pcie_gb_s = 0.0;
-        let mut mtok_s = 0.0;
-        let mut total_toks = 0u64;
+        let mut res = CudaBenchResult::default();
         let rc = unsafe {
             (self.api.bench_batch)(
                 self.raw,
@@ -295,21 +317,15 @@ impl CtokCudaEngine {
                 line_offs.as_ptr(),
                 lines.len() as u32,
                 iters as c_int,
-                &mut gpu_gb_s,
-                &mut pcie_gb_s,
-                &mut mtok_s,
-                &mut total_toks,
+                &mut res,
+                std::ptr::null_mut(),
+                0,
             )
         };
         if rc != 0 {
             return Err(format!("ctok_cuda_bench_batch failed (rc={rc})"));
         }
-        Ok(CudaBenchResult {
-            gpu_gb_s,
-            pcie_gb_s,
-            mtok_s,
-            total_toks,
-        })
+        Ok(res)
     }
 }
 

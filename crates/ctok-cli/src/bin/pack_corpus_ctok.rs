@@ -1,13 +1,13 @@
-//! `pack_corpus_ctok` — Zero-Dependency Pure-Rust Multi-Threaded Corpus Builder
-//! for **Combu v4 (`CTOK v1/v2`) & Mitsuse (`cuOx mitsuse_train.exe`)**.
+//! `pack_corpus_ctok` — zero-dependency multi-threaded corpus packer for `.ctok` models.
 //!
 //! Reads raw `.txt` or `.jsonl` (file or directory), runs Combu quality/Kanji filters,
-//! optional 64-bit exact deduplication, 16-thread `ctok::CombuTok` encoding (100%
-//! bit-identical to runtime IME inference!), `REV_BOS` bidirectional mixing, Kanji 1.8x
-//! loss weighting, and zero-padding continuous packing into `packed_tokens.u16`,
-//! `packed_resets.u8`, `packed_weights.u8`, and `meta.json`.
+//! optional 64-bit exact deduplication, multi-threaded `ctok::CombuTok::encode`,
+//! `REV_BOS` bidirectional mixing, Kanji 1.8x loss weighting, and continuous packing into
+//! `packed_tokens.u16`, `packed_resets.u8`, `packed_weights.u8`, and `meta.json`.
 //!
-//! Speed on Ryzen 9 9950X (16T): ~40M–80M tokens/sec (~15–25s per 1B tokens!).
+//! Limitation: only token IDs are written. For `ver = 4` models the codepoint behind each
+//! `<UTF8_VEC>` token is not stored, so packed shards are not losslessly decodable when the
+//! input contains out-of-vocabulary characters.
 
 use std::{
     collections::HashSet,
@@ -78,14 +78,38 @@ fn extract_json_string_field(line: &str, key_pattern: &str) -> Option<String> {
         if ch_b == b'\\' && pos + 1 < b.len() {
             pos += 1;
             match b[pos] {
-                b'"' => { out.push('"'); pos += 1; }
-                b'\\' => { out.push('\\'); pos += 1; }
-                b'/' => { out.push('/'); pos += 1; }
-                b'n' => { out.push('\n'); pos += 1; }
-                b'r' => { out.push('\r'); pos += 1; }
-                b't' => { out.push('\t'); pos += 1; }
-                b'b' => { out.push('\u{0008}'); pos += 1; }
-                b'f' => { out.push('\u{000C}'); pos += 1; }
+                b'"' => {
+                    out.push('"');
+                    pos += 1;
+                }
+                b'\\' => {
+                    out.push('\\');
+                    pos += 1;
+                }
+                b'/' => {
+                    out.push('/');
+                    pos += 1;
+                }
+                b'n' => {
+                    out.push('\n');
+                    pos += 1;
+                }
+                b'r' => {
+                    out.push('\r');
+                    pos += 1;
+                }
+                b't' => {
+                    out.push('\t');
+                    pos += 1;
+                }
+                b'b' => {
+                    out.push('\u{0008}');
+                    pos += 1;
+                }
+                b'f' => {
+                    out.push('\u{000C}');
+                    pos += 1;
+                }
                 b'u' if pos + 4 < b.len() => {
                     let hex = std::str::from_utf8(&b[pos + 1..pos + 5]).ok()?;
                     let u1 = u16::from_str_radix(hex, 16).ok()?;
@@ -95,10 +119,11 @@ fn extract_json_string_field(line: &str, key_pattern: &str) -> Option<String> {
                         && b[pos] == b'\\'
                         && b[pos + 1] == b'u'
                     {
-                        if let Some(hex2) = std::str::from_utf8(&b[pos + 2..pos + 6]).ok() {
+                        if let Ok(hex2) = std::str::from_utf8(&b[pos + 2..pos + 6]) {
                             if let Ok(u2) = u16::from_str_radix(hex2, 16) {
                                 if (0xDC00..=0xDFFF).contains(&u2) {
-                                    let cp = 0x10000 + (((u1 as u32 - 0xD800) << 10) | (u2 as u32 - 0xDC00));
+                                    let cp = 0x10000
+                                        + (((u1 as u32 - 0xD800) << 10) | (u2 as u32 - 0xDC00));
                                     if let Some(c) = char::from_u32(cp) {
                                         out.push(c);
                                         pos += 6;
@@ -112,7 +137,10 @@ fn extract_json_string_field(line: &str, key_pattern: &str) -> Option<String> {
                         out.push(c);
                     }
                 }
-                other => { out.push(other as char); pos += 1; }
+                other => {
+                    out.push(other as char);
+                    pos += 1;
+                }
             }
         } else {
             // Fast slice copy up to next `"` or `\`
@@ -141,7 +169,10 @@ fn collect_input_files(input: &Path) -> Vec<PathBuf> {
                 if p.is_dir() {
                     stack.push(p);
                 } else if let Some(ext) = p.extension().and_then(|e| e.to_str()) {
-                    if matches!(ext.to_ascii_lowercase().as_str(), "txt" | "jsonl" | "ndjson") {
+                    if matches!(
+                        ext.to_ascii_lowercase().as_str(),
+                        "txt" | "jsonl" | "ndjson"
+                    ) {
                         files.push(p);
                     }
                 }
@@ -151,6 +182,9 @@ fn collect_input_files(input: &Path) -> Vec<PathBuf> {
     files.sort();
     files
 }
+
+/// `(tokens, resets, weights, docs, chars, toks)` produced by one worker thread.
+type ShardPart = (Vec<u16>, Vec<u8>, Vec<u8>, u64, u64, u64);
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -168,34 +202,57 @@ fn main() {
         std::process::exit(2);
     };
     let input_path = PathBuf::from(&input_str);
-    let ctok_path = PathBuf::from(
-        get_arg("--ctok").unwrap_or_else(|| {
-            r"D:\works\pnp\llm-ime\.build\combu_v4\combu_jis2_16k\combu_jis2_16k.ctok".to_string()
-        }),
-    );
-    let out_dir = PathBuf::from(get_arg("--out-dir").expect("--out-dir is required"));
-    let block_len: usize = get_arg("--block-len").and_then(|s| s.parse().ok()).unwrap_or(256);
-    let rev_prob: f32 = get_arg("--rev-prob").and_then(|s| s.parse().ok()).unwrap_or(0.25);
-    let min_chars: usize = get_arg("--min-chars").and_then(|s| s.parse().ok()).unwrap_or(4);
-    let max_chars: usize = get_arg("--max-chars").and_then(|s| s.parse().ok()).unwrap_or(4096);
-    let min_kanji_ratio: f32 = get_arg("--min-kanji-ratio").and_then(|s| s.parse().ok()).unwrap_or(0.05);
-    let keep_low_kanji_prob: f32 = get_arg("--keep-low-kanji-prob").and_then(|s| s.parse().ok()).unwrap_or(0.15);
+    let Some(ctok_str) = get_arg("--ctok") else {
+        eprintln!("Error: --ctok <model.ctok> is required (e.g. models/ctok_64k/ctok_64k.ctok)");
+        std::process::exit(2);
+    };
+    let ctok_path = PathBuf::from(ctok_str);
+    let Some(out_str) = get_arg("--out-dir") else {
+        eprintln!("Error: --out-dir <dir> is required");
+        std::process::exit(2);
+    };
+    let out_dir = PathBuf::from(out_str);
+    let block_len: usize = get_arg("--block-len")
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(256);
+    let rev_prob: f32 = get_arg("--rev-prob")
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0.25);
+    let min_chars: usize = get_arg("--min-chars")
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(4);
+    let max_chars: usize = get_arg("--max-chars")
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(4096);
+    let min_kanji_ratio: f32 = get_arg("--min-kanji-ratio")
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0.05);
+    let keep_low_kanji_prob: f32 = get_arg("--keep-low-kanji-prob")
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0.15);
     let dedup = has_flag("--dedup");
     let join_lc_ex = has_flag("--join-lc-ex");
     let json_field = get_arg("--json-field").unwrap_or_else(|| "text".to_string());
     let json_key_pat = format!("\"{json_field}\"");
     let n_threads: usize = get_arg("--threads")
         .and_then(|s| s.parse().ok())
-        .unwrap_or_else(|| thread::available_parallelism().map_or(8, usize::from).min(16));
+        .unwrap_or_else(|| {
+            thread::available_parallelism()
+                .map_or(8, usize::from)
+                .min(16)
+        });
     let seed: u64 = get_arg("--seed").and_then(|s| s.parse().ok()).unwrap_or(42);
 
     let t0 = Instant::now();
-    let tok = Arc::new(CombuTok::load(&ctok_path).expect("load CTOK"));
+    let tok = Arc::new(CombuTok::load(&ctok_path).unwrap_or_else(|e| {
+        eprintln!("Error: failed to load {}: {e}", ctok_path.display());
+        std::process::exit(1);
+    }));
     let mut is_kanji_tok = vec![false; tok.vocab_size];
-    for tid in 4..tok.vocab_size {
+    for (tid, flag) in is_kanji_tok.iter_mut().enumerate().skip(4) {
         let p = tok.piece_str(tid);
         if !p.starts_with("<0x") && p.chars().any(is_kanji_char) {
-            is_kanji_tok[tid] = true;
+            *flag = true;
         }
     }
     let is_kanji_tok = Arc::new(is_kanji_tok);
@@ -207,19 +264,36 @@ fn main() {
             files.extend(collect_input_files(&p));
         }
     }
-    assert!(!files.is_empty(), "No .txt/.jsonl files found at {}", input_path.display());
+    assert!(
+        !files.is_empty(),
+        "No .txt/.jsonl files found at {}",
+        input_path.display()
+    );
 
     fs::create_dir_all(&out_dir).expect("create out_dir");
-    let mut f_tok = BufWriter::with_capacity(4 * 1024 * 1024, File::create(out_dir.join("packed_tokens.u16")).expect("create packed_tokens.u16"));
-    let mut f_rst = BufWriter::with_capacity(2 * 1024 * 1024, File::create(out_dir.join("packed_resets.u8")).expect("create packed_resets.u8"));
-    let mut f_wgt = BufWriter::with_capacity(2 * 1024 * 1024, File::create(out_dir.join("packed_weights.u8")).expect("create packed_weights.u8"));
+    let mut f_tok = BufWriter::with_capacity(
+        4 * 1024 * 1024,
+        File::create(out_dir.join("packed_tokens.u16")).expect("create packed_tokens.u16"),
+    );
+    let mut f_rst = BufWriter::with_capacity(
+        2 * 1024 * 1024,
+        File::create(out_dir.join("packed_resets.u8")).expect("create packed_resets.u8"),
+    );
+    let mut f_wgt = BufWriter::with_capacity(
+        2 * 1024 * 1024,
+        File::create(out_dir.join("packed_weights.u8")).expect("create packed_weights.u8"),
+    );
 
     println!(
         "[pack_corpus_ctok] CTOK v{} (V={}) | files={} | block_len={block_len} | rev_prob={rev_prob:.2} | dedup={dedup} | threads={n_threads}",
         tok.version, tok.vocab_size, files.len()
     );
 
-    let mut seen_hashes: HashSet<u64> = if dedup { HashSet::with_capacity(1_000_000) } else { HashSet::new() };
+    let mut seen_hashes: HashSet<u64> = if dedup {
+        HashSet::with_capacity(1_000_000)
+    } else {
+        HashSet::new()
+    };
     let mut carry_t: Vec<u16> = Vec::with_capacity(block_len);
     let mut carry_r: Vec<u8> = Vec::with_capacity(block_len);
     let mut carry_w: Vec<u8> = Vec::with_capacity(block_len);
@@ -253,7 +327,7 @@ fn main() {
             return;
         }
         let per_t = batch.len().div_ceil(n_threads);
-        let res: Vec<(Vec<u16>, Vec<u8>, Vec<u8>, u64, u64, u64)> = thread::scope(|s| {
+        let res: Vec<ShardPart> = thread::scope(|s| {
             let mut handles = Vec::with_capacity(n_threads);
             for ti in 0..n_threads {
                 let s0 = ti * per_t;
@@ -264,7 +338,8 @@ fn main() {
                 let slice = &batch[s0..s1];
                 let tok_c = tok.clone();
                 let ik_c = is_kanji_tok.clone();
-                let t_seed = seed ^ (batch_id.wrapping_mul(0x9E37_79B9_7F4A_7C15)) ^ (ti as u64 + 1);
+                let t_seed =
+                    seed ^ (batch_id.wrapping_mul(0x9E37_79B9_7F4A_7C15)) ^ (ti as u64 + 1);
                 handles.push(s.spawn(move || {
                     let mut rng = SplitMix64(t_seed);
                     let mut ot = Vec::with_capacity(slice.len() * 32);
@@ -290,11 +365,12 @@ fn main() {
                         if n_ch < min_chars || n_ch > max_chars {
                             continue;
                         }
-                        if min_kanji_ratio > 0.0 && (n_kj as f32 / n_ch as f32) < min_kanji_ratio {
-                            if rng.next_f32() >= keep_low_kanji_prob {
-                                low_skip += 1;
-                                continue;
-                            }
+                        if min_kanji_ratio > 0.0
+                            && (n_kj as f32 / n_ch as f32) < min_kanji_ratio
+                            && rng.next_f32() >= keep_low_kanji_prob
+                        {
+                            low_skip += 1;
+                            continue;
                         }
                         enc_buf.clear();
                         tok_c.encode(text, &mut enc_buf);
@@ -366,7 +442,8 @@ fn main() {
             .extension()
             .and_then(|e| e.to_str())
             .is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "jsonl" | "ndjson"));
-        let reader = BufReader::with_capacity(2 * 1024 * 1024, File::open(fp).expect("open input file"));
+        let reader =
+            BufReader::with_capacity(2 * 1024 * 1024, File::open(fp).expect("open input file"));
         for line_res in reader.lines() {
             let Ok(line) = line_res else { continue };
             let trimmed = line.trim();
@@ -412,9 +489,19 @@ fn main() {
             if batch_texts.len() >= BATCH_LINES {
                 batch_idx += 1;
                 flush_batch(
-                    &mut batch_texts, batch_idx, &mut carry_t, &mut carry_r, &mut carry_w,
-                    &mut f_tok, &mut f_rst, &mut f_wgt, &mut total_blocks, &mut total_kept_rows,
-                    &mut total_low_kanji_skipped, &mut total_chars, &mut total_tokens_emitted,
+                    &mut batch_texts,
+                    batch_idx,
+                    &mut carry_t,
+                    &mut carry_r,
+                    &mut carry_w,
+                    &mut f_tok,
+                    &mut f_rst,
+                    &mut f_wgt,
+                    &mut total_blocks,
+                    &mut total_kept_rows,
+                    &mut total_low_kanji_skipped,
+                    &mut total_chars,
+                    &mut total_tokens_emitted,
                 );
             }
         }
@@ -422,9 +509,19 @@ fn main() {
     if !batch_texts.is_empty() {
         batch_idx += 1;
         flush_batch(
-            &mut batch_texts, batch_idx, &mut carry_t, &mut carry_r, &mut carry_w,
-            &mut f_tok, &mut f_rst, &mut f_wgt, &mut total_blocks, &mut total_kept_rows,
-            &mut total_low_kanji_skipped, &mut total_chars, &mut total_tokens_emitted,
+            &mut batch_texts,
+            batch_idx,
+            &mut carry_t,
+            &mut carry_r,
+            &mut carry_w,
+            &mut f_tok,
+            &mut f_rst,
+            &mut f_wgt,
+            &mut total_blocks,
+            &mut total_kept_rows,
+            &mut total_low_kanji_skipped,
+            &mut total_chars,
+            &mut total_tokens_emitted,
         );
     }
 

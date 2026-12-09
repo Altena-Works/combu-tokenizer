@@ -1,8 +1,20 @@
-// Peer-Review Fair GPU-vs-GPU Baseline: ICML 2025 BlockBPE (Algorithm 1 — block-level no-pretok BPE)
-// Faithfully implements the exact kernel structure of `gputok_blockbpe_optimized.cu` (1 block per chunk,
-// global argmin over pair ranks per pass, double-buffered shared-memory compaction) using our identical
-// L2-resident flat u64 merge table so we isolate ALGORITHM speed (BlockBPE vs CTOK Warp-Register BPE)
-// on the EXACT SAME GPU (RTX 5070 Ti) and EXACT SAME corpus!
+// GPU baseline: a RE-IMPLEMENTATION of the BlockBPE kernel structure (Algorithm 1 of the
+// ICML 2025 ES-FoMo workshop paper; modelled on `gputok_blockbpe_optimized.cu` from
+// github.com/venugopalkadamba/gpu-tokenizer). It is NOT the authors' code. Read the caveats
+// before quoting any number produced by this file:
+//   * Same flat u64 merge hash table as CTOK-CUDA (isolates the merge-loop algorithm, but is not
+//     the original data structure).
+//   * No pretokenization: the input is cut into fixed-size BYTE chunks (`chunk`), so merges never
+//     cross chunk boundaries and the output differs from real GPT-2 tokenization.
+//   * Byte -> initial-token mapping is done on the host and the H2D upload is excluded; only the
+//     merge kernel is timed (GPU-resident). CTOK-CUDA timings include UTF-8 decoding,
+//     pretokenization and initial lookup on the GPU.
+//   * Vocabulary is GPT-2 (50k merges, byte-level), not a CTOK vocabulary.
+//   * One merge (single best position) per pass, as in the BlockBPE paper.
+//
+// Build: nvcc -O3 -std=c++17 -arch=native -o target/cuda/bench_blockbpe_gpu cuda/bench_blockbpe_gpu.cu
+//        (on Windows add: -Xcompiler "/utf-8,/Zc:preprocessor")
+// Usage: bench_blockbpe_gpu <gpt2_merges.txt> <ja_lines.txt> <en_text.txt> [en_repeat=20] [device=0]
 
 #include <cuda_runtime.h>
 #include <cstdint>
@@ -118,8 +130,8 @@ __device__ static inline uint32_t lookup_merge_dev(
     }
 }
 
-// Exact BlockBPE Algorithm 1 (1 thread block per sequence chunk, block-wide argmin + double-buffered compaction)
-// Identical semantics to `venugopalkadamba/gpu-tokenizer/gputok_blockbpe_optimized.cu`!
+// BlockBPE Algorithm 1 structure (1 thread block per chunk, block-wide argmin, double-buffered
+// shared-memory compaction), re-implemented for this comparison.
 __global__ void blockbpe_optimized_kernel(
     const uint16_t* __restrict__ d_in,
     const uint32_t* __restrict__ d_offs,
@@ -185,7 +197,7 @@ __global__ void blockbpe_optimized_kernel(
         uint32_t best_pos = gbest & 0xFFFFu;
         uint16_t best_ab = s_best_ab[0];
 
-        // Double-buffered compaction (exact `gputok_blockbpe_optimized.cu` lines 433-446!)
+        // Double-buffered compaction (same scheme as the reference implementation)
         for (uint32_t idx = tid; idx < cur_len; idx += blockDim.x) {
             if (idx == best_pos + 1) continue;
             uint16_t val = (idx == best_pos) ? best_ab : buf_in[idx];
@@ -262,36 +274,45 @@ static void run_case(
     for (uint32_t l : h_olens) tot_toks += l;
     double mb_s = (raw.size() / 1e6) / (avg_ms / 1e3);
     double mtok_s = (tot_toks / 1e6) / (avg_ms / 1e3);
-    printf("[BlockBPE-Opt | %-28s chunk=%4u] %.2f MB | %.3f ms | %.0f MB/s (%.3f GB/s) | %.1f M tok/s | seqs=%u\n",
+    printf("[BlockBPE-Opt | %-28s chunk=%4u] %.2f MiB | %.3f ms | %.0f MB/s (%.3f GB/s) | %.1f M tok/s | seqs=%u\n",
            label, chunk_sz, raw.size() / 1048576.0, avg_ms, mb_s, mb_s / 1000.0, mtok_s, n_seqs);
 
     cudaFree(d_tbl); cudaFree(d_in); cudaFree(d_out); cudaFree(d_offs); cudaFree(d_lens); cudaFree(d_olens);
     cudaEventDestroy(e0); cudaEventDestroy(e1);
 }
 
-int main() {
+int main(int argc, char** argv) {
+    if (argc < 4) {
+        fprintf(stderr, "Usage: %s <gpt2_merges.txt> <ja_lines.txt> <en_text.txt> [en_repeat=20] [device=0]\n", argv[0]);
+        return 2;
+    }
+    int en_repeat = (argc >= 5) ? atoi(argv[4]) : 20;
+    int dev = (argc >= 6) ? atoi(argv[5]) : 0;
+    CUDA_CHECK(cudaSetDevice(dev));
     cudaDeviceProp prop;
-    CUDA_CHECK(cudaGetDeviceProperties(&prop, 0));
-    printf("[BlockBPE-GPU] GPU=%s (sm_%d%d, %d SMs)\n", prop.name, prop.major, prop.minor, prop.multiProcessorCount);
+    CUDA_CHECK(cudaGetDeviceProperties(&prop, dev));
+    printf("[BlockBPE re-impl] GPU=%s (sm_%d%d, %d SMs) | merge kernel only, H2D excluded, no pretokenization\n",
+           prop.name, prop.major, prop.minor, prop.multiProcessorCount);
 
-    MergeTableHost gpt2 = load_gpt2_merges("C:\\Users\\nisim\\AppData\\Local\\Temp\\gpu-tokenizer-blockbpe\\data\\gpt2_tokenizer\\merges.txt");
-    printf("[BlockBPE-GPU] Loaded GPT-2 V=%u | table=%.1f KB\n", gpt2.vocab_size, gpt2.table.size() * 8.0 / 1024.0);
+    MergeTableHost gpt2 = load_gpt2_merges(argv[1]);
+    printf("[BlockBPE re-impl] Loaded GPT-2 V=%u | table=%.1f KB\n", gpt2.vocab_size, gpt2.table.size() * 8.0 / 1024.0);
 
     auto read_all = [](const char* p, int rep) -> std::string {
         std::ifstream f(p, std::ios::binary);
+        if (!f) { fprintf(stderr, "Cannot open %s\n", p); exit(1); }
         std::string s((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
         std::string out; out.reserve(s.size() * rep);
         for (int i = 0; i < rep; ++i) out += s;
         return out;
     };
 
-    std::string ja = read_all("C:\\Users\\nisim\\AppData\\Local\\Temp\\ja_wiki_100k_raw.txt", 1);
-    std::string en = read_all("C:\\Users\\nisim\\AppData\\Local\\Temp\\gpu-tokenizer-blockbpe\\data\\input\\pride_and_prejudice.txt", 20);
+    std::string ja = read_all(argv[2], 1);
+    std::string en = read_all(argv[3], en_repeat);
 
-    run_case("GPT-2 50k | JA Wiki 100k", gpt2, ja, 128);
-    run_case("GPT-2 50k | JA Wiki 100k", gpt2, ja, 512);
-    run_case("GPT-2 50k | EN Prose 14MB", gpt2, en, 128);
-    run_case("GPT-2 50k | EN Prose 14MB", gpt2, en, 512);
-    run_case("GPT-2 50k | EN Prose 14MB", gpt2, en, 2048);
+    run_case("GPT-2 50k | JA", gpt2, ja, 128);
+    run_case("GPT-2 50k | JA", gpt2, ja, 512);
+    run_case("GPT-2 50k | EN", gpt2, en, 128);
+    run_case("GPT-2 50k | EN", gpt2, en, 512);
+    run_case("GPT-2 50k | EN", gpt2, en, 2048);
     return 0;
 }

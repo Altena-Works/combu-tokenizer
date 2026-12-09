@@ -27,7 +27,9 @@ impl CtokSize {
             "16k" | "16384" => Ok(Self::K16),
             "32k" | "32768" => Ok(Self::K32),
             "64k" | "65536" => Ok(Self::K64),
-            _ => Err(format!("unsupported CTOK size '{s}' (supported: 16k, 32k, 64k)")),
+            _ => Err(format!(
+                "unsupported CTOK size '{s}' (supported: 16k, 32k, 64k)"
+            )),
         }
     }
 
@@ -111,33 +113,41 @@ pub struct BuildConfig {
 }
 
 impl BuildConfig {
+    /// Empty config: every input must be supplied explicitly (see `ctok train`), except the
+    /// optional Qwen tokenizer which is auto-discovered in the standard Hugging Face cache.
     pub fn default_with_out(out_dir: PathBuf) -> Self {
-        let legacy_root = PathBuf::from(r"D:\works\pnp\llm-ime");
-        let mozc_dict = legacy_root.join(
-            r".build\mozc\src\mozc-e7ab408ab1175bee24d0b4b19d0ba926beea3d6d\src\data\dictionary_oss",
-        );
-        let mozc_sk = legacy_root.join(
-            r".build\mozc\src\mozc-e7ab408ab1175bee24d0b4b19d0ba926beea3d6d\src\data\single_kanji",
-        );
-        let base_16k = legacy_root.join(r".build\combu_v4\combu_jis2_16k\tokenizer.json");
         Self {
-            wiki_jsonl: legacy_root.join(r".build\combu_v2\clean_ja_v2_wiki_decontam.jsonl"),
+            wiki_jsonl: PathBuf::new(),
             wiki_lines: 400_000,
-            mozc_dict_dir: mozc_dict.exists().then_some(mozc_dict),
-            mozc_single_kanji_dir: mozc_sk.exists().then_some(mozc_sk),
-            base_16k_json: base_16k.exists().then_some(base_16k),
+            mozc_dict_dir: None,
+            mozc_single_kanji_dir: None,
+            base_16k_json: None,
             qwen_tok_json: find_hf_qwen_tok(),
             out_dir,
         }
     }
 }
 
+/// Looks for a Qwen `tokenizer.json` in the Hugging Face hub cache
+/// (`$HF_HUB_CACHE`, else `$HF_HOME/hub`, else `~/.cache/huggingface/hub`).
 pub fn find_hf_qwen_tok() -> Option<PathBuf> {
-    let home = std::env::var("USERPROFILE")
-        .or_else(|_| std::env::var("HOME"))
-        .ok()?;
-    let hub = PathBuf::from(home).join(".cache").join("huggingface").join("hub");
-    for name in ["models--Qwen--Qwen3.5-4B", "models--Qwen--Qwen2.5-3B-Instruct"] {
+    let hub = if let Ok(p) = std::env::var("HF_HUB_CACHE") {
+        PathBuf::from(p)
+    } else if let Ok(p) = std::env::var("HF_HOME") {
+        PathBuf::from(p).join("hub")
+    } else {
+        let home = std::env::var("HOME")
+            .or_else(|_| std::env::var("USERPROFILE"))
+            .ok()?;
+        PathBuf::from(home)
+            .join(".cache")
+            .join("huggingface")
+            .join("hub")
+    };
+    for name in [
+        "models--Qwen--Qwen3.5-4B",
+        "models--Qwen--Qwen2.5-3B-Instruct",
+    ] {
         let snaps = hub.join(name).join("snapshots");
         if let Ok(entries) = fs::read_dir(snaps) {
             for ent in entries.flatten() {
@@ -161,6 +171,8 @@ fn decode_gpt2_piece(p: &str) -> String {
     }
 }
 
+/// Harvests ASCII English words (and code identifiers) from the vocabulary of a reference BPE
+/// `tokenizer.json` (e.g. Qwen). Despite the historical name, nothing here is derived from the OED.
 pub fn harvest_english_oed_and_code(
     qwen_tok_path: &Path,
     target_count: usize,
@@ -197,6 +209,9 @@ pub fn harvest_english_oed_and_code(
     Ok(words)
 }
 
+/// Heuristic proxy for advanced (Kanken grade-1 level) vocabulary: 2-4 kanji Mozc dictionary
+/// entries that contain a JIS level 2/3 kanji or are low-cost 4-kanji compounds. This is not an
+/// official Kanken word list.
 pub fn harvest_kanken1_and_mozc_compounds(
     mozc_dict_dir: Option<&Path>,
     jis2_set: &HashSet<char>,
@@ -216,7 +231,7 @@ pub fn harvest_kanken1_and_mozc_compounds(
         .filter(|p| {
             p.file_name()
                 .and_then(|n| n.to_str())
-                .map_or(false, |s| s.starts_with("dictionary") && s.ends_with(".txt"))
+                .is_some_and(|s| s.starts_with("dictionary") && s.ends_with(".txt"))
         })
         .collect();
     files.sort();
@@ -339,7 +354,11 @@ pub fn build_ctok(size: CtokSize, cfg: &BuildConfig) -> Result<(), String> {
         "[CTOK {}] Target V={target_v} | base_chars={} (JIS1-2=100%, JIS3={})",
         size.name(),
         base_set.len(),
-        if size.include_jis3() { "100%" } else { "<UTF8_VEC>" }
+        if size.include_jis3() {
+            "100%"
+        } else {
+            "<UTF8_VEC>"
+        }
     );
 
     let (ja_merges, ja_tok_freq, pmi_texts) = train_weighted_ja_bpe(
@@ -506,16 +525,16 @@ pub fn build_ctok(size: CtokSize, cfg: &BuildConfig) -> Result<(), String> {
             _ => None,
         };
         let is_ess_single =
-            single.map_or(false, |c| (c as u32) < 128 || (0x3000..=0x30FF).contains(&(c as u32)));
+            single.is_some_and(|c| (c as u32) < 128 || (0x3000..=0x30FF).contains(&(c as u32)));
         if is_ess_single || code_ops_set.contains(tok.as_str()) {
             essential.push((-f, tok.clone()));
         } else if let Some(&r) = en_word_rank.get(tok) {
             en_pool.push((r, tok.clone()));
         } else if f > 0 {
             ja_freq_pool.push((-f, tok.clone()));
-        } else if single.map_or(false, |c| jis1_set.contains(&c)) {
+        } else if single.is_some_and(|c| jis1_set.contains(&c)) {
             jis1_pool.push(tok.clone());
-        } else if single.map_or(false, |c| jis2_set.contains(&c)) {
+        } else if single.is_some_and(|c| jis2_set.contains(&c)) {
             jis2_pool.push(tok.clone());
         } else {
             tail_pool.push((tok.chars().count(), tok.clone()));
@@ -717,7 +736,15 @@ mod tests {
         let mut merges_all = Vec::new();
         let mut merge_rank = HashMap::new();
         for op in ["    ", "==", "->"] {
-            add_word_bpe_reachable(op, &base_set, &mut vocab_set, &mut merges_all, &mut merge_rank, 4096, 4000);
+            add_word_bpe_reachable(
+                op,
+                &base_set,
+                &mut vocab_set,
+                &mut merges_all,
+                &mut merge_rank,
+                4096,
+                4000,
+            );
         }
         for (a, b) in ja_merges {
             let ab = format!("{a}{b}");
@@ -727,7 +754,15 @@ mod tests {
                 vocab_set.insert(ab);
             }
         }
-        add_word_bpe_reachable(" system", &base_set, &mut vocab_set, &mut merges_all, &mut merge_rank, 4096, 4000);
+        add_word_bpe_reachable(
+            " system",
+            &base_set,
+            &mut vocab_set,
+            &mut merges_all,
+            &mut merge_rank,
+            4096,
+            4000,
+        );
 
         let ghosts = find_ghost_tokens(&vocab_set, &base_set, &merge_rank);
         assert!(ghosts.is_empty(), "unexpected ghosts: {ghosts:?}");
@@ -765,10 +800,20 @@ mod tests {
         assert_eq!(enc_oov.utf8_codepoints, vec!['🦀' as u32, '𩸽' as u32]);
 
         let tmp = std::env::temp_dir().join("ctok_train_e2e_glyph.glyph");
-        let pmi_texts: Vec<String> = (0..20).flat_map(|_| corpus.iter().map(|s| s.to_string())).collect();
+        let pmi_texts: Vec<String> = (0..20)
+            .flat_map(|_| corpus.iter().map(|s| s.to_string()))
+            .collect();
         let vp = load_variant_pairs(None);
-        build_unified_semantic_directional_basis(&vocab, &id2str, &merges_all, &base_set, &pmi_texts, &vp, &tmp)
-            .expect("build 4-subspace KGLY");
+        build_unified_semantic_directional_basis(
+            &vocab,
+            &id2str,
+            &merges_all,
+            &base_set,
+            &pmi_texts,
+            &vp,
+            &tmp,
+        )
+        .expect("build 4-subspace KGLY");
         let dir = CtokDirBasis::load(&tmp).expect("load KGLY");
         assert_eq!(dir.vocab_size, id2str.len());
         assert_eq!(dir.dim, 32);

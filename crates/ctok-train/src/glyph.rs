@@ -1,8 +1,7 @@
 //! Pure-Rust 16x16 Glyph Rasterizer (native Win32 GDI on Windows, deterministic fallback elsewhere)
 //! and `KGLY` v1 32-dim Semantic-Directional Manifold builder.
 //!
-//! Replaces `python/build_combu_glyph.py`, `build_variant_tie_glyph` in `build_combu_jis2_16k.py`,
-//! and `build_unified_semantic_directional_basis` in `build_ctok_v2_64k.py`.
+//! Rust port of the original (unpublished) Python glyph / basis builders.
 
 use std::collections::HashMap;
 use std::fs;
@@ -130,22 +129,7 @@ mod win32_gdi {
                 let old_bmp = SelectObject(hdc, hbmp);
                 let mut face_w: Vec<u16> = font_name.encode_utf16().collect();
                 face_w.push(0);
-                let hfont = CreateFontW(
-                    -16,
-                    0,
-                    0,
-                    0,
-                    400,
-                    0,
-                    0,
-                    0,
-                    1,
-                    0,
-                    0,
-                    4,
-                    0,
-                    face_w.as_ptr(),
-                );
+                let hfont = CreateFontW(-16, 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 4, 0, face_w.as_ptr());
                 let old_font = SelectObject(hdc, hfont);
                 SetBkMode(hdc, 2);
                 SetBkColor(hdc, 0x0000_0000);
@@ -255,14 +239,23 @@ pub fn extract_kanji_split_radical(img: &[f32; 256]) -> [f32; 192] {
     let mut idx = 0usize;
     for r in 0..8 {
         for c in 0..8 {
-            out[idx] = 0.25 * (at(2 * r, 2 * c) + at(2 * r, 2 * c + 1) + at(2 * r + 1, 2 * c) + at(2 * r + 1, 2 * c + 1));
+            out[idx] = 0.25
+                * (at(2 * r, 2 * c)
+                    + at(2 * r, 2 * c + 1)
+                    + at(2 * r + 1, 2 * c)
+                    + at(2 * r + 1, 2 * c + 1));
             idx += 1;
         }
     }
     // Left 16x8 -> 8x4 (* 1.35)
     for r in 0..8 {
         for c in 0..4 {
-            out[idx] = 0.25 * (at(2 * r, 2 * c) + at(2 * r, 2 * c + 1) + at(2 * r + 1, 2 * c) + at(2 * r + 1, 2 * c + 1)) * 1.35;
+            out[idx] = 0.25
+                * (at(2 * r, 2 * c)
+                    + at(2 * r, 2 * c + 1)
+                    + at(2 * r + 1, 2 * c)
+                    + at(2 * r + 1, 2 * c + 1))
+                * 1.35;
             idx += 1;
         }
     }
@@ -270,14 +263,21 @@ pub fn extract_kanji_split_radical(img: &[f32; 256]) -> [f32; 192] {
     for r in 0..8 {
         for c in 0..4 {
             let cc = 8 + 2 * c;
-            out[idx] = 0.25 * (at(2 * r, cc) + at(2 * r, cc + 1) + at(2 * r + 1, cc) + at(2 * r + 1, cc + 1)) * 1.15;
+            out[idx] = 0.25
+                * (at(2 * r, cc) + at(2 * r, cc + 1) + at(2 * r + 1, cc) + at(2 * r + 1, cc + 1))
+                * 1.15;
             idx += 1;
         }
     }
     // Top 8x16 -> 4x8 (* 1.20)
     for r in 0..4 {
         for c in 0..8 {
-            out[idx] = 0.25 * (at(2 * r, 2 * c) + at(2 * r, 2 * c + 1) + at(2 * r + 1, 2 * c) + at(2 * r + 1, 2 * c + 1)) * 1.20;
+            out[idx] = 0.25
+                * (at(2 * r, 2 * c)
+                    + at(2 * r, 2 * c + 1)
+                    + at(2 * r + 1, 2 * c)
+                    + at(2 * r + 1, 2 * c + 1))
+                * 1.20;
             idx += 1;
         }
     }
@@ -285,7 +285,9 @@ pub fn extract_kanji_split_radical(img: &[f32; 256]) -> [f32; 192] {
     for r in 0..4 {
         for c in 0..8 {
             let rr = 8 + 2 * r;
-            out[idx] = 0.25 * (at(rr, 2 * c) + at(rr, 2 * c + 1) + at(rr + 1, 2 * c) + at(rr + 1, 2 * c + 1)) * 1.05;
+            out[idx] = 0.25
+                * (at(rr, 2 * c) + at(rr, 2 * c + 1) + at(rr + 1, 2 * c) + at(rr + 1, 2 * c + 1))
+                * 1.05;
             idx += 1;
         }
     }
@@ -562,15 +564,23 @@ pub fn build_unified_semantic_directional_basis<P: AsRef<Path>>(
             if i + 1 < l {
                 let tj = tids[i + 1];
                 if ti >= 5 && tj >= 5 && ti != tj {
-                    *pair_cnt.entry(((ti as u64) << 32) | (tj as u64)).or_insert(0) += 2;
-                    *pair_cnt.entry(((tj as u64) << 32) | (ti as u64)).or_insert(0) += 2;
+                    *pair_cnt
+                        .entry(((ti as u64) << 32) | (tj as u64))
+                        .or_insert(0) += 2;
+                    *pair_cnt
+                        .entry(((tj as u64) << 32) | (ti as u64))
+                        .or_insert(0) += 2;
                 }
             }
             if i + 2 < l {
                 let tk = tids[i + 2];
                 if ti >= 5 && tk >= 5 && ti != tk {
-                    *pair_cnt.entry(((ti as u64) << 32) | (tk as u64)).or_insert(0) += 1;
-                    *pair_cnt.entry(((tk as u64) << 32) | (ti as u64)).or_insert(0) += 1;
+                    *pair_cnt
+                        .entry(((ti as u64) << 32) | (tk as u64))
+                        .or_insert(0) += 1;
+                    *pair_cnt
+                        .entry(((tk as u64) << 32) | (ti as u64))
+                        .or_insert(0) += 1;
                 }
             }
         }
@@ -585,8 +595,7 @@ pub fn build_unified_semantic_directional_basis<P: AsRef<Path>>(
         }
         let u = (k >> 32) as u32;
         let w = (k & 0xFFFF_FFFF) as u32;
-        let pmi = (c_uw as f64).ln()
-            + log_total
+        let pmi = (c_uw as f64).ln() + log_total
             - (tok_cnt[u as usize].max(1) as f64).ln()
             - (tok_cnt[w as usize].max(1) as f64).ln()
             - log2;

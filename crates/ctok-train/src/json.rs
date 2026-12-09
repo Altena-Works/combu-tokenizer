@@ -46,7 +46,8 @@ impl JsonValue {
     }
 
     pub fn as_usize(&self) -> Option<usize> {
-        self.as_f64().and_then(|n| if n >= 0.0 { Some(n as usize) } else { None })
+        self.as_f64()
+            .and_then(|n| if n >= 0.0 { Some(n as usize) } else { None })
     }
 
     pub fn as_array(&self) -> Option<&[JsonValue]> {
@@ -86,9 +87,7 @@ struct Parser<'a> {
 impl<'a> Parser<'a> {
     #[inline]
     fn skip_ws(&mut self) {
-        while self.pos < self.b.len()
-            && matches!(self.b[self.pos], b' ' | b'\t' | b'\r' | b'\n')
-        {
+        while self.pos < self.b.len() && matches!(self.b[self.pos], b' ' | b'\t' | b'\r' | b'\n') {
             self.pos += 1;
         }
     }
@@ -230,8 +229,8 @@ impl<'a> Parser<'a> {
                             self.pos += 2;
                             let u2 = self.parse_hex4()?;
                             if (0xDC00..=0xDFFF).contains(&u2) {
-                                let cp = 0x10000
-                                    + (((u1 as u32 - 0xD800) << 10) | (u2 as u32 - 0xDC00));
+                                let cp =
+                                    0x10000 + (((u1 as u32 - 0xD800) << 10) | (u2 as u32 - 0xDC00));
                                 if let Some(c) = char::from_u32(cp) {
                                     out.push(c);
                                 }
@@ -331,13 +330,16 @@ mod tests {
 
     #[test]
     fn test_json_parse_roundtrip_and_surrogates() {
-        let src = r#"{"a": 12.5, "b": [true, false, null, "東京\uD83E\uDD80"], "c": {"k": "v\n\"x\""}}"#;
+        let src =
+            r#"{"a": 12.5, "b": [true, false, null, "東京\uD83E\uDD80"], "c": {"k": "v\n\"x\""}}"#;
         let v = JsonValue::parse(src).expect("parse json");
         assert_eq!(v.get("a").and_then(JsonValue::as_f64), Some(12.5));
         let arr = v.get("b").and_then(JsonValue::as_array).unwrap();
         assert_eq!(arr[3].as_str(), Some("東京🦀"));
         assert_eq!(
-            v.get("c").and_then(|o| o.get("k")).and_then(JsonValue::as_str),
+            v.get("c")
+                .and_then(|o| o.get("k"))
+                .and_then(JsonValue::as_str),
             Some("v\n\"x\"")
         );
         assert_eq!(

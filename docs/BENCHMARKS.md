@@ -1,131 +1,297 @@
-# CTOK: Zero-Dependency Pure-Rust BPE Tokenizer Research (`CTOK (v1)` Pre-Release Prototypes)
+# CTOK Benchmarks
 
-> **Release Policy**: Internal prototypes (`CTOK-JA-v1/v2` below) are **NOT released publicly**; final release is unified **`CTOK (v1)` (`64K` JIS-1..3 + Kanken-1 + OED + Pure-Rust CPU + CUDA GPU)** — see [**`CTOK_V1_RELEASE_SPEC.md`**](CTOK_V1_RELEASE_SPEC.md).  
-> **Core Implementation**: [`crates/ctok/src/lib.rs`](../crates/ctok/src/lib.rs) · [`crates/ctok-cli/src/bin/pack_corpus_ctok.rs`](../crates/ctok-cli/src/bin/pack_corpus_ctok.rs)  
-> **Fair Pure-Rust Benchmark Harness**: [`benches/fair-bench/src/main.rs`](../benches/fair-bench/src/main.rs) · [`results/ctok_fair_results.json`](results/ctok_fair_results.json) · [`crates/ctok-train/src/chart.rs`](../crates/ctok-train/src/chart.rs)
+This page separates two kinds of results:
 
-![CTOK-JA Peer-Review Fair Benchmark Dashboard](assets/ctok_speed_compression_benchmark.png)
+| Section | Tokenizers | Status |
+|---|---|---|
+| [1](#1-current-lineup-cpu-ctok_16k--32k--64k-ver--4) / [2](#2-current-lineup-cuda-ctok_16k--32k--64k-ver--4) | Published models `ctok_16k`, `ctok_32k`, `ctok_64k` (`ver = 4`) | **Current.** Measured on 2026-12-09 with the harnesses in this repository. |
+| [5](#5-legacy-prototype-results-historical-not-the-published-models) | Unreleased prototypes `CTOK-JA-v1 (12k, ver = 1)` and `CTOK-JA-v2 (16k-JIS2, ver = 2)` | **Historical only.** Not the published models; some numbers are known to be invalid (flagged below). |
 
----
-
-## 1. Benchmark Fairness & Audit Methodology
-
-Following an adversarial peer-review audit of our initial Python-vs-Rust measurements, this study replaces all cross-language / hardcoded comparisons with a **single Pure-Rust benchmark binary (`ctok-fair-bench`)** linking both **`dashi::tok` (`CTOK-JA-v1 / CTOK-JA-v2`)** and the **native Rust HuggingFace `tokenizers` crate (`v0.21.4`, `encode_fast` without offsets)** in the exact same process:
-
-- **Zero cross-language / FFI distortion**: Every speed, latency, and cold-load benchmark compares **Pure Rust vs. Pure Rust** under identical thread pools (`rayon` pinned to `1T / 4T / 16T`).
-- **Same-vocabulary controlled ablation preserved**: To separate **engine speed** from **vocabulary differences**, we report both **same-vocabulary controlled pairs** (`CTOK-JA-v1/v2` vs. Rust `tokenizers` loading the identical `tokenizer.json`) AND comparisons against public external tokenizers (`Qwen3.5-4B`, `Qwen2.5-3B`, `kototok-ime-8k`, `zenz-v3.2-small`).
-- **Direct CTOK measurements & parity disclosure**: Every token count, compression ratio, roundtrip test, and cold-load timing for `CTOK-JA-v1/v2` is measured directly on `dashi::tok` (zero copied values, zero hardcoded latencies), including exact 100k-sentence ID parity diffs.
-- **Honest multi-domain tradeoffs**: Compression is reported across **in-domain JA Wikipedia**, **held-out JA IME**, **English prose**, **Rust/Python source code**, and **all 8 probes** (including phrases where the Japanese-only prototypes lose to larger multilingual tokenizers — motivating our unified 64K CPU+CUDA [`CTOK (v1)` release spec](CTOK_V1_RELEASE_SPEC.md)).
+No number from section 5 describes the published models, and no GPU-vs-GPU speedup is currently
+claimed for them (see [section 4](#4-gpu-vs-gpu-baselines-rapids-blockbpe)).
 
 ---
 
-## 2. Controlled Pure-Rust Speed & Latency Results (Ryzen 9 9950X)
+## 1. Current lineup, CPU (`ctok_16k / 32k / 64k`, `ver = 4`)
 
-### 2.1 In-Memory `encode_only` Throughput (100k JA Wikipedia · `12.68 MB` UTF-8 · `4.62M` chars)
+Raw data: [`results/ctok_v4_cpu_results.json`](results/ctok_v4_cpu_results.json) ·
+Harness: [`benches/fair-bench`](../benches/fair-bench/src/main.rs)
 
-| Engine / Tokenizer | Vocab ($V$) | `1T` (`MB/s`) | `4T` (`MB/s`) | `16T` (`MB/s`) | `16T` (`M tok/s`) | `16T` (`ns/ch`) | `1T→16T` Scaling |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| **`CTOK-JA-v1 (12k · dashi)`** | `12,288` | **`148.3`** | **`430.8`** | **`1,596.0`** | **`364.28`** | **`1.7`** | **`10.8×`** |
-| **`CTOK-JA-v2 (16k-JIS2 · dashi)`** | `16,384` | **`62.0`** | **`185.7`** | **`687.1`** | **`149.44`** | **`4.0`** | **`11.1×`** |
-| *(Same-V Control)* `HF Rust: CombuTok-12k` | `12,288` | `10.6` | `25.1` | `53.1` | `12.11` | `51.7` | `5.0×` |
-| *(Same-V Control)* `HF Rust: CombuTok-16k-JIS2` | `16,384` | `14.2` | `31.3` | `76.6` | `16.66` | `35.8` | `5.4×` |
-| `HF Rust: Qwen3.5-4B` | `248,070` | `5.2` | `12.0` | `36.4` | `8.21` | `75.5` | `7.0×` |
-| `HF Rust: zenz-v3.2-small` | `6,000` | `5.8` | `13.5` | `36.3` | `13.12` | `75.6` | `6.3×` |
-| `HF Rust: Qwen2.5-3B` | `151,665` | `5.2` | `12.2` | `34.6` | `9.42` | `79.3` | `6.7×` |
-| `HF Rust: kototok-ime-8k` | `8,697` | `5.0` | `11.2` | `34.5` | `9.21` | `79.4` | `6.9×` |
+### Setup
 
-- **Same-Vocab Pure-Rust Speedup**: **`CTOK-JA-v1`** is **`14.0×` (1T) / `30.1×` (16T)** faster than native Rust `tokenizers` on the exact same `12k` vocabulary; **`CTOK-JA-v2`** is **`4.4×` (1T) / `9.0×` (16T)** faster on the exact same `16k` vocabulary.
-- **External Pure-Rust Speedup**: At matched `16T`, **`CTOK-JA-v2`** is **`18.9×` faster** than native Rust `Qwen3.5-4B` (`687.1` vs `36.4 MB/s`) and **`19.9×` faster** than `kototok-ime-8k` (`34.5 MB/s`). Multi-thread scaling (`11.1×` vs `5.4×`) reflects `dashi::tok`'s zero-allocation scratch-buffer reuse avoiding global allocator contention.
+- Machine: AMD Ryzen 9 9950X (16C/32T), Windows 11 x64. One run of the harness; no CPU pinning.
+- Corpus: 100,000 Japanese Wikipedia sentences (4,621,792 chars, 12.68 MiB UTF-8), one per line.
+  The file is not redistributed. **It comes from the same Wikipedia dump family that was used
+  to train the CTOK vocabularies, so it is in-domain for CTOK and may overlap training text.**
+  Compression on it is therefore optimistic for CTOK.
+- Extra compression domains: *Pride and Prejudice* (Project Gutenberg, 2,249 lines) and the Rust
+  source of this repository with blank and `//` lines removed (6,596 lines). Both are small.
+- Baselines: Rust Hugging Face `tokenizers` 0.21.4 loading the published `tokenizer.json` of
+  Qwen3.5-4B and Qwen2.5-3B, called as `encode_fast(text, add_special_tokens = false)`.
+- CTOK is called through the lossless `encode_v2` (IDs + `<UTF8_VEC>` codepoints). Both engines
+  allocate their output per call. No special tokens on either side.
+- Thread scaling uses equally sized rayon pools for every engine; throughput is the median of 3
+  timed runs after 1 warm-up. MiB/s = 2^20 UTF-8 input bytes per second.
 
-### 2.2 Single-Sentence IME Latency (`1T`, 10,000 JA Sentences) & Measured Cold Load (20 Runs)
+### Encode-only throughput (in memory)
 
-| Engine / Tokenizer | Single-Sent `p50` | `p95` | `p99` | File Size | `from_file` Median | `from_bytes` Median |
-|---|---:|---:|---:|---:|---:|---:|
-| **`CTOK-JA-v1 (12k · dashi)`** | **`0.90 µs`** | **`2.00 µs`** | **`2.50 µs`** | **`176.9 KB`** | **`0.210 ms`** | **`0.173 ms`** |
-| **`CTOK-JA-v2 (16k-JIS2 · dashi)`** | **`2.10 µs`** | **`5.30 µs`** | **`7.20 µs`** | **`211.4 KB`** | **`0.332 ms`** | **`0.327 ms`** |
-| *(Same-V Control)* `HF Rust: CombuTok-16k` | `10.00 µs` | `19.00 µs` | `23.50 µs` | `837.2 KB` | `12.197 ms` | `11.654 ms` |
-| *(Same-V Control)* `HF Rust: CombuTok-12k` | `13.70 µs` | `26.40 µs` | `36.60 µs` | `673.1 KB` | `10.320 ms` | `9.993 ms` |
-| `HF Rust: zenz-v3.2-small` | `22.10 µs` | `47.20 µs` | `64.30 µs` | `384.9 KB` | `4.624 ms` | `4.478 ms` |
-| `HF Rust: Qwen3.5-4B` | `24.30 µs` | `54.10 µs` | `71.30 µs` | `12,507.8 KB` | `336.116 ms` | `341.092 ms` |
-| `HF Rust: Qwen2.5-3B` | `24.30 µs` | `55.20 µs` | `78.00 µs` | `6,866.8 KB` | `177.807 ms` | `175.399 ms` |
-| `HF Rust: kototok-ime-8k` | `28.80 µs` | `60.40 µs` | `76.10 µs` | `377.6 KB` | `5.844 ms` | `5.475 ms` |
+| Tokenizer | Vocab | 1T (MiB/s) | 4T (MiB/s) | 16T (MiB/s) | 16T (M tok/s) |
+|---|---:|---:|---:|---:|---:|
+| `ctok_16k` | 16,384 | 89.5 | 273.7 | 1024.5 | 236.6 |
+| `ctok_32k` | 32,768 | 87.1 | 246.9 | 924.5 | 194.2 |
+| `ctok_64k` | 65,536 | 79.6 | 245.4 | 849.1 | 166.8 |
+| `Qwen3.5-4B` (HF Rust) | 248,070 | 5.2 | 12.7 | 34.7 | 7.8 |
+| `Qwen2.5-3B` (HF Rust) | 151,665 | 5.3 | 11.5 | 36.7 | 10.0 |
 
-- **Measured Cold Load**: `CTOK-JA-v2` loads in **`0.332 ms`** — **`36.7×` faster** than native Rust `tokenizers` on the exact same vocabulary (`12.20 ms`) and **`1,012×` faster** than `Qwen3.5-4B` (`336.12 ms`).
+### Single-sentence latency (1 thread, first 10,000 sentences) and cold load
 
-### 2.3 Large-Scale `1,000,000`-Line (`139.69 MB` JSONL) Identical-Pipeline E2E (`16T`, 5 Runs, 95% CI)
+| Tokenizer | p50 (µs) | p95 (µs) | p99 (µs) | File size (KB) | `from_file` median (ms) |
+|---|---:|---:|---:|---:|---:|
+| `ctok_16k` | 1.50 | 3.40 | 4.50 | 205.5 | 0.390 |
+| `ctok_32k` | 1.60 | 3.40 | 4.30 | 480.8 | 1.084 |
+| `ctok_64k` | 1.70 | 3.80 | 4.80 | 1,054.3 | 2.652 |
+| `Qwen3.5-4B` (HF Rust) | 24.60 | 54.50 | 69.30 | 12,507.8 | 329.301 |
+| `Qwen2.5-3B` (HF Rust) | 23.80 | 52.00 | 64.90 | 6,866.8 | 178.793 |
 
-All runs execute the **exact same Rust JSONL reader, string extractor, and 256-tok binary shard writer**, swapping only the tokenizer call:
+Latencies are per-call `Instant` measurements; Windows' timer resolution is 100 ns, so the CTOK
+percentiles are quantized to 0.1 µs.
 
-| Engine / Tokenizer | Wall Time (Mean ± 95% CI) | Throughput (`MB/s` ± 95% CI) | Throughput (`M tok/s`) | Speedup vs. Same-V / Qwen3.5 |
+### Identical-pipeline JSONL → 256-token shards
+
+Same JSONL reader, string extractor and shard writer for every engine; only the tokenizer call differs.
+
+| Tokenizer | 1T (MiB/s of JSONL) | 16T (MiB/s of JSONL) |
+|---|---:|---:|
+| `ctok_16k` | 73.9 | 223.4 |
+| `ctok_32k` | 69.5 | 233.1 |
+| `ctok_64k` | 60.5 | 206.1 |
+| `Qwen3.5-4B` (HF Rust) | 4.9 | 33.8 |
+| `Qwen2.5-3B` (HF Rust) | 4.9 | 32.8 |
+
+At 16 threads the shared I/O and serialization dominate, so the gap shrinks relative to encode-only.
+
+### Compression (characters per token, higher = shorter sequences)
+
+| Tokenizer | JA Wikipedia (in-domain) | EN prose | Rust source | `<UTF8_VEC>` share (JA / EN / Rust) |
 |---|---:|---:|---:|---:|
-| **`CTOK-JA-v1 (12k · dashi)`** | **`0.530 ± 0.020 s`** | **`263.7 ± 9.7 MB/s`** | **`60.95 M/s`** | `3.81×` / `8.06×` |
-| **`CTOK-JA-v2 (16k-JIS2 · dashi)`** | **`0.630 ± 0.018 s`** | **`221.9 ± 6.4 MB/s`** | **`49.02 M/s`** | **`3.21×`** / **`6.79×`** |
-| *(Same-V Control)* `HF Rust: CombuTok-16k` | `2.025 ± 0.142 s` | `69.2 ± 4.6 MB/s` | `15.24 M/s` | `1.00×` / `2.12×` |
-| `HF Rust: kototok-ime-8k` | `4.277 ± 0.082 s` | `32.7 ± 0.6 MB/s` | `8.63 M/s` | `0.47×` / `1.00×` |
-| `HF Rust: Qwen3.5-4B` | `4.287 ± 0.283 s` | `32.7 ± 2.1 MB/s` | `7.42 M/s` | `0.47×` / `1.00×` |
+| `ctok_16k` | 1.578 | 3.143 | 1.592 | 0.01% / 0.01% / 0.11% |
+| `ctok_32k` | 1.735 | 3.721 | 1.729 | 0.01% / 0.01% / 0.12% |
+| `ctok_64k` | 1.856 | 4.174 | 1.803 | 0.01% / 0.01% / 0.13% |
+| `Qwen3.5-4B` | 1.614 | 4.516 | 2.577 | n/a (byte-level BPE) |
+| `Qwen2.5-3B` | 1.339 | 4.509 | 2.573 | n/a (byte-level BPE) |
 
-*(Because JSONL I/O and binary shard serialization become shared fixed costs at ~`250+ MB/s`, E2E speedup narrows honestly from `9.0×` encode-only to `3.21×` same-vocab / `6.79×` vs. Qwen3.5.)*
-
----
-
-## 3. Multi-Domain Compression & Honest Tradeoff Disclosure
-
-> **Important Disclosure**: `ja_wiki_100k` comes from the same Japanese Wikipedia family used during Combu vocabulary training. `ja_ime_heldout` (`1,069` sentences from AJIMEE-200, DEV500, LREC-50, Everyday, Newwords, JIS2-Kanken), `english_prose` (`67.7k` chars), and `rust_python_code` (`156.4k` chars) are held-out / out-of-domain benchmarks.
-
-| Tokenizer | Vocab ($V$) | JA Wiki *(in-domain)* | JA IME *(held-out)* | English Prose | Rust / Python Code | CTOK Byte-Fallback % *(Wiki / IME / EN / Code)* |
-|---|---:|---:|---:|---:|---:|---:|
-| **`CTOK-JA-v2 (16k-JIS2)`** | `16,384` | **`1.676`** | `1.628` | `1.207` | `1.200` | `0.04%` / `0.35%` / `0.25%` / `0.02%` |
-| **`CTOK-JA-v1 (12k)`** | `12,288` | `1.597` | `1.551` | `1.207` | `1.192` | `0.25%` / `0.78%` / `0.27%` / `1.04%` |
-| `Qwen3.5-4B` | `248,070` | `1.614` | **`1.683`** | **`2.557`** | **`2.672`** | *(byte-level BPE)* |
-| `Qwen2.5-3B` | `151,665` | `1.339` | `1.362` | `2.550` | `2.649` | *(byte-level BPE)* |
-| `kototok-ime-8k` | `8,697` | `1.368` | `1.421` | `1.418` | `1.316` | *(byte-level BPE)* |
-| `zenz-v3.2-small` | `6,000` | `1.009` | `1.009` | `1.158` | `1.119` | *(char/subword)* |
-
-**Key Tradeoff**: `CTOK-JA-v2` (`V = 16,384`) matches or approaches `Qwen3.5-4B` (`V = 248,070`) on Japanese (`+3.8%` on in-domain Wiki, `-3.3%` on held-out IME), while clearly outperforming all other compact Japanese IME tokenizers (`kototok-8k`, `zenz-v3.2`). The deliberate price of a 16k Japanese-only prototype is **`2.1×–2.2×` longer sequences on English prose and source code** compared to multilingual 152k–248k LLM tokenizers — addressed directly by our unified 64K CPU+CUDA [`CTOK (v1)` release spec](CTOK_V1_RELEASE_SPEC.md).
-
-### Complete 8-Probe Table (All Probes Disclosed, Zero Cherry-Picking)
+Fixed probe phrases (all reported, token counts):
 
 | Tokenizer | `思います` | `あります` | `しました` | `という` | `について` | `ことができます` | `よろしくお願いいたします` | `﨑山髙橋齋藤` |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| **`CTOK-JA-v2 (16k-JIS2)`** | `1` | `1` | `1` | `1` | `1` | `2` | `7` | **`6`** |
-| `CTOK-JA-v1 (12k)` | `2` | `1` | `1` | `1` | `1` | `2` | `7` | `6` |
-| `kototok-ime-8k` | `1` | `1` | `1` | `1` | `1` | `1` | `2` | `6` |
-| `zenz-v3.2-small` | `4` | `4` | `4` | `3` | `4` | `7` | `12` | `6` |
-| `Qwen2.5-3B` | `1` | `1` | `1` | `1` | `1` | `1` | `5` | `8` |
-| `Qwen3.5-4B` | `1` | `1` | `1` | `1` | `1` | `1` | **`1`** | `10` |
+| `ctok_16k` | 3 | 2 | 2 | 1 | 1 | 3 | 9 | 5 |
+| `ctok_32k` | 2 | 2 | 2 | 1 | 1 | 3 | 9 | 5 |
+| `ctok_64k` | 2 | 2 | 2 | 1 | 1 | 3 | 8 | 5 |
+| `Qwen3.5-4B` | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 10 |
+| `Qwen2.5-3B` | 1 | 1 | 1 | 1 | 1 | 1 | 5 | 8 |
 
-*(Note on Japanese orthography: `CTOK-JA-v2`'s 100% single-token coverage of JIS-1 `2,965` / JIS-2 `3,390` / Mozc variants `787` is an **explicit vocabulary design property** rather than an emergent compression metric; byte-level BPE tokenizers remain lossless via multi-byte fallback.)*
+Reading these honestly:
+
+- On in-domain Japanese, `ctok_64k` produces about 13% fewer tokens than Qwen3.5-4B with a
+  vocabulary 3.8× smaller; `ctok_16k` is roughly on par with Qwen3.5-4B.
+- On English prose and especially on source code, every CTOK size produces **more** tokens than
+  the Qwen tokenizers (code: 1.6–1.8 vs 2.6 chars/token). Common Japanese phrases are often split
+  into more pieces than by Qwen.
+- A `<UTF8_VEC>` token counts as one token but carries its codepoint outside the ID stream
+  (one extra integer per occurrence). Its share is ≤ 0.13% here, so the effect on these totals
+  is negligible, but a model must still be able to consume and, for generation, predict the codepoint.
+- Single-token coverage of JIS kanji is a vocabulary design property, verified directly against
+  the bundled lists in `crates/ctok-train/data/`: `ctok_16k` covers JIS level 1–2
+  (2,965 + 3,390) and 107 of 1,260 level-3 kanji; `ctok_32k` and `ctok_64k` cover all three levels.
+
+### Lossless roundtrip and unpunctuated scaling
+
+- `decode_v2(encode_v2(x)) == x` for 100,000 / 100,000 corpus sentences and 8 / 8 adversarial
+  Unicode cases (NFD dakuten, IVS selectors, CJK Ext-B, CRLF/tabs, ZWJ emoji, zero-width/BOM,
+  full-width forms, compatibility ideographs) for all three models.
+- 8,192 characters without punctuation:
+
+| Pattern | `ctok_16k` | `ctok_32k` | `ctok_64k` | `Qwen3.5-4B` | `Qwen2.5-3B` |
+|---|---:|---:|---:|---:|---:|
+| Japanese prose | 141 µs (17.2 ns/ch) | 126 µs (15.4 ns/ch) | 128 µs (15.6 ns/ch) | 3010 µs (367.5 ns/ch) | 3038 µs (370.8 ns/ch) |
+| `あいうえお` repeated | 62 µs (7.5 ns/ch) | 61 µs (7.5 ns/ch) | 61 µs (7.4 ns/ch) | 2943 µs (359.3 ns/ch) | 2858 µs (348.9 ns/ch) |
+
+The `ver = 4` pretokenizer caps every chunk at 32 characters, so BPE work per chunk is bounded
+and cost grows linearly with input length.
+
+### Fairness notes and known limitations of the CPU comparison
+
+- **No same-vocabulary control exists for the `ver = 4` models.** `<UTF8_VEC>` has no equivalent in
+  Hugging Face `tokenizers`, so the Qwen rows compare different vocabularies *and* different
+  pipelines (Qwen applies NFC normalization and a regex pre-tokenizer; CTOK does neither). Speed
+  ratios between the rows mix engine efficiency with tokenizer design and should be read that way.
+- **Regex backend.** The harness builds `tokenizers` with `default-features = false,
+  features = ["fancy-regex"]` so it compiles offline without a C toolchain. The library default
+  is Oniguruma (`onig`). Re-running the Qwen rows with the default features gave the same token
+  counts and throughput within about ±10% (e.g. 16T: 37.5 vs 34.7 MiB/s for Qwen3.5-4B); see
+  [`results/ctok_v4_cpu_results_hf_onig.json`](results/ctok_v4_cpu_results_hf_onig.json).
+- Single machine, single run of the harness, no confidence intervals for the 100k experiments
+  (the optional `--large-lines` mode reports mean ± 95% CI over 5 runs).
 
 ---
 
-## 4. Exact Parity, Lossless Roundtrip & Worst-Case Scaling Audits
+## 2. Current lineup, CUDA (`ctok_16k / 32k / 64k`, `ver = 4`)
 
-### 4.1 100k-Sentence Exact ID Parity vs. HuggingFace `tokenizers`
-- **`CTOK-JA-v1` vs. `HF CombuTok-12k`**: **`100,000 / 100,000 (100.00%)`** exact token-ID parity (`diff = 0`).
-- **`CTOK-JA-v2` vs. `HF CombuTok-16k-JIS2`**: **`99,591 / 100,000 (99.59%)`** exact match (`diff = -416` tokens across `409` sentences). All observed discrepancies stem from adjacent ASCII/Japanese punctuation runs (e.g., `「ジェパディ!」`, `『ヘルプ!』`, `フイチン再見!（...）`) where `tok.rs::is_v2_punct` groups consecutive punctuation tokens into one chunk while the HF regex splits them individually, plus HF's `NFC` normalizer vs. `dashi::tok`'s raw lossless UTF-8.
+Raw data: [`results/ctok_v4_gpu_results.json`](results/ctok_v4_gpu_results.json) ·
+Harness: `target/cuda/ctok_cuda_bench` built from [`cuda/ctok_cuda.cu`](../cuda/ctok_cuda.cu)
 
-### 4.2 Lossless Roundtrip (`decode(encode(x)) == x`)
-- **`CTOK-JA-v1` & `CTOK-JA-v2`**: **`100,000 / 100,000`** JA Wikipedia sentences + **`8 / 8`** adversarial Unicode edge cases (`NFD combining dakuten`, `IVS U+E0100`, `CJK Ext-B surrogates 𠮷𩸽𠮟`, `CRLF/tabs`, `ZWJ emoji 👨‍👩‍👧‍👦`, `zero-width/BOM`, `fullwidth ASCII/digits`, `CJK Compatibility Ideographs 社髙﨑鷗醬蠟`) → **100.00% exact lossless roundtrip**.
+### What is measured
 
-### 4.3 Worst-Case Unpunctuated Scaling (`64 .. 8,192` chars)
+| Mode | Included | Excluded |
+|---|---|---|
+| **ordered E2E** (headline) | pinned H2D of text + line offsets; line-ordered pretokenization; Warp-BPE; on-GPU compaction to a dense token array + per-line token offsets; **D2H of all tokens and offsets**; two 4-byte readbacks the host needs to size launches/copies | device allocation (done in warm-up), copying the caller's pageable buffer into pinned memory |
+| ordered GPU-resident | everything above except the H2D/D2H of bulk data | same as above |
+| unordered kernels | `atomicAdd` chunk placement + Warp-BPE into padded per-chunk slots | ordering, compaction, all transfers — **not a usable token stream**, reported only as a kernel reference |
 
-| Pattern | Length (`chars`) | `CTOK-JA-v1` | `CTOK-JA-v2` | `HF Rust (16k-JIS2)` |
-|---|---:|---:|---:|---:|
-| Unpunctuated JA prose | `64` | `0.8 µs` (`12.5 ns/ch`) | `2.8 µs` (`43.8 ns/ch`) | `7.6 µs` (`118.8 ns/ch`) |
-| Unpunctuated JA prose | `1,024` | `10.6 µs` (`10.4 ns/ch`) | `30.9 µs` (`30.2 ns/ch`) | `95.1 µs` (`92.9 ns/ch`) |
-| Unpunctuated JA prose | `8,192` | **`68.6 µs` (`8.4 ns/ch`)** | **`197.5 µs` (`24.1 ns/ch`)** | `662.8 µs` (`80.9 ns/ch`) |
-| Repeated hiragana (`あいうえお×N`) | `8,192` | **`59.2 µs` (`7.2 ns/ch`)** | **`66.2 µs` (`8.1 ns/ch`)** | `674.0 µs` (`82.3 ns/ch`) |
+The ordered pipeline is the same code path as the public `ctok_cuda_encode_batch` API. For every
+row below, the tokens returned by the last timed E2E iteration were compared with the CPU
+reference for the first 5,000 lines (match), and `ctok verify-gpu` (Rust CPU vs CUDA) reported
+0 mismatching lines on the same 5,000 lines plus 8 mixed JA/EN/code/emoji samples.
 
-*(Because `tok.rs::encode_chunk` merges all non-overlapping occurrences of the highest-priority pair per pass, iteration count is bounded by the number of distinct active merge rules in the span rather than total span length — staying linear at `24.1 ns/ch` up to 8,192 unpunctuated Japanese characters while running `3.36×` faster than HF Rust. Adversarial worst-case $O(n^2)$ behavior remains theoretically possible on synthetic non-repeating spans with thousands of unique merge pairs.)*
+3 warm-ups + 20 timed iterations per mode, host wall clock with device synchronization.
+GB/s = 10^9 UTF-8 input bytes per second. Corpus: the JA Wikipedia file from section 1
+(×1 = 100k lines, 12.68 MiB; ×4 = the same lines repeated four times, 50.72 MiB).
+
+### Results
+
+| GPU | Model | Corpus | ordered E2E (GB/s) | ordered E2E (M tok/s) | ordered GPU-resident (GB/s) | unordered kernels (GB/s) |
+|---|---|---|---:|---:|---:|---:|
+| RTX 5070 Ti | `ctok_16k` | ×1 | 4.82 | 1,062 | 6.61 | 7.93 |
+| RTX 5070 Ti | `ctok_16k` | ×4 | 4.95 | 1,090 | 6.83 | 8.28 |
+| RTX 5070 Ti | `ctok_32k` | ×1 | 4.74 | 949 | 6.33 | 7.59 |
+| RTX 5070 Ti | `ctok_32k` | ×4 | 4.92 | 985 | 6.58 | 7.93 |
+| RTX 5070 Ti | `ctok_64k` | ×1 | 4.68 | 878 | 6.20 | 7.38 |
+| RTX 5070 Ti | `ctok_64k` | ×4 | 4.86 | 910 | 6.45 | 7.72 |
+| RTX 4080 | `ctok_16k` | ×1 | 3.50 | 771 | 5.85 | 6.60 |
+| RTX 4080 | `ctok_16k` | ×4 | 3.89 | 856 | 6.96 | 8.08 |
+| RTX 4080 | `ctok_32k` | ×1 | 3.67 | 734 | 6.32 | 7.13 |
+| RTX 4080 | `ctok_32k` | ×4 | 3.82 | 766 | 6.63 | 7.83 |
+| RTX 4080 | `ctok_64k` | ×1 | 3.67 | 687 | 5.91 | 6.65 |
+| RTX 4080 | `ctok_64k` | ×4 | 3.86 | 724 | 6.66 | 7.58 |
+
+Host: Ryzen 9 9950X, Windows 11, CUDA 13.3, driver 621.40. Both GPUs sit in the same machine,
+so their PCIe links differ; compare GPUs with care.
+
+Notes:
+
+- The ×4 corpus repeats the same 100k lines. The merge table is L2-resident either way, but this
+  is still a less varied input than 400k distinct lines.
+- The pipeline uses one CUDA stream and does not overlap transfers with compute.
+- `ptxas -v` (sm_120) for the current kernels: Warp-BPE 40 registers, 0 B stack, 0 B spill,
+  **1,024 B shared memory** (initial tokens are staged in shared memory, so the BPE is not purely
+  register-resident); ordered pretokenizer kernels 25 registers, 0 B spill.
+- The CPU↔GPU parity statement covers the inputs listed above, not every possible input.
+  Exact GPU encoding requires every pretokenized chunk to fit 32 initial tokens; this always holds
+  for `ver = 4` and is checked at run time (`ctok_cuda_encode_batch` returns `-10` otherwise, which
+  can only happen with legacy `ver <= 3` files).
 
 ---
 
-## 5. Reproducing This Fair Benchmark Suite
+## 3. `bench_ctok` micro-benchmark (what its numbers mean)
 
-```powershell
-# 1. Build & run the Pure-Rust fair benchmark binary (ctok vs Rust tokenizers v0.21)
-cargo run --release --manifest-path benches/fair-bench/Cargo.toml -- docs/results/ctok_fair_results.json
+`cargo run --release --bin bench_ctok` is a smoke test. Its `hot-loop` figure re-encodes the same
+14 short samples (~1.4 KB) 5,000 times on one thread, so input, scratch buffers and touched table
+entries stay in L1/L2 and the branch predictor is fully trained. On the machine above it reports
+277–307 MiB/s, while a single pass over 20,000 real corpus lines (`--corpus`) gives
+83–101 MiB/s — about 3× lower. Quote the `--corpus` figure or section 1, never the hot loop.
 
-# 2. Re-render the SVG dashboard directly from measured JSON (Pure Rust, zero deps)
-cargo run --release --bin ctok -- chart docs/results/ctok_fair_results.json docs/assets/ctok_speed_compression_benchmark.svg
+The `ver = 4` whole-chunk table is a static vocabulary lookup built at load time; it does not
+memoize earlier inputs, so repeating the same text does not create an extra software-cache effect
+beyond the hardware caches described above.
+
+---
+
+## 4. GPU-vs-GPU baselines (RAPIDS, BlockBPE)
+
+**Not re-measured for the published `ver = 4` models.** The only existing GPU-vs-GPU numbers are
+the legacy ones in section 5.2, and they should not be used to claim a speedup for the current
+lineup. The baseline harnesses are kept so the comparison can be redone:
+
+- [`cuda/bench_rapids_nvtext.py`](../cuda/bench_rapids_nvtext.py) — NVIDIA RAPIDS
+  `nvtext::byte_pair_encoding`. Output is a strings column of BPE pieces, not IDs; no CTOK
+  pretokenization; a "same-vocabulary" run reuses a `tokenizer.json` merge list *minus* merges
+  containing spaces; its E2E time includes building the cuDF column from Python and converting
+  the result to Arrow.
+- [`cuda/bench_blockbpe_gpu.cu`](../cuda/bench_blockbpe_gpu.cu) — our **re-implementation** of the
+  BlockBPE kernel structure (not the authors' code), GPT-2 vocabulary, fixed-size byte chunks
+  without pretokenization (merges never cross chunk boundaries), host-side byte→token mapping,
+  merge kernel only (no transfers).
+
+Any future comparison must state vocabulary, pretokenization, output format and which transfers
+are timed for every row, as above.
+
+---
+
+## 5. Legacy prototype results (historical, not the published models)
+
+These results were produced on 2026-12-08 by earlier revisions of the harnesses for two
+unreleased prototypes: `CTOK-JA-v1` (12k, `ver = 1`, byte fallback) and `CTOK-JA-v2`
+(16k-JIS2, `ver = 2`). Those models are not part of this repository.
+
+### 5.1 CPU (`results/legacy/ctok_fair_results.json`)
+
+![Legacy prototype CPU benchmark](assets/legacy_prototype_cpu_benchmark.svg)
+
+(Rendered from the JSON with `ctok chart`; every number, including headline ratios, is computed
+from the JSON.)
+
+| Engine | Vocab | 1T (MiB/s) | 16T (MiB/s) |
+|---|---:|---:|---:|
+| `CTOK-JA-v1` (prototype) | 12,288 | 148.3 | 1596.0 |
+| `CTOK-JA-v2` (prototype) | 16,384 | 62.0 | 687.1 |
+| HF Rust, same vocabulary as `CTOK-JA-v1` | 12,288 | 10.6 | 53.1 |
+| HF Rust, same vocabulary as `CTOK-JA-v2` | 16,384 | 14.2 | 76.6 |
+| HF Rust `Qwen3.5-4B` | 248,070 | 5.2 | 36.4 |
+
+Caveats specific to the legacy run:
+
+- The prototypes were measured through the IDs-only `encode` path; `ver ≤ 2` has no `<UTF8_VEC>`.
+- Same-vocabulary ID parity was 100.00% for v1 but **99.59%** for v2 (409 sentences differ,
+  −416 tokens in total; mostly punctuation grouping and HF's NFC normalization), so the v2
+  "same-vocabulary" speed ratio compares slightly different outputs.
+- The JA corpus was the same in-domain Wikipedia source as in section 1; the English and code
+  domains were private documents and source files that are not available.
+- `tokenizers` was built with `fancy-regex` (see section 1).
+
+### 5.2 GPU (`results/legacy/ctok_gpu_bench_results.json`)
+
+**Do not quote these numbers.** The file is kept as a record and lists its defects:
+
+- CTOK-CUDA "PCIe E2E" values (e.g. 3.66 GB/s for v2) are **invalid**: that harness copied only
+  the per-chunk token *counts* back to the host, not the tokens, and used the unordered kernels.
+- CTOK-CUDA "GPU-resident" values used the unordered kernels (nondeterministic chunk order,
+  padded output, no compaction).
+- The `nvtext::wordpiece_tokenize` rows ("CTOK beats GPU WordPiece by 2.44×") are **invalid**: the
+  WordPiece vocabulary was a BPE vocabulary without `##` continuation pieces and rows were capped
+  at 256 words.
+- The BlockBPE and RAPIDS BPE rows have the caveats described in section 4, and all CTOK rows were
+  prototypes with different vocabularies from the RAPIDS/BlockBPE rows (GPT-2 50k).
+
+---
+
+## 6. Reproducing
+
+```sh
+# CPU (current lineup; add --hf / --domain / --same-vocab as needed, see --help)
+cargo run --release --manifest-path benches/fair-bench/Cargo.toml -- \
+  --corpus <ja_sentences.txt|.jsonl> --lines 100000 --threads 1,4,16 \
+  --hf "Qwen3.5-4B=<path/to/tokenizer.json>" \
+  --domain "en_prose=<english.txt>" --machine "<cpu, os>" \
+  --out docs/results/ctok_v4_cpu_results.json
+
+# CUDA (Windows; see README for Linux)
+powershell -ExecutionPolicy Bypass -File cuda\build_cuda.ps1
+target\cuda\ctok_cuda_bench.exe models\ctok_64k\ctok_64k.ctok <ja_sentences.txt> 1 <device>
+cargo run --release --bin ctok -- verify-gpu models/ctok_64k/ctok_64k.ctok --file <ja_sentences.txt> --device <device>
+
+# Re-render the legacy dashboard from its JSON
+cargo run --release --bin ctok -- chart docs/results/legacy/ctok_fair_results.json docs/assets/legacy_prototype_cpu_benchmark.svg
 ```
+
+The "Rust source" domain in section 1 was generated with
+`cat crates/*/src/*.rs crates/*/src/bin/*.rs | grep -v '^\s*$' | grep -v '^\s*//'`.

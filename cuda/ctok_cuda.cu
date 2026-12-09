@@ -3,11 +3,14 @@
 // - Deterministic line-ordered zero-regex pretokenizer (`pretokenize_v4_next` bit-exact with Rust `ctok`)
 // - 32-lane Warp-Register BPE (`__shfl_down_sync` + `__ballot_sync` + `__popc`, 0 B register spill)
 // - Exports C ABI (`ctok_cuda.dll` / `libctok_cuda.so`) when built with `-DCTOK_CUDA_EXPORTS`
-// - Builds standalone CLI/benchmark (`ctok_cuda_bench.exe`) when built with `-DCTOK_CUDA_MAIN`
+// - Builds standalone CLI/benchmark (`ctok_cuda_bench`) when built with `-DCTOK_CUDA_MAIN`
+//   (its parity check uses an in-file C++ reference that shares the pretokenizer source with the
+//   GPU path; the authoritative CPU-vs-GPU check is `ctok verify-gpu`, which compares against Rust).
 
 #include "ctok_cuda.h"
 
 #include <cuda_runtime.h>
+#include <cub/device/device_scan.cuh>
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
@@ -481,7 +484,7 @@ struct ChunkDesc {
     uint16_t _pad;
 };
 
-__global__ void cuox_ctok_pretok_count_kernel(
+__global__ void ctok_pretok_count_kernel(
     const uint8_t* __restrict__ text,
     const uint32_t* __restrict__ line_offs,
     uint32_t n_lines,
@@ -503,7 +506,7 @@ __global__ void cuox_ctok_pretok_count_kernel(
     line_chunk_counts[lid] = n_c;
 }
 
-__global__ void cuox_ctok_pretok_emit_ordered_kernel(
+__global__ void ctok_pretok_emit_ordered_kernel(
     const uint8_t* __restrict__ text,
     const uint32_t* __restrict__ line_offs,
     const uint32_t* __restrict__ line_chunk_offs,
@@ -529,7 +532,7 @@ __global__ void cuox_ctok_pretok_emit_ordered_kernel(
 }
 
 // Fast unordered single-pass pretok for pure throughput benchmark
-__global__ void cuox_ctok_pretok_fast_kernel(
+__global__ void ctok_pretok_fast_kernel(
     const uint8_t* __restrict__ text,
     const uint32_t* __restrict__ line_offs,
     uint32_t n_lines,
@@ -564,7 +567,7 @@ __global__ void cuox_ctok_pretok_fast_kernel(
     }
 }
 
-__global__ void cuox_ctok_bpe_warp_kernel(
+__global__ void ctok_bpe_warp_kernel(
     const uint8_t* __restrict__ text,
     const ChunkDesc* __restrict__ chunks,
     uint32_t n_chunks,
@@ -576,7 +579,8 @@ __global__ void cuox_ctok_bpe_warp_kernel(
     const uint64_t* __restrict__ merge_tbl, uint32_t merge_mask, uint32_t merge_shift,
     uint16_t* __restrict__ out_toks,
     uint32_t* __restrict__ out_lens,
-    uint32_t max_toks_per_chunk
+    uint32_t max_toks_per_chunk,
+    uint32_t* __restrict__ overflow_flag
 ) {
     uint32_t warp_id = (blockIdx.x * blockDim.x + threadIdx.x) >> 5;
     uint32_t lane = threadIdx.x & 31;
@@ -677,6 +681,10 @@ __global__ void cuox_ctok_bpe_warp_kernel(
     }
 
     if (lane == 0) {
+        // A chunk whose initial tokens exceed the per-chunk slot cannot be encoded exactly
+        // (only possible for legacy ver<=3 models). Flag it so callers fail loudly instead of
+        // silently returning truncated output.
+        if (n_tok > max_toks_per_chunk) atomicOr(overflow_flag, 1u);
         uint16_t* buf = out_toks + (size_t)warp_id * max_toks_per_chunk;
         uint32_t lim = n_tok < max_toks_per_chunk ? n_tok : max_toks_per_chunk;
         for (uint32_t i = 0; i < (lim < 64 ? lim : 64); ++i) buf[i] = s_init[wid_in_blk][i];
@@ -776,6 +784,168 @@ CTOK_CUDA_API uint32_t ctok_cuda_vocab_size(const CtokCudaEngine* engine) {
     return engine ? engine->host.vocab_size : 0;
 }
 
+// -----------------------------------------------------------------------------
+// Deterministic line-ordered device pipeline shared by `ctok_cuda_encode_batch`
+// and `ctok_cuda_bench_batch`, so the benchmarked E2E path is exactly the
+// public API path:
+//   count chunks/line -> exclusive scan -> emit chunks in line order -> Warp-BPE
+//   -> exclusive scan of per-chunk token counts -> compaction into a dense token
+//   array + per-line token offsets (all on device).
+// -----------------------------------------------------------------------------
+__global__ void ctok_compact_kernel(
+    const uint16_t* __restrict__ pad_toks,
+    const uint32_t* __restrict__ chunk_lens,
+    const uint32_t* __restrict__ chunk_offs,
+    uint32_t n_chunks,
+    uint32_t max_toks_per_chunk,
+    uint16_t* __restrict__ dense
+) {
+    uint32_t warp_id = (blockIdx.x * blockDim.x + threadIdx.x) >> 5;
+    uint32_t lane = threadIdx.x & 31;
+    if (warp_id >= n_chunks) return;
+    uint32_t len = chunk_lens[warp_id];
+    uint32_t dst = chunk_offs[warp_id];
+    const uint16_t* src = pad_toks + (size_t)warp_id * max_toks_per_chunk;
+    for (uint32_t i = lane; i < len; i += 32) dense[dst + i] = src[i];
+}
+
+__global__ void ctok_line_tok_offs_kernel(
+    const uint32_t* __restrict__ line_chunk_offs,
+    const uint32_t* __restrict__ chunk_tok_offs,
+    uint32_t n_lines,
+    uint32_t* __restrict__ line_tok_offs
+) {
+    uint32_t i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i <= n_lines) line_tok_offs[i] = chunk_tok_offs[line_chunk_offs[i]];
+}
+
+static uint32_t max_toks_per_chunk_for(uint32_t version) {
+    return (version >= 3) ? 32u : ((version == 2) ? 256u : 64u);
+}
+
+template <typename T>
+static cudaError_t grow(T*& p, size_t& cap, size_t n) {
+    if (n <= cap) return cudaSuccess;
+    if (p) cudaFree(p);
+    p = nullptr;
+    cap = 0;
+    cudaError_t e = cudaMalloc(&p, n * sizeof(T));
+    if (e == cudaSuccess) cap = n;
+    return e;
+}
+
+struct OrderedBufs {
+    uint8_t* raw = nullptr;        size_t raw_cap = 0;
+    uint32_t* lo = nullptr;        size_t lo_cap = 0;
+    uint32_t* lcnt = nullptr;      size_t lcnt_cap = 0;
+    uint32_t* lcoff = nullptr;     size_t lcoff_cap = 0;
+    uint32_t* line_toff = nullptr; size_t line_toff_cap = 0;
+    uint16_t* dense = nullptr;     size_t dense_cap = 0;
+    ChunkDesc* chunks = nullptr;   size_t chunks_cap = 0;
+    uint16_t* pad = nullptr;       size_t pad_cap = 0;
+    uint32_t* clens = nullptr;     size_t clens_cap = 0;
+    uint32_t* coffs = nullptr;     size_t coffs_cap = 0;
+    uint32_t* flag = nullptr;      size_t flag_cap = 0;
+    uint8_t* scan_tmp = nullptr;   size_t scan_tmp_cap = 0;
+
+    ~OrderedBufs() {
+        cudaFree(raw); cudaFree(lo); cudaFree(lcnt); cudaFree(lcoff); cudaFree(line_toff);
+        cudaFree(dense); cudaFree(chunks); cudaFree(pad); cudaFree(clens); cudaFree(coffs);
+        cudaFree(flag); cudaFree(scan_tmp);
+    }
+};
+
+static cudaError_t exclusive_scan(OrderedBufs& b, const uint32_t* in, uint32_t* out, uint32_t n) {
+    size_t need = 0;
+    cudaError_t e = cub::DeviceScan::ExclusiveSum(nullptr, need, in, out, (int)n);
+    if (e != cudaSuccess) return e;
+    e = grow(b.scan_tmp, b.scan_tmp_cap, need);
+    if (e != cudaSuccess) return e;
+    return cub::DeviceScan::ExclusiveSum(b.scan_tmp, need, in, out, (int)n);
+}
+
+/*
+ * Runs the ordered pipeline.
+ * - `h_raw`/`h_lo` non-NULL: H2D upload of the text + line offsets is part of the run.
+ *   NULL: the previous upload in `b` is reused (GPU-resident measurement).
+ * - `h_toks` non-NULL: the dense tokens and per-line offsets are copied D2H
+ *   (requires `h_toks_cap >= total`, otherwise returns 1 with `*total_out` set).
+ * Two 4-byte scalar readbacks (chunk count, token count + overflow flag) are always
+ * performed because the host needs them to size the launches and the D2H copy.
+ */
+static int run_ordered(
+    CtokCudaEngine* eng, OrderedBufs& b,
+    const uint8_t* h_raw, const uint32_t* h_lo, uint32_t utf8_len, uint32_t n_lines,
+    uint16_t* h_toks, uint32_t h_toks_cap, uint32_t* h_line_toffs, uint32_t* total_out
+) {
+    const uint32_t ver = eng->host.version;
+    const uint32_t mtpc = max_toks_per_chunk_for(ver);
+
+    CUDA_CHECK_RET(grow(b.raw, b.raw_cap, utf8_len), -3);
+    CUDA_CHECK_RET(grow(b.lo, b.lo_cap, (size_t)n_lines + 1), -3);
+    CUDA_CHECK_RET(grow(b.lcnt, b.lcnt_cap, (size_t)n_lines + 1), -3);
+    CUDA_CHECK_RET(grow(b.lcoff, b.lcoff_cap, (size_t)n_lines + 1), -3);
+    CUDA_CHECK_RET(grow(b.line_toff, b.line_toff_cap, (size_t)n_lines + 1), -3);
+    // Every token covers >= 1 UTF-8 byte, so `utf8_len` bounds the dense output.
+    CUDA_CHECK_RET(grow(b.dense, b.dense_cap, utf8_len), -3);
+    CUDA_CHECK_RET(grow(b.flag, b.flag_cap, 1), -3);
+
+    if (h_raw) {
+        CUDA_CHECK_RET(cudaMemcpyAsync(b.raw, h_raw, utf8_len, cudaMemcpyHostToDevice), -4);
+        CUDA_CHECK_RET(cudaMemcpyAsync(b.lo, h_lo, ((size_t)n_lines + 1) * sizeof(uint32_t), cudaMemcpyHostToDevice), -4);
+    }
+    CUDA_CHECK_RET(cudaMemsetAsync(b.lcnt + n_lines, 0, sizeof(uint32_t)), -4);
+    CUDA_CHECK_RET(cudaMemsetAsync(b.flag, 0, sizeof(uint32_t)), -4);
+
+    uint32_t blk_l = (n_lines + 255) / 256;
+    ctok_pretok_count_kernel<<<blk_l, 256>>>(b.raw, b.lo, n_lines, ver, b.lcnt);
+    CUDA_CHECK_RET(exclusive_scan(b, b.lcnt, b.lcoff, n_lines + 1), -5);
+    uint32_t n_chunks = 0;
+    CUDA_CHECK_RET(cudaMemcpy(&n_chunks, b.lcoff + n_lines, sizeof(uint32_t), cudaMemcpyDeviceToHost), -5);
+
+    CUDA_CHECK_RET(grow(b.chunks, b.chunks_cap, (size_t)n_chunks + 1), -6);
+    CUDA_CHECK_RET(grow(b.pad, b.pad_cap, ((size_t)n_chunks + 1) * mtpc), -6);
+    CUDA_CHECK_RET(grow(b.clens, b.clens_cap, (size_t)n_chunks + 1), -6);
+    CUDA_CHECK_RET(grow(b.coffs, b.coffs_cap, (size_t)n_chunks + 1), -6);
+    CUDA_CHECK_RET(cudaMemsetAsync(b.clens + n_chunks, 0, sizeof(uint32_t)), -6);
+
+    ctok_pretok_emit_ordered_kernel<<<blk_l, 256>>>(b.raw, b.lo, b.lcoff, n_lines, ver, b.chunks);
+    uint32_t blk_w = (n_chunks + 7) / 8;
+    if (n_chunks > 0) {
+        ctok_bpe_warp_kernel<<<blk_w, 256>>>(
+            b.raw, b.chunks, n_chunks, ver, eng->host.utf8_vec_id,
+            eng->d_ascii, eng->d_byte,
+            eng->d_char, eng->host.char_mask, eng->host.char_shift,
+            eng->d_merge, eng->host.merge_mask, eng->host.merge_shift,
+            b.pad, b.clens, mtpc, b.flag
+        );
+    }
+    CUDA_CHECK_RET(exclusive_scan(b, b.clens, b.coffs, n_chunks + 1), -7);
+    if (n_chunks > 0) {
+        ctok_compact_kernel<<<blk_w, 256>>>(b.pad, b.clens, b.coffs, n_chunks, mtpc, b.dense);
+    }
+    ctok_line_tok_offs_kernel<<<(n_lines + 1 + 255) / 256, 256>>>(b.lcoff, b.coffs, n_lines, b.line_toff);
+    CUDA_CHECK_RET(cudaGetLastError(), -8);
+
+    uint32_t total = 0, overflow = 0;
+    CUDA_CHECK_RET(cudaMemcpy(&total, b.coffs + n_chunks, sizeof(uint32_t), cudaMemcpyDeviceToHost), -8);
+    CUDA_CHECK_RET(cudaMemcpy(&overflow, b.flag, sizeof(uint32_t), cudaMemcpyDeviceToHost), -8);
+    *total_out = total;
+    if (overflow) {
+        fprintf(stderr, "ctok_cuda: a pretokenized chunk exceeds %u initial tokens (legacy ver=%u model); "
+                        "exact GPU encoding is not possible for this input\n", mtpc, ver);
+        return -10;
+    }
+    if (h_toks) {
+        if (h_toks_cap < total) return 1;
+        CUDA_CHECK_RET(cudaMemcpy(h_toks, b.dense, (size_t)total * sizeof(uint16_t), cudaMemcpyDeviceToHost), -9);
+        if (h_line_toffs) {
+            CUDA_CHECK_RET(cudaMemcpy(h_line_toffs, b.line_toff, ((size_t)n_lines + 1) * sizeof(uint32_t), cudaMemcpyDeviceToHost), -9);
+        }
+    }
+    return 0;
+}
+
 CTOK_CUDA_API int ctok_cuda_encode_batch(
     CtokCudaEngine* engine,
     const uint8_t* utf8,
@@ -795,82 +965,25 @@ CTOK_CUDA_API int ctok_cuda_encode_batch(
         }
         return 0;
     }
+    if (!utf8) return -1;
     CUDA_CHECK_RET(cudaSetDevice(engine->device_id), -2);
-
-    uint8_t* d_raw = nullptr;
-    uint32_t* d_lo = nullptr;
-    uint32_t* d_lcnt = nullptr;
-    uint32_t* d_lcoff = nullptr;
-    CUDA_CHECK_RET(cudaMalloc(&d_raw, utf8_len), -3);
-    CUDA_CHECK_RET(cudaMalloc(&d_lo, (n_lines + 1) * sizeof(uint32_t)), -3);
-    CUDA_CHECK_RET(cudaMalloc(&d_lcnt, n_lines * sizeof(uint32_t)), -3);
-    CUDA_CHECK_RET(cudaMalloc(&d_lcoff, (n_lines + 1) * sizeof(uint32_t)), -3);
-
-    CUDA_CHECK_RET(cudaMemcpy(d_raw, utf8, utf8_len, cudaMemcpyHostToDevice), -4);
-    CUDA_CHECK_RET(cudaMemcpy(d_lo, line_offs, (n_lines + 1) * sizeof(uint32_t), cudaMemcpyHostToDevice), -4);
-
-    uint32_t blk_l = (n_lines + 255) / 256;
-    cuox_ctok_pretok_count_kernel<<<blk_l, 256>>>(d_raw, d_lo, n_lines, engine->host.version, d_lcnt);
-    std::vector<uint32_t> h_lcnt(n_lines);
-    CUDA_CHECK_RET(cudaMemcpy(h_lcnt.data(), d_lcnt, n_lines * sizeof(uint32_t), cudaMemcpyDeviceToHost), -5);
-
-    std::vector<uint32_t> h_lcoff(n_lines + 1, 0);
-    for (uint32_t i = 0; i < n_lines; ++i) h_lcoff[i + 1] = h_lcoff[i] + h_lcnt[i];
-    uint32_t n_chunks = h_lcoff[n_lines];
-    if (n_chunks == 0) {
-        cudaFree(d_raw); cudaFree(d_lo); cudaFree(d_lcnt); cudaFree(d_lcoff);
-        *out_total_toks = 0;
-        if (out_line_tok_offs) for (uint32_t i = 0; i <= n_lines; ++i) out_line_tok_offs[i] = 0;
-        return 0;
+    OrderedBufs b;
+    if (!out_toks) {
+        // Size query only.
+        return run_ordered(engine, b, utf8, line_offs, utf8_len, n_lines, nullptr, 0, nullptr, out_total_toks) == 0 ? 1 : -1;
     }
+    return run_ordered(engine, b, utf8, line_offs, utf8_len, n_lines,
+                       out_toks, out_toks_cap, out_line_tok_offs, out_total_toks);
+}
 
-    ChunkDesc* d_chunks = nullptr;
-    CUDA_CHECK_RET(cudaMalloc(&d_chunks, (size_t)n_chunks * sizeof(ChunkDesc)), -6);
-    CUDA_CHECK_RET(cudaMemcpy(d_lcoff, h_lcoff.data(), (n_lines + 1) * sizeof(uint32_t), cudaMemcpyHostToDevice), -6);
-    cuox_ctok_pretok_emit_ordered_kernel<<<blk_l, 256>>>(d_raw, d_lo, d_lcoff, n_lines, engine->host.version, d_chunks);
-
-    uint32_t max_toks_per_chunk = (engine->host.version >= 3) ? 32u : ((engine->host.version == 2) ? 256u : 64u);
-    uint16_t* d_out_toks = nullptr;
-    uint32_t* d_out_lens = nullptr;
-    CUDA_CHECK_RET(cudaMalloc(&d_out_toks, (size_t)n_chunks * max_toks_per_chunk * sizeof(uint16_t)), -7);
-    CUDA_CHECK_RET(cudaMalloc(&d_out_lens, (size_t)n_chunks * sizeof(uint32_t)), -7);
-
-    uint32_t blk_bpe = (n_chunks + 7) / 8;
-    cuox_ctok_bpe_warp_kernel<<<blk_bpe, 256>>>(
-        d_raw, d_chunks, n_chunks,
-        engine->host.version, engine->host.utf8_vec_id,
-        engine->d_ascii, engine->d_byte,
-        engine->d_char, engine->host.char_mask, engine->host.char_shift,
-        engine->d_merge, engine->host.merge_mask, engine->host.merge_shift,
-        d_out_toks, d_out_lens, max_toks_per_chunk
-    );
-    CUDA_CHECK_RET(cudaDeviceSynchronize(), -8);
-
-    std::vector<uint32_t> h_lens(n_chunks);
-    std::vector<uint16_t> h_toks((size_t)n_chunks * max_toks_per_chunk);
-    CUDA_CHECK_RET(cudaMemcpy(h_lens.data(), d_out_lens, n_chunks * sizeof(uint32_t), cudaMemcpyDeviceToHost), -9);
-    CUDA_CHECK_RET(cudaMemcpy(h_toks.data(), d_out_toks, (size_t)n_chunks * max_toks_per_chunk * sizeof(uint16_t), cudaMemcpyDeviceToHost), -9);
-
-    cudaFree(d_raw); cudaFree(d_lo); cudaFree(d_lcnt); cudaFree(d_lcoff);
-    cudaFree(d_chunks); cudaFree(d_out_toks); cudaFree(d_out_lens);
-
-    uint32_t total = 0;
-    for (uint32_t l : h_lens) total += l;
-    *out_total_toks = total;
-    if (!out_toks || out_toks_cap < total) return 1;
-
-    uint32_t w = 0;
-    for (uint32_t li = 0; li < n_lines; ++li) {
-        if (out_line_tok_offs) out_line_tok_offs[li] = w;
-        for (uint32_t ci = h_lcoff[li]; ci < h_lcoff[li + 1]; ++ci) {
-            uint32_t len = h_lens[ci];
-            const uint16_t* src = h_toks.data() + (size_t)ci * max_toks_per_chunk;
-            memcpy(out_toks + w, src, len * sizeof(uint16_t));
-            w += len;
-        }
-    }
-    if (out_line_tok_offs) out_line_tok_offs[n_lines] = w;
-    return 0;
+template <typename F>
+static double time_ms_per_iter(int iters, F&& body, int& rc) {
+    CUDA_CHECK_RET(cudaDeviceSynchronize(), 0.0);
+    auto t0 = std::chrono::steady_clock::now();
+    for (int it = 0; it < iters && rc == 0; ++it) rc = body();
+    if (cudaDeviceSynchronize() != cudaSuccess && rc == 0) rc = -8;
+    auto t1 = std::chrono::steady_clock::now();
+    return std::chrono::duration<double, std::milli>(t1 - t0).count() / iters;
 }
 
 CTOK_CUDA_API int ctok_cuda_bench_batch(
@@ -880,121 +993,101 @@ CTOK_CUDA_API int ctok_cuda_bench_batch(
     const uint32_t* line_offs,
     uint32_t n_lines,
     int iters,
-    double* out_gpu_gb_s,
-    double* out_pcie_gb_s,
-    double* out_mtok_s,
-    uint64_t* out_total_toks
+    CtokCudaBenchStats* out_stats,
+    uint16_t* out_e2e_toks,
+    uint32_t out_e2e_toks_cap
 ) {
-    if (!engine || !utf8 || !line_offs || n_lines == 0 || utf8_len == 0) return -1;
-    if (iters < 1) iters = 10;
+    if (!engine || !utf8 || !line_offs || !out_stats || n_lines == 0 || utf8_len == 0) return -1;
+    if (iters < 1) iters = 20;
     CUDA_CHECK_RET(cudaSetDevice(engine->device_id), -2);
+    memset(out_stats, 0, sizeof(*out_stats));
 
-    uint8_t* h_raw_pin = nullptr;
-    uint32_t* h_lo_pin = nullptr;
-    CUDA_CHECK_RET(cudaMallocHost(&h_raw_pin, utf8_len), -3);
-    CUDA_CHECK_RET(cudaMallocHost(&h_lo_pin, (n_lines + 1) * sizeof(uint32_t)), -3);
-    memcpy(h_raw_pin, utf8, utf8_len);
-    memcpy(h_lo_pin, line_offs, (n_lines + 1) * sizeof(uint32_t));
+    // Inputs and outputs are staged in pinned host memory; the pageable -> pinned
+    // staging copy is NOT part of any timed region (documented in docs/BENCHMARKS.md).
+    uint8_t* h_raw = nullptr;
+    uint32_t* h_lo = nullptr;
+    uint16_t* h_toks = nullptr;
+    uint32_t* h_ltoff = nullptr;
+    CUDA_CHECK_RET(cudaMallocHost(&h_raw, utf8_len), -3);
+    CUDA_CHECK_RET(cudaMallocHost(&h_lo, ((size_t)n_lines + 1) * sizeof(uint32_t)), -3);
+    CUDA_CHECK_RET(cudaMallocHost(&h_toks, (size_t)utf8_len * sizeof(uint16_t)), -3);
+    CUDA_CHECK_RET(cudaMallocHost(&h_ltoff, ((size_t)n_lines + 1) * sizeof(uint32_t)), -3);
+    memcpy(h_raw, utf8, utf8_len);
+    memcpy(h_lo, line_offs, ((size_t)n_lines + 1) * sizeof(uint32_t));
 
-    uint8_t* d_raw = nullptr;
-    uint32_t* d_lo = nullptr;
-    uint32_t* d_nc = nullptr;
-    uint32_t max_chunks = utf8_len + n_lines + 1024;
-    ChunkDesc* d_chunks = nullptr;
-    CUDA_CHECK_RET(cudaMalloc(&d_raw, utf8_len), -4);
-    CUDA_CHECK_RET(cudaMalloc(&d_lo, (n_lines + 1) * sizeof(uint32_t)), -4);
-    CUDA_CHECK_RET(cudaMalloc(&d_nc, sizeof(uint32_t)), -4);
-    CUDA_CHECK_RET(cudaMalloc(&d_chunks, (size_t)max_chunks * sizeof(ChunkDesc)), -4);
+    int rc = 0;
+    uint32_t total = 0;
+    {
+        OrderedBufs b;
+        // Warmup (also performs all device allocations, which are excluded from timing).
+        for (int w = 0; w < 3 && rc == 0; ++w) {
+            rc = run_ordered(engine, b, h_raw, h_lo, utf8_len, n_lines, h_toks, utf8_len, h_ltoff, &total);
+        }
+        // (A) Ordered, GPU-resident: text already in VRAM, dense ordered tokens stay in VRAM.
+        double ms_res = 0.0, ms_e2e = 0.0;
+        if (rc == 0) {
+            ms_res = time_ms_per_iter(iters, [&] {
+                return run_ordered(engine, b, nullptr, nullptr, utf8_len, n_lines, nullptr, 0, nullptr, &total);
+            }, rc);
+        }
+        // (B) Ordered, PCIe end-to-end: pinned H2D of text + line offsets, full pipeline,
+        //     D2H of ALL dense tokens + per-line token offsets.
+        if (rc == 0) {
+            ms_e2e = time_ms_per_iter(iters, [&] {
+                return run_ordered(engine, b, h_raw, h_lo, utf8_len, n_lines, h_toks, utf8_len, h_ltoff, &total);
+            }, rc);
+        }
+        // (C) Unordered throughput variant: single-pass pretok with atomicAdd chunk placement
+        //     (chunk order is nondeterministic) + Warp-BPE into padded per-chunk slots.
+        //     No compaction, no transfers -> NOT a usable token stream; reported only as a
+        //     kernel-throughput reference.
+        double ms_unord = 0.0;
+        if (rc == 0) {
+            const uint32_t ver = engine->host.version;
+            const uint32_t mtpc = max_toks_per_chunk_for(ver);
+            uint32_t n_chunks = 0;
+            uint32_t* d_nc = nullptr;
+            CUDA_CHECK_RET(cudaMalloc(&d_nc, sizeof(uint32_t)), -3);
+            CUDA_CHECK_RET(cudaMemcpy(&n_chunks, b.lcoff + n_lines, sizeof(uint32_t), cudaMemcpyDeviceToHost), -5);
+            uint32_t blk_w = (n_chunks + 7) / 8;
+            auto launch = [&] {
+                if (cudaMemsetAsync(d_nc, 0, sizeof(uint32_t)) != cudaSuccess) return -8;
+                ctok_pretok_fast_kernel<<<(n_lines + 255) / 256, 256>>>(b.raw, b.lo, n_lines, ver, b.chunks, d_nc);
+                if (n_chunks > 0) {
+                    ctok_bpe_warp_kernel<<<blk_w, 256>>>(
+                        b.raw, b.chunks, n_chunks, ver, engine->host.utf8_vec_id,
+                        engine->d_ascii, engine->d_byte,
+                        engine->d_char, engine->host.char_mask, engine->host.char_shift,
+                        engine->d_merge, engine->host.merge_mask, engine->host.merge_shift,
+                        b.pad, b.clens, mtpc, b.flag
+                    );
+                }
+                return cudaGetLastError() == cudaSuccess ? 0 : -8;
+            };
+            for (int w = 0; w < 3 && rc == 0; ++w) rc = launch();
+            if (rc == 0) ms_unord = time_ms_per_iter(iters, launch, rc);
+            cudaFree(d_nc);
+            // The ordered emit kernel must not be reused after this point: `b.chunks` now
+            // holds unordered descriptors.
+        }
 
-    CUDA_CHECK_RET(cudaMemcpy(d_raw, h_raw_pin, utf8_len, cudaMemcpyHostToDevice), -5);
-    CUDA_CHECK_RET(cudaMemcpy(d_lo, h_lo_pin, (n_lines + 1) * sizeof(uint32_t), cudaMemcpyHostToDevice), -5);
-    CUDA_CHECK_RET(cudaMemset(d_nc, 0, sizeof(uint32_t)), -5);
-    cuox_ctok_pretok_fast_kernel<<<(n_lines + 255) / 256, 256>>>(d_raw, d_lo, n_lines, engine->host.version, d_chunks, d_nc);
-    uint32_t n_chunks = 0;
-    CUDA_CHECK_RET(cudaMemcpy(&n_chunks, d_nc, sizeof(uint32_t), cudaMemcpyDeviceToHost), -5);
-
-    uint32_t max_toks_per_chunk = (engine->host.version >= 3) ? 32u : ((engine->host.version == 2) ? 256u : 64u);
-    uint16_t* d_out_toks = nullptr;
-    uint32_t* d_out_lens = nullptr;
-    CUDA_CHECK_RET(cudaMalloc(&d_out_toks, (size_t)n_chunks * max_toks_per_chunk * sizeof(uint16_t)), -6);
-    CUDA_CHECK_RET(cudaMalloc(&d_out_lens, (size_t)n_chunks * sizeof(uint32_t)), -6);
-    uint32_t blk_bpe = (n_chunks + 7) / 8;
-
-    // Warmup + token count
-    for (int w = 0; w < 3; ++w) {
-        CUDA_CHECK_RET(cudaMemset(d_nc, 0, sizeof(uint32_t)), -7);
-        cuox_ctok_pretok_fast_kernel<<<(n_lines + 255) / 256, 256>>>(d_raw, d_lo, n_lines, engine->host.version, d_chunks, d_nc);
-        cuox_ctok_bpe_warp_kernel<<<blk_bpe, 256>>>(
-            d_raw, d_chunks, n_chunks,
-            engine->host.version, engine->host.utf8_vec_id,
-            engine->d_ascii, engine->d_byte,
-            engine->d_char, engine->host.char_mask, engine->host.char_shift,
-            engine->d_merge, engine->host.merge_mask, engine->host.merge_shift,
-            d_out_toks, d_out_lens, max_toks_per_chunk
-        );
+        if (rc == 0) {
+            const double gb = utf8_len / 1e9;
+            const double mtok = total / 1e6;
+            out_stats->ordered_gpu_resident_gb_s = gb / (ms_res / 1e3);
+            out_stats->ordered_gpu_resident_mtok_s = mtok / (ms_res / 1e3);
+            out_stats->ordered_e2e_gb_s = gb / (ms_e2e / 1e3);
+            out_stats->ordered_e2e_mtok_s = mtok / (ms_e2e / 1e3);
+            out_stats->unordered_kernel_gb_s = gb / (ms_unord / 1e3);
+            out_stats->total_toks = total;
+            out_stats->iters = (uint32_t)iters;
+            if (out_e2e_toks && out_e2e_toks_cap >= total) {
+                memcpy(out_e2e_toks, h_toks, (size_t)total * sizeof(uint16_t));
+            }
+        }
     }
-    CUDA_CHECK_RET(cudaDeviceSynchronize(), -7);
-
-    std::vector<uint32_t> h_lens(n_chunks);
-    CUDA_CHECK_RET(cudaMemcpy(h_lens.data(), d_out_lens, n_chunks * sizeof(uint32_t), cudaMemcpyDeviceToHost), -7);
-    uint64_t total_toks = 0;
-    for (uint32_t l : h_lens) total_toks += l;
-
-    cudaEvent_t ev0, ev1;
-    CUDA_CHECK_RET(cudaEventCreate(&ev0), -8);
-    CUDA_CHECK_RET(cudaEventCreate(&ev1), -8);
-
-    CUDA_CHECK_RET(cudaEventRecord(ev0), -8);
-    for (int it = 0; it < iters; ++it) {
-        CUDA_CHECK_RET(cudaMemset(d_nc, 0, sizeof(uint32_t)), -8);
-        cuox_ctok_pretok_fast_kernel<<<(n_lines + 255) / 256, 256>>>(d_raw, d_lo, n_lines, engine->host.version, d_chunks, d_nc);
-        cuox_ctok_bpe_warp_kernel<<<blk_bpe, 256>>>(
-            d_raw, d_chunks, n_chunks,
-            engine->host.version, engine->host.utf8_vec_id,
-            engine->d_ascii, engine->d_byte,
-            engine->d_char, engine->host.char_mask, engine->host.char_shift,
-            engine->d_merge, engine->host.merge_mask, engine->host.merge_shift,
-            d_out_toks, d_out_lens, max_toks_per_chunk
-        );
-    }
-    CUDA_CHECK_RET(cudaEventRecord(ev1), -8);
-    CUDA_CHECK_RET(cudaEventSynchronize(ev1), -8);
-    float ms_gpu = 0.0f;
-    CUDA_CHECK_RET(cudaEventElapsedTime(&ms_gpu, ev0, ev1), -8);
-    double avg_gpu_ms = ms_gpu / iters;
-
-    CUDA_CHECK_RET(cudaEventRecord(ev0), -8);
-    for (int it = 0; it < iters; ++it) {
-        CUDA_CHECK_RET(cudaMemcpyAsync(d_raw, h_raw_pin, utf8_len, cudaMemcpyHostToDevice), -8);
-        CUDA_CHECK_RET(cudaMemcpyAsync(d_lo, h_lo_pin, (n_lines + 1) * sizeof(uint32_t), cudaMemcpyHostToDevice), -8);
-        CUDA_CHECK_RET(cudaMemsetAsync(d_nc, 0, sizeof(uint32_t)), -8);
-        cuox_ctok_pretok_fast_kernel<<<(n_lines + 255) / 256, 256>>>(d_raw, d_lo, n_lines, engine->host.version, d_chunks, d_nc);
-        cuox_ctok_bpe_warp_kernel<<<blk_bpe, 256>>>(
-            d_raw, d_chunks, n_chunks,
-            engine->host.version, engine->host.utf8_vec_id,
-            engine->d_ascii, engine->d_byte,
-            engine->d_char, engine->host.char_mask, engine->host.char_shift,
-            engine->d_merge, engine->host.merge_mask, engine->host.merge_shift,
-            d_out_toks, d_out_lens, max_toks_per_chunk
-        );
-        CUDA_CHECK_RET(cudaMemcpyAsync(h_lens.data(), d_out_lens, n_chunks * sizeof(uint32_t), cudaMemcpyDeviceToHost), -8);
-    }
-    CUDA_CHECK_RET(cudaEventRecord(ev1), -8);
-    CUDA_CHECK_RET(cudaEventSynchronize(ev1), -8);
-    float ms_pcie = 0.0f;
-    CUDA_CHECK_RET(cudaEventElapsedTime(&ms_pcie, ev0, ev1), -8);
-    double avg_pcie_ms = ms_pcie / iters;
-
-    if (out_gpu_gb_s) *out_gpu_gb_s = (utf8_len / 1e9) / (avg_gpu_ms / 1e3);
-    if (out_pcie_gb_s) *out_pcie_gb_s = (utf8_len / 1e9) / (avg_pcie_ms / 1e3);
-    if (out_mtok_s) *out_mtok_s = (total_toks / 1e6) / (avg_gpu_ms / 1e3);
-    if (out_total_toks) *out_total_toks = total_toks;
-
-    cudaEventDestroy(ev0); cudaEventDestroy(ev1);
-    cudaFree(d_raw); cudaFree(d_lo); cudaFree(d_nc); cudaFree(d_chunks);
-    cudaFree(d_out_toks); cudaFree(d_out_lens);
-    cudaFreeHost(h_raw_pin); cudaFreeHost(h_lo_pin);
-    return 0;
+    cudaFreeHost(h_raw); cudaFreeHost(h_lo); cudaFreeHost(h_toks); cudaFreeHost(h_ltoff);
+    return rc;
 }
 
 #if defined(CTOK_CUDA_MAIN)
@@ -1095,16 +1188,29 @@ int main(int argc, char** argv) {
         for (size_t i = 0; i < cpu_toks.size(); ++i) if (gpu_toks[i] != cpu_toks[i]) diffs++;
     }
     printf("[PARITY] Checked %u lines (%zu tokens): GPU vs CPU diffs = %zu -> %s\n",
-           chk_lines, cpu_toks.size(), diffs, diffs == 0 ? "100.000% BIT-EXACT PASS!" : "FAIL");
+           chk_lines, cpu_toks.size(), diffs, diffs == 0 ? "PASS (0 diffs)" : "FAIL");
 
-    // 2. Benchmark
-    double gpu_gb_s = 0.0, pcie_gb_s = 0.0, mtok_s = 0.0;
-    uint64_t total_toks = 0;
-    if (ctok_cuda_bench_batch(eng, raw.data(), (uint32_t)raw.size(), line_offs.data(), n_lines, 20,
-                              &gpu_gb_s, &pcie_gb_s, &mtok_s, &total_toks) == 0) {
-        printf("[BENCH GPU-Resident] %.2f GB/s (%.0f MB/s) | %.1f M tok/s | total_toks=%llu\n",
-               gpu_gb_s, gpu_gb_s * 1000.0, mtok_s, (unsigned long long)total_toks);
-        printf("[BENCH PCIe E2E]     %.2f GB/s (%.0f MB/s)\n", pcie_gb_s, pcie_gb_s * 1000.0);
+    // 2. Benchmark. The dense tokens from the last timed E2E iteration are checked against
+    //    the CPU reference for the first `chk_lines` lines (a prefix of the ordered output).
+    CtokCudaBenchStats st;
+    std::vector<uint16_t> e2e_toks(raw.size());
+    int brc = ctok_cuda_bench_batch(eng, raw.data(), (uint32_t)raw.size(), line_offs.data(), n_lines, 20,
+                                    &st, e2e_toks.data(), (uint32_t)e2e_toks.size());
+    if (brc != 0) {
+        fprintf(stderr, "[BENCH] failed (rc=%d)\n", brc);
+        diffs = diffs ? diffs : 1;
+    } else {
+        size_t e2e_diffs = (st.total_toks < cpu_toks.size()) ? cpu_toks.size() : 0;
+        for (size_t i = 0; e2e_diffs == 0 && i < cpu_toks.size(); ++i) if (e2e_toks[i] != cpu_toks[i]) e2e_diffs++;
+        printf("[BENCH] iters=%u | total_toks=%llu | timed E2E output vs CPU reference (first %u lines): %s\n",
+               st.iters, (unsigned long long)st.total_toks, chk_lines, e2e_diffs == 0 ? "MATCH" : "MISMATCH");
+        printf("[BENCH ordered GPU-resident] %.2f GB/s | %.1f M tok/s   (line-ordered, dense output kept in VRAM)\n",
+               st.ordered_gpu_resident_gb_s, st.ordered_gpu_resident_mtok_s);
+        printf("[BENCH ordered PCIe E2E]     %.2f GB/s | %.1f M tok/s   (pinned H2D text + D2H all tokens & line offsets)\n",
+               st.ordered_e2e_gb_s, st.ordered_e2e_mtok_s);
+        printf("[BENCH unordered kernels]    %.2f GB/s                 (reference only: atomicAdd chunk order, padded, no D2H)\n",
+               st.unordered_kernel_gb_s);
+        if (e2e_diffs) diffs += e2e_diffs;
     }
     ctok_cuda_destroy(eng);
     return diffs == 0 ? 0 : 1;

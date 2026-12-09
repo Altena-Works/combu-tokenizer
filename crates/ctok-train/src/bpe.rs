@@ -239,6 +239,9 @@ impl PartialOrd for HeapItem {
     }
 }
 
+/// `(merges, chunk frequencies, PMI sample texts)` returned by [`train_weighted_ja_bpe`].
+pub type WeightedBpeOutput = (Vec<(String, String)>, HashMap<String, u64>, Vec<String>);
+
 /// Train weighted Japanese SuperBPE merges on a JSONL (`"ex"` field) or plain-text corpus.
 /// Uses `ctok::pretokenize_v3` when `v4_mode == false`, or `ctok::pretokenize_v4` when `v4_mode == true`.
 pub fn train_weighted_ja_bpe(
@@ -249,7 +252,7 @@ pub fn train_weighted_ja_bpe(
     top_k_chunks: usize,
     v4_mode: bool,
     collect_pmi_cap: usize,
-) -> Result<(Vec<(String, String)>, HashMap<String, u64>, Vec<String>), String> {
+) -> Result<WeightedBpeOutput, String> {
     let t0 = Instant::now();
     let f = File::open(corpus_path)
         .map_err(|e| format!("failed to open corpus {}: {e}", corpus_path.display()))?;
@@ -318,7 +321,8 @@ pub fn train_weighted_ja_bpe(
     freq_vec.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
     freq_vec.truncate(top_k_chunks);
 
-    let (merges, tok_freq) = train_bpe_from_weighted_chunks(&freq_vec, base_chars, target_new_merges);
+    let (merges, tok_freq) =
+        train_bpe_from_weighted_chunks(&freq_vec, base_chars, target_new_merges);
     Ok((merges, tok_freq, pmi_texts))
 }
 
@@ -428,7 +432,7 @@ pub fn train_bpe_from_weighted_chunks(
                 });
             }
         }
-        if merges.len() % 5000 == 0 {
+        if merges.len().is_multiple_of(5000) {
             println!(
                 "  [JA-BPE] {}/{target_new_merges} merges (last={merged:?}, cnt={}, {:.1}s)",
                 merges.len(),

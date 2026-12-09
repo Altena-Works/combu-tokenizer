@@ -1,0 +1,1129 @@
+{
+  "meta": {
+    "machine": "AMD Ryzen 9 9950X (16C/32T), Windows 11 x64",
+    "corpus_file": "ja_wiki_100k_raw.txt",
+    "corpus_lines": 100000,
+    "corpus_chars": 4621792,
+    "corpus_utf8_bytes": 13295581,
+    "large_lines": 0,
+    "threads": [
+      1,
+      4,
+      16
+    ],
+    "ctok_measured_api": "ver=4: CombuTok::encode_v2 (lossless, allocates per call); ver<=3: CombuTok::encode",
+    "hf_measured_api": "tokenizers::Tokenizer::encode_fast(text, false)"
+  },
+  "parity": [],
+  "cold_load": [
+    {
+      "name": "ctok_16k",
+      "file_kb": 205.5,
+      "from_file_median_ms": 0.39,
+      "from_file_p95_ms": 0.431,
+      "from_bytes_median_ms": 0.354,
+      "from_bytes_p95_ms": 0.386
+    },
+    {
+      "name": "ctok_32k",
+      "file_kb": 480.8,
+      "from_file_median_ms": 1.084,
+      "from_file_p95_ms": 1.171,
+      "from_bytes_median_ms": 1.039,
+      "from_bytes_p95_ms": 1.081
+    },
+    {
+      "name": "ctok_64k",
+      "file_kb": 1054.3,
+      "from_file_median_ms": 2.652,
+      "from_file_p95_ms": 2.814,
+      "from_bytes_median_ms": 2.391,
+      "from_bytes_p95_ms": 2.633
+    },
+    {
+      "name": "Qwen3.5-4B",
+      "file_kb": 12507.8,
+      "from_file_median_ms": 329.301,
+      "from_file_p95_ms": 335.412,
+      "from_bytes_median_ms": 321.889,
+      "from_bytes_p95_ms": 369.774
+    },
+    {
+      "name": "Qwen2.5-3B",
+      "file_kb": 6866.8,
+      "from_file_median_ms": 178.793,
+      "from_file_p95_ms": 218.433,
+      "from_bytes_median_ms": 167.177,
+      "from_bytes_p95_ms": 193.047
+    }
+  ],
+  "encode_only_rust": [
+    {
+      "name": "ctok_16k",
+      "vocab_size": 16384,
+      "threads": 1,
+      "median_sec": 0.1417,
+      "utf8_mb_s": 89.5,
+      "mtok_s": 20.67,
+      "ns_per_char": 30.65,
+      "total_tokens": 2928640
+    },
+    {
+      "name": "ctok_32k",
+      "vocab_size": 32768,
+      "threads": 1,
+      "median_sec": 0.1456,
+      "utf8_mb_s": 87.12,
+      "mtok_s": 18.3,
+      "ns_per_char": 31.49,
+      "total_tokens": 2663625
+    },
+    {
+      "name": "ctok_64k",
+      "vocab_size": 65536,
+      "threads": 1,
+      "median_sec": 0.1593,
+      "utf8_mb_s": 79.6,
+      "mtok_s": 15.63,
+      "ns_per_char": 34.46,
+      "total_tokens": 2490313
+    },
+    {
+      "name": "Qwen3.5-4B",
+      "vocab_size": 248070,
+      "threads": 1,
+      "median_sec": 2.4562,
+      "utf8_mb_s": 5.16,
+      "mtok_s": 1.17,
+      "ns_per_char": 531.45,
+      "total_tokens": 2862948
+    },
+    {
+      "name": "Qwen2.5-3B",
+      "vocab_size": 151665,
+      "threads": 1,
+      "median_sec": 2.402,
+      "utf8_mb_s": 5.28,
+      "mtok_s": 1.44,
+      "ns_per_char": 519.7,
+      "total_tokens": 3450570
+    },
+    {
+      "name": "ctok_16k",
+      "vocab_size": 16384,
+      "threads": 4,
+      "median_sec": 0.0463,
+      "utf8_mb_s": 273.67,
+      "mtok_s": 63.21,
+      "ns_per_char": 10.02,
+      "total_tokens": 2928640
+    },
+    {
+      "name": "ctok_32k",
+      "vocab_size": 32768,
+      "threads": 4,
+      "median_sec": 0.0514,
+      "utf8_mb_s": 246.88,
+      "mtok_s": 51.86,
+      "ns_per_char": 11.11,
+      "total_tokens": 2663625
+    },
+    {
+      "name": "ctok_64k",
+      "vocab_size": 65536,
+      "threads": 4,
+      "median_sec": 0.0517,
+      "utf8_mb_s": 245.41,
+      "mtok_s": 48.2,
+      "ns_per_char": 11.18,
+      "total_tokens": 2490313
+    },
+    {
+      "name": "Qwen3.5-4B",
+      "vocab_size": 248070,
+      "threads": 4,
+      "median_sec": 1.0005,
+      "utf8_mb_s": 12.67,
+      "mtok_s": 2.86,
+      "ns_per_char": 216.48,
+      "total_tokens": 2862948
+    },
+    {
+      "name": "Qwen2.5-3B",
+      "vocab_size": 151665,
+      "threads": 4,
+      "median_sec": 1.1003,
+      "utf8_mb_s": 11.52,
+      "mtok_s": 3.14,
+      "ns_per_char": 238.06,
+      "total_tokens": 3450570
+    },
+    {
+      "name": "ctok_16k",
+      "vocab_size": 16384,
+      "threads": 16,
+      "median_sec": 0.0124,
+      "utf8_mb_s": 1024.49,
+      "mtok_s": 236.63,
+      "ns_per_char": 2.68,
+      "total_tokens": 2928640
+    },
+    {
+      "name": "ctok_32k",
+      "vocab_size": 32768,
+      "threads": 16,
+      "median_sec": 0.0137,
+      "utf8_mb_s": 924.52,
+      "mtok_s": 194.21,
+      "ns_per_char": 2.97,
+      "total_tokens": 2663625
+    },
+    {
+      "name": "ctok_64k",
+      "vocab_size": 65536,
+      "threads": 16,
+      "median_sec": 0.0149,
+      "utf8_mb_s": 849.09,
+      "mtok_s": 166.76,
+      "ns_per_char": 3.23,
+      "total_tokens": 2490313
+    },
+    {
+      "name": "Qwen3.5-4B",
+      "vocab_size": 248070,
+      "threads": 16,
+      "median_sec": 0.3658,
+      "utf8_mb_s": 34.66,
+      "mtok_s": 7.83,
+      "ns_per_char": 79.14,
+      "total_tokens": 2862948
+    },
+    {
+      "name": "Qwen2.5-3B",
+      "vocab_size": 151665,
+      "threads": 16,
+      "median_sec": 0.3451,
+      "utf8_mb_s": 36.74,
+      "mtok_s": 10.0,
+      "ns_per_char": 74.68,
+      "total_tokens": 3450570
+    }
+  ],
+  "sentence_latency_1t": [
+    {
+      "name": "ctok_16k",
+      "n_sentences": 10000,
+      "p50_us": 1.5,
+      "p95_us": 3.4,
+      "p99_us": 4.5,
+      "mean_us": 1.71
+    },
+    {
+      "name": "ctok_32k",
+      "n_sentences": 10000,
+      "p50_us": 1.6,
+      "p95_us": 3.4,
+      "p99_us": 4.3,
+      "mean_us": 1.75
+    },
+    {
+      "name": "ctok_64k",
+      "n_sentences": 10000,
+      "p50_us": 1.7,
+      "p95_us": 3.8,
+      "p99_us": 4.8,
+      "mean_us": 1.95
+    },
+    {
+      "name": "Qwen3.5-4B",
+      "n_sentences": 10000,
+      "p50_us": 24.6,
+      "p95_us": 54.5,
+      "p99_us": 69.3,
+      "mean_us": 27.61
+    },
+    {
+      "name": "Qwen2.5-3B",
+      "n_sentences": 10000,
+      "p50_us": 23.8,
+      "p95_us": 52.0,
+      "p99_us": 64.9,
+      "mean_us": 26.55
+    }
+  ],
+  "same_pipeline_e2e_rust": [
+    {
+      "name": "ctok_16k",
+      "threads": 1,
+      "jsonl_mb": 13.82,
+      "median_sec": 0.187,
+      "jsonl_mb_s": 73.91,
+      "mtok_s": 16.73,
+      "packed_tokens": 3128576
+    },
+    {
+      "name": "ctok_32k",
+      "threads": 1,
+      "jsonl_mb": 13.82,
+      "median_sec": 0.1988,
+      "jsonl_mb_s": 69.55,
+      "mtok_s": 14.41,
+      "packed_tokens": 2863616
+    },
+    {
+      "name": "ctok_64k",
+      "threads": 1,
+      "jsonl_mb": 13.82,
+      "median_sec": 0.2284,
+      "jsonl_mb_s": 60.53,
+      "mtok_s": 11.78,
+      "packed_tokens": 2690304
+    },
+    {
+      "name": "Qwen3.5-4B",
+      "threads": 1,
+      "jsonl_mb": 13.82,
+      "median_sec": 2.8232,
+      "jsonl_mb_s": 4.9,
+      "mtok_s": 1.08,
+      "packed_tokens": 3062784
+    },
+    {
+      "name": "Qwen2.5-3B",
+      "threads": 1,
+      "jsonl_mb": 13.82,
+      "median_sec": 2.8123,
+      "jsonl_mb_s": 4.92,
+      "mtok_s": 1.3,
+      "packed_tokens": 3650560
+    },
+    {
+      "name": "ctok_16k",
+      "threads": 16,
+      "jsonl_mb": 13.82,
+      "median_sec": 0.0619,
+      "jsonl_mb_s": 223.37,
+      "mtok_s": 50.55,
+      "packed_tokens": 3128576
+    },
+    {
+      "name": "ctok_32k",
+      "threads": 16,
+      "jsonl_mb": 13.82,
+      "median_sec": 0.0593,
+      "jsonl_mb_s": 233.05,
+      "mtok_s": 48.27,
+      "packed_tokens": 2863616
+    },
+    {
+      "name": "ctok_64k",
+      "threads": 16,
+      "jsonl_mb": 13.82,
+      "median_sec": 0.0671,
+      "jsonl_mb_s": 206.05,
+      "mtok_s": 40.1,
+      "packed_tokens": 2690304
+    },
+    {
+      "name": "Qwen3.5-4B",
+      "threads": 16,
+      "jsonl_mb": 13.82,
+      "median_sec": 0.4094,
+      "jsonl_mb_s": 33.77,
+      "mtok_s": 7.48,
+      "packed_tokens": 3062784
+    },
+    {
+      "name": "Qwen2.5-3B",
+      "threads": 16,
+      "jsonl_mb": 13.82,
+      "median_sec": 0.4218,
+      "jsonl_mb_s": 32.77,
+      "mtok_s": 8.65,
+      "packed_tokens": 3650560
+    }
+  ],
+  "large_scale_1m": [],
+  "multi_domain": [
+    {
+      "domain": "main_corpus",
+      "name": "ctok_16k",
+      "vocab_size": 16384,
+      "chars": 4621792,
+      "utf8_bytes": 13295581,
+      "tokens": 2928640,
+      "chars_per_tok": 1.578,
+      "bytes_per_tok": 4.54,
+      "fallback_pct": 0.01
+    },
+    {
+      "domain": "main_corpus",
+      "name": "ctok_32k",
+      "vocab_size": 32768,
+      "chars": 4621792,
+      "utf8_bytes": 13295581,
+      "tokens": 2663625,
+      "chars_per_tok": 1.735,
+      "bytes_per_tok": 4.992,
+      "fallback_pct": 0.01
+    },
+    {
+      "domain": "main_corpus",
+      "name": "ctok_64k",
+      "vocab_size": 65536,
+      "chars": 4621792,
+      "utf8_bytes": 13295581,
+      "tokens": 2490313,
+      "chars_per_tok": 1.856,
+      "bytes_per_tok": 5.339,
+      "fallback_pct": 0.01
+    },
+    {
+      "domain": "main_corpus",
+      "name": "Qwen3.5-4B",
+      "vocab_size": 248070,
+      "chars": 4621792,
+      "utf8_bytes": 13295581,
+      "tokens": 2862948,
+      "chars_per_tok": 1.614,
+      "bytes_per_tok": 4.644,
+      "fallback_pct": null
+    },
+    {
+      "domain": "main_corpus",
+      "name": "Qwen2.5-3B",
+      "vocab_size": 151665,
+      "chars": 4621792,
+      "utf8_bytes": 13295581,
+      "tokens": 3450570,
+      "chars_per_tok": 1.339,
+      "bytes_per_tok": 3.853,
+      "fallback_pct": null
+    },
+    {
+      "domain": "en_prose_pride_and_prejudice",
+      "name": "ctok_16k",
+      "vocab_size": 16384,
+      "chars": 699616,
+      "utf8_bytes": 708973,
+      "tokens": 222601,
+      "chars_per_tok": 3.143,
+      "bytes_per_tok": 3.185,
+      "fallback_pct": 0.01
+    },
+    {
+      "domain": "en_prose_pride_and_prejudice",
+      "name": "ctok_32k",
+      "vocab_size": 32768,
+      "chars": 699616,
+      "utf8_bytes": 708973,
+      "tokens": 188040,
+      "chars_per_tok": 3.721,
+      "bytes_per_tok": 3.77,
+      "fallback_pct": 0.01
+    },
+    {
+      "domain": "en_prose_pride_and_prejudice",
+      "name": "ctok_64k",
+      "vocab_size": 65536,
+      "chars": 699616,
+      "utf8_bytes": 708973,
+      "tokens": 167615,
+      "chars_per_tok": 4.174,
+      "bytes_per_tok": 4.23,
+      "fallback_pct": 0.01
+    },
+    {
+      "domain": "en_prose_pride_and_prejudice",
+      "name": "Qwen3.5-4B",
+      "vocab_size": 248070,
+      "chars": 699616,
+      "utf8_bytes": 708973,
+      "tokens": 154915,
+      "chars_per_tok": 4.516,
+      "bytes_per_tok": 4.577,
+      "fallback_pct": null
+    },
+    {
+      "domain": "en_prose_pride_and_prejudice",
+      "name": "Qwen2.5-3B",
+      "vocab_size": 151665,
+      "chars": 699616,
+      "utf8_bytes": 708973,
+      "tokens": 155163,
+      "chars_per_tok": 4.509,
+      "bytes_per_tok": 4.569,
+      "fallback_pct": null
+    },
+    {
+      "domain": "rust_source_this_repo",
+      "name": "ctok_16k",
+      "vocab_size": 16384,
+      "chars": 179064,
+      "utf8_bytes": 181765,
+      "tokens": 112512,
+      "chars_per_tok": 1.592,
+      "bytes_per_tok": 1.616,
+      "fallback_pct": 0.11
+    },
+    {
+      "domain": "rust_source_this_repo",
+      "name": "ctok_32k",
+      "vocab_size": 32768,
+      "chars": 179064,
+      "utf8_bytes": 181765,
+      "tokens": 103562,
+      "chars_per_tok": 1.729,
+      "bytes_per_tok": 1.755,
+      "fallback_pct": 0.12
+    },
+    {
+      "domain": "rust_source_this_repo",
+      "name": "ctok_64k",
+      "vocab_size": 65536,
+      "chars": 179064,
+      "utf8_bytes": 181765,
+      "tokens": 99336,
+      "chars_per_tok": 1.803,
+      "bytes_per_tok": 1.83,
+      "fallback_pct": 0.13
+    },
+    {
+      "domain": "rust_source_this_repo",
+      "name": "Qwen3.5-4B",
+      "vocab_size": 248070,
+      "chars": 179064,
+      "utf8_bytes": 181765,
+      "tokens": 69484,
+      "chars_per_tok": 2.577,
+      "bytes_per_tok": 2.616,
+      "fallback_pct": null
+    },
+    {
+      "domain": "rust_source_this_repo",
+      "name": "Qwen2.5-3B",
+      "vocab_size": 151665,
+      "chars": 179064,
+      "utf8_bytes": 181765,
+      "tokens": 69583,
+      "chars_per_tok": 2.573,
+      "bytes_per_tok": 2.612,
+      "fallback_pct": null
+    }
+  ],
+  "all_8_probes": [
+    {
+      "name": "ctok_16k",
+      "probes": [
+        [
+          "思います",
+          3
+        ],
+        [
+          "あります",
+          2
+        ],
+        [
+          "しました",
+          2
+        ],
+        [
+          "という",
+          1
+        ],
+        [
+          "について",
+          1
+        ],
+        [
+          "ことができます",
+          3
+        ],
+        [
+          "よろしくお願いいたします",
+          9
+        ],
+        [
+          "﨑山髙橋齋藤",
+          5
+        ]
+      ]
+    },
+    {
+      "name": "ctok_32k",
+      "probes": [
+        [
+          "思います",
+          2
+        ],
+        [
+          "あります",
+          2
+        ],
+        [
+          "しました",
+          2
+        ],
+        [
+          "という",
+          1
+        ],
+        [
+          "について",
+          1
+        ],
+        [
+          "ことができます",
+          3
+        ],
+        [
+          "よろしくお願いいたします",
+          9
+        ],
+        [
+          "﨑山髙橋齋藤",
+          5
+        ]
+      ]
+    },
+    {
+      "name": "ctok_64k",
+      "probes": [
+        [
+          "思います",
+          2
+        ],
+        [
+          "あります",
+          2
+        ],
+        [
+          "しました",
+          2
+        ],
+        [
+          "という",
+          1
+        ],
+        [
+          "について",
+          1
+        ],
+        [
+          "ことができます",
+          3
+        ],
+        [
+          "よろしくお願いいたします",
+          8
+        ],
+        [
+          "﨑山髙橋齋藤",
+          5
+        ]
+      ]
+    },
+    {
+      "name": "Qwen3.5-4B",
+      "probes": [
+        [
+          "思います",
+          1
+        ],
+        [
+          "あります",
+          1
+        ],
+        [
+          "しました",
+          1
+        ],
+        [
+          "という",
+          1
+        ],
+        [
+          "について",
+          1
+        ],
+        [
+          "ことができます",
+          1
+        ],
+        [
+          "よろしくお願いいたします",
+          1
+        ],
+        [
+          "﨑山髙橋齋藤",
+          10
+        ]
+      ]
+    },
+    {
+      "name": "Qwen2.5-3B",
+      "probes": [
+        [
+          "思います",
+          1
+        ],
+        [
+          "あります",
+          1
+        ],
+        [
+          "しました",
+          1
+        ],
+        [
+          "という",
+          1
+        ],
+        [
+          "について",
+          1
+        ],
+        [
+          "ことができます",
+          1
+        ],
+        [
+          "よろしくお願いいたします",
+          5
+        ],
+        [
+          "﨑山髙橋齋藤",
+          8
+        ]
+      ]
+    }
+  ],
+  "roundtrip": [
+    {
+      "name": "ctok_16k",
+      "wiki_100k_tested": 100000,
+      "wiki_100k_exact_pass": 100000,
+      "edge_cases_tested": 8,
+      "edge_cases_exact_pass": 8,
+      "failed_edge_cases": []
+    },
+    {
+      "name": "ctok_32k",
+      "wiki_100k_tested": 100000,
+      "wiki_100k_exact_pass": 100000,
+      "edge_cases_tested": 8,
+      "edge_cases_exact_pass": 8,
+      "failed_edge_cases": []
+    },
+    {
+      "name": "ctok_64k",
+      "wiki_100k_tested": 100000,
+      "wiki_100k_exact_pass": 100000,
+      "edge_cases_tested": 8,
+      "edge_cases_exact_pass": 8,
+      "failed_edge_cases": []
+    }
+  ],
+  "worst_case_scaling": [
+    {
+      "name": "ctok_16k",
+      "pattern": "unpunctuated_ja_prose",
+      "char_len": 64,
+      "median_us": 2.9,
+      "ns_per_char": 45.3,
+      "out_tokens": 29
+    },
+    {
+      "name": "ctok_32k",
+      "pattern": "unpunctuated_ja_prose",
+      "char_len": 64,
+      "median_us": 2.8,
+      "ns_per_char": 43.8,
+      "out_tokens": 28
+    },
+    {
+      "name": "ctok_64k",
+      "pattern": "unpunctuated_ja_prose",
+      "char_len": 64,
+      "median_us": 2.9,
+      "ns_per_char": 45.3,
+      "out_tokens": 26
+    },
+    {
+      "name": "Qwen3.5-4B",
+      "pattern": "unpunctuated_ja_prose",
+      "char_len": 64,
+      "median_us": 30.3,
+      "ns_per_char": 473.4,
+      "out_tokens": 29
+    },
+    {
+      "name": "Qwen2.5-3B",
+      "pattern": "unpunctuated_ja_prose",
+      "char_len": 64,
+      "median_us": 49.2,
+      "ns_per_char": 768.8,
+      "out_tokens": 49
+    },
+    {
+      "name": "ctok_16k",
+      "pattern": "unpunctuated_ja_prose",
+      "char_len": 256,
+      "median_us": 5.9,
+      "ns_per_char": 23.0,
+      "out_tokens": 121
+    },
+    {
+      "name": "ctok_32k",
+      "pattern": "unpunctuated_ja_prose",
+      "char_len": 256,
+      "median_us": 6.0,
+      "ns_per_char": 23.4,
+      "out_tokens": 116
+    },
+    {
+      "name": "ctok_64k",
+      "pattern": "unpunctuated_ja_prose",
+      "char_len": 256,
+      "median_us": 6.1,
+      "ns_per_char": 23.8,
+      "out_tokens": 110
+    },
+    {
+      "name": "Qwen3.5-4B",
+      "pattern": "unpunctuated_ja_prose",
+      "char_len": 256,
+      "median_us": 88.6,
+      "ns_per_char": 346.1,
+      "out_tokens": 117
+    },
+    {
+      "name": "Qwen2.5-3B",
+      "pattern": "unpunctuated_ja_prose",
+      "char_len": 256,
+      "median_us": 90.4,
+      "ns_per_char": 353.1,
+      "out_tokens": 197
+    },
+    {
+      "name": "ctok_16k",
+      "pattern": "unpunctuated_ja_prose",
+      "char_len": 1024,
+      "median_us": 18.1,
+      "ns_per_char": 17.7,
+      "out_tokens": 489
+    },
+    {
+      "name": "ctok_32k",
+      "pattern": "unpunctuated_ja_prose",
+      "char_len": 1024,
+      "median_us": 18.6,
+      "ns_per_char": 18.2,
+      "out_tokens": 468
+    },
+    {
+      "name": "ctok_64k",
+      "pattern": "unpunctuated_ja_prose",
+      "char_len": 1024,
+      "median_us": 31.5,
+      "ns_per_char": 30.8,
+      "out_tokens": 446
+    },
+    {
+      "name": "Qwen3.5-4B",
+      "pattern": "unpunctuated_ja_prose",
+      "char_len": 1024,
+      "median_us": 331.7,
+      "ns_per_char": 323.9,
+      "out_tokens": 469
+    },
+    {
+      "name": "Qwen2.5-3B",
+      "pattern": "unpunctuated_ja_prose",
+      "char_len": 1024,
+      "median_us": 336.1,
+      "ns_per_char": 328.2,
+      "out_tokens": 789
+    },
+    {
+      "name": "ctok_16k",
+      "pattern": "unpunctuated_ja_prose",
+      "char_len": 4096,
+      "median_us": 67.5,
+      "ns_per_char": 16.5,
+      "out_tokens": 1961
+    },
+    {
+      "name": "ctok_32k",
+      "pattern": "unpunctuated_ja_prose",
+      "char_len": 4096,
+      "median_us": 69.4,
+      "ns_per_char": 16.9,
+      "out_tokens": 1876
+    },
+    {
+      "name": "ctok_64k",
+      "pattern": "unpunctuated_ja_prose",
+      "char_len": 4096,
+      "median_us": 70.7,
+      "ns_per_char": 17.3,
+      "out_tokens": 1790
+    },
+    {
+      "name": "Qwen3.5-4B",
+      "pattern": "unpunctuated_ja_prose",
+      "char_len": 4096,
+      "median_us": 1359.3,
+      "ns_per_char": 331.9,
+      "out_tokens": 1877
+    },
+    {
+      "name": "Qwen2.5-3B",
+      "pattern": "unpunctuated_ja_prose",
+      "char_len": 4096,
+      "median_us": 1357.7,
+      "ns_per_char": 331.5,
+      "out_tokens": 3157
+    },
+    {
+      "name": "ctok_16k",
+      "pattern": "unpunctuated_ja_prose",
+      "char_len": 8192,
+      "median_us": 141.1,
+      "ns_per_char": 17.2,
+      "out_tokens": 3923
+    },
+    {
+      "name": "ctok_32k",
+      "pattern": "unpunctuated_ja_prose",
+      "char_len": 8192,
+      "median_us": 126.2,
+      "ns_per_char": 15.4,
+      "out_tokens": 3753
+    },
+    {
+      "name": "ctok_64k",
+      "pattern": "unpunctuated_ja_prose",
+      "char_len": 8192,
+      "median_us": 127.7,
+      "ns_per_char": 15.6,
+      "out_tokens": 3582
+    },
+    {
+      "name": "Qwen3.5-4B",
+      "pattern": "unpunctuated_ja_prose",
+      "char_len": 8192,
+      "median_us": 3010.2,
+      "ns_per_char": 367.5,
+      "out_tokens": 3753
+    },
+    {
+      "name": "Qwen2.5-3B",
+      "pattern": "unpunctuated_ja_prose",
+      "char_len": 8192,
+      "median_us": 3037.8,
+      "ns_per_char": 370.8,
+      "out_tokens": 6313
+    },
+    {
+      "name": "ctok_16k",
+      "pattern": "repeated_hiragana",
+      "char_len": 64,
+      "median_us": 3.0,
+      "ns_per_char": 46.9,
+      "out_tokens": 50
+    },
+    {
+      "name": "ctok_32k",
+      "pattern": "repeated_hiragana",
+      "char_len": 64,
+      "median_us": 2.9,
+      "ns_per_char": 45.3,
+      "out_tokens": 50
+    },
+    {
+      "name": "ctok_64k",
+      "pattern": "repeated_hiragana",
+      "char_len": 64,
+      "median_us": 2.9,
+      "ns_per_char": 45.3,
+      "out_tokens": 50
+    },
+    {
+      "name": "Qwen3.5-4B",
+      "pattern": "repeated_hiragana",
+      "char_len": 64,
+      "median_us": 40.2,
+      "ns_per_char": 628.1,
+      "out_tokens": 51
+    },
+    {
+      "name": "Qwen2.5-3B",
+      "pattern": "repeated_hiragana",
+      "char_len": 64,
+      "median_us": 39.4,
+      "ns_per_char": 615.6,
+      "out_tokens": 51
+    },
+    {
+      "name": "ctok_16k",
+      "pattern": "repeated_hiragana",
+      "char_len": 256,
+      "median_us": 4.8,
+      "ns_per_char": 18.8,
+      "out_tokens": 203
+    },
+    {
+      "name": "ctok_32k",
+      "pattern": "repeated_hiragana",
+      "char_len": 256,
+      "median_us": 4.9,
+      "ns_per_char": 19.1,
+      "out_tokens": 203
+    },
+    {
+      "name": "ctok_64k",
+      "pattern": "repeated_hiragana",
+      "char_len": 256,
+      "median_us": 4.8,
+      "ns_per_char": 18.8,
+      "out_tokens": 203
+    },
+    {
+      "name": "Qwen3.5-4B",
+      "pattern": "repeated_hiragana",
+      "char_len": 256,
+      "median_us": 87.8,
+      "ns_per_char": 343.0,
+      "out_tokens": 205
+    },
+    {
+      "name": "Qwen2.5-3B",
+      "pattern": "repeated_hiragana",
+      "char_len": 256,
+      "median_us": 87.0,
+      "ns_per_char": 339.8,
+      "out_tokens": 205
+    },
+    {
+      "name": "ctok_16k",
+      "pattern": "repeated_hiragana",
+      "char_len": 1024,
+      "median_us": 13.0,
+      "ns_per_char": 12.7,
+      "out_tokens": 812
+    },
+    {
+      "name": "ctok_32k",
+      "pattern": "repeated_hiragana",
+      "char_len": 1024,
+      "median_us": 9.2,
+      "ns_per_char": 9.0,
+      "out_tokens": 812
+    },
+    {
+      "name": "ctok_64k",
+      "pattern": "repeated_hiragana",
+      "char_len": 1024,
+      "median_us": 9.1,
+      "ns_per_char": 8.9,
+      "out_tokens": 812
+    },
+    {
+      "name": "Qwen3.5-4B",
+      "pattern": "repeated_hiragana",
+      "char_len": 1024,
+      "median_us": 330.2,
+      "ns_per_char": 322.5,
+      "out_tokens": 819
+    },
+    {
+      "name": "Qwen2.5-3B",
+      "pattern": "repeated_hiragana",
+      "char_len": 1024,
+      "median_us": 319.0,
+      "ns_per_char": 311.5,
+      "out_tokens": 819
+    },
+    {
+      "name": "ctok_16k",
+      "pattern": "repeated_hiragana",
+      "char_len": 4096,
+      "median_us": 30.3,
+      "ns_per_char": 7.4,
+      "out_tokens": 3251
+    },
+    {
+      "name": "ctok_32k",
+      "pattern": "repeated_hiragana",
+      "char_len": 4096,
+      "median_us": 30.3,
+      "ns_per_char": 7.4,
+      "out_tokens": 3251
+    },
+    {
+      "name": "ctok_64k",
+      "pattern": "repeated_hiragana",
+      "char_len": 4096,
+      "median_us": 30.1,
+      "ns_per_char": 7.3,
+      "out_tokens": 3251
+    },
+    {
+      "name": "Qwen3.5-4B",
+      "pattern": "repeated_hiragana",
+      "char_len": 4096,
+      "median_us": 1344.8,
+      "ns_per_char": 328.3,
+      "out_tokens": 3277
+    },
+    {
+      "name": "Qwen2.5-3B",
+      "pattern": "repeated_hiragana",
+      "char_len": 4096,
+      "median_us": 1280.2,
+      "ns_per_char": 312.5,
+      "out_tokens": 3277
+    },
+    {
+      "name": "ctok_16k",
+      "pattern": "repeated_hiragana",
+      "char_len": 8192,
+      "median_us": 61.5,
+      "ns_per_char": 7.5,
+      "out_tokens": 6502
+    },
+    {
+      "name": "ctok_32k",
+      "pattern": "repeated_hiragana",
+      "char_len": 8192,
+      "median_us": 61.4,
+      "ns_per_char": 7.5,
+      "out_tokens": 6502
+    },
+    {
+      "name": "ctok_64k",
+      "pattern": "repeated_hiragana",
+      "char_len": 8192,
+      "median_us": 60.6,
+      "ns_per_char": 7.4,
+      "out_tokens": 6502
+    },
+    {
+      "name": "Qwen3.5-4B",
+      "pattern": "repeated_hiragana",
+      "char_len": 8192,
+      "median_us": 2943.2,
+      "ns_per_char": 359.3,
+      "out_tokens": 6553
+    },
+    {
+      "name": "Qwen2.5-3B",
+      "pattern": "repeated_hiragana",
+      "char_len": 8192,
+      "median_us": 2858.1,
+      "ns_per_char": 348.9,
+      "out_tokens": 6554
+    }
+  ]
+}

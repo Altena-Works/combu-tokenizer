@@ -3,7 +3,11 @@ name = "ctok-cuda"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Zero-dependency Pure-Rust runtime FFI bridge to CTOK-CUDA Warp-Register BPE GPU library (ctok_cuda.dll / libctok_cuda.so)"
+authors.workspace = true
+readme.workspace = true
+keywords.workspace = true
+description = "Dependency-free runtime loader (dlopen/LoadLibrary) for the CTOK-CUDA GPU tokenizer library (ctok_cuda.dll / libctok_cuda.so)"
+categories = ["text-processing", "external-ffi-bindings"]
 
 [dependencies]
-ctok = { path = "../ctok" }
+ctok = { path = "../ctok", version = "0.2.0" }

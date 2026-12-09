@@ -1,0 +1,152 @@
+{
+  "date": "2026-12-09",
+  "harness": "target/cuda/ctok_cuda_bench <model.ctok> <lines.txt> <repeat> <device>  (cuda/ctok_cuda.cu, 3 warmups + 20 timed iterations per mode, host wall clock with device sync)",
+  "corpus": {
+    "description": "Japanese Wikipedia sentences, one per line, not redistributed. Drawn from the same Wikipedia dump family used for vocabulary training (in-domain, possibly overlapping training text).",
+    "lines_x1": 100000,
+    "utf8_mb_x1": 12.68,
+    "x4_note": "x4 = the same 100k lines repeated 4 times (50.72 MiB)"
+  },
+  "units": "GB/s = 1e9 UTF-8 input bytes per second; M tok/s = 1e6 output tokens per second",
+  "modes": {
+    "ordered_gpu_resident": "text already in VRAM; pretok in line order + Warp-BPE + compaction to dense tokens and per-line offsets; output left in VRAM; includes two 4-byte scalar readbacks",
+    "ordered_e2e": "ordered_gpu_resident + pinned-memory H2D of text and line offsets + D2H of ALL dense tokens and per-line offsets (= ctok_cuda_encode_batch minus device allocation and pageable->pinned staging)",
+    "unordered_kernels": "reference only: atomicAdd chunk placement (nondeterministic order), padded per-chunk output, no compaction, no transfers; not a usable token stream"
+  },
+  "verification": "For every row, the dense tokens returned by the last timed E2E iteration matched the CPU reference for the first 5,000 lines, and `ctok verify-gpu` (Rust CPU vs CUDA) reported 0 mismatching lines on the same 5,000 lines plus 8 mixed JA/EN/code/emoji samples.",
+  "host": "AMD Ryzen 9 9950X, Windows 11 x64, CUDA 13.3, driver 621.40",
+  "results": [
+    {
+      "gpu": "NVIDIA GeForce RTX 5070 Ti (sm_120, 70 SMs, 48 MB L2)",
+      "model": "ctok_16k",
+      "corpus": "ja_wiki x1",
+      "total_tokens": 2928640,
+      "ordered_gpu_resident_gb_s": 6.61,
+      "ordered_gpu_resident_mtok_s": 1455.6,
+      "ordered_e2e_gb_s": 4.82,
+      "ordered_e2e_mtok_s": 1062.1,
+      "unordered_kernels_gb_s": 7.93
+    },
+    {
+      "gpu": "NVIDIA GeForce RTX 5070 Ti (sm_120, 70 SMs, 48 MB L2)",
+      "model": "ctok_16k",
+      "corpus": "ja_wiki x4",
+      "total_tokens": 11714560,
+      "ordered_gpu_resident_gb_s": 6.83,
+      "ordered_gpu_resident_mtok_s": 1504.8,
+      "ordered_e2e_gb_s": 4.95,
+      "ordered_e2e_mtok_s": 1089.6,
+      "unordered_kernels_gb_s": 8.28
+    },
+    {
+      "gpu": "NVIDIA GeForce RTX 5070 Ti (sm_120, 70 SMs, 48 MB L2)",
+      "model": "ctok_32k",
+      "corpus": "ja_wiki x1",
+      "total_tokens": 2663625,
+      "ordered_gpu_resident_gb_s": 6.33,
+      "ordered_gpu_resident_mtok_s": 1268.8,
+      "ordered_e2e_gb_s": 4.74,
+      "ordered_e2e_mtok_s": 948.9,
+      "unordered_kernels_gb_s": 7.59
+    },
+    {
+      "gpu": "NVIDIA GeForce RTX 5070 Ti (sm_120, 70 SMs, 48 MB L2)",
+      "model": "ctok_32k",
+      "corpus": "ja_wiki x4",
+      "total_tokens": 10654500,
+      "ordered_gpu_resident_gb_s": 6.58,
+      "ordered_gpu_resident_mtok_s": 1318.3,
+      "ordered_e2e_gb_s": 4.92,
+      "ordered_e2e_mtok_s": 985.3,
+      "unordered_kernels_gb_s": 7.93
+    },
+    {
+      "gpu": "NVIDIA GeForce RTX 5070 Ti (sm_120, 70 SMs, 48 MB L2)",
+      "model": "ctok_64k",
+      "corpus": "ja_wiki x1",
+      "total_tokens": 2490313,
+      "ordered_gpu_resident_gb_s": 6.2,
+      "ordered_gpu_resident_mtok_s": 1161.0,
+      "ordered_e2e_gb_s": 4.68,
+      "ordered_e2e_mtok_s": 877.5,
+      "unordered_kernels_gb_s": 7.38
+    },
+    {
+      "gpu": "NVIDIA GeForce RTX 5070 Ti (sm_120, 70 SMs, 48 MB L2)",
+      "model": "ctok_64k",
+      "corpus": "ja_wiki x4",
+      "total_tokens": 9961252,
+      "ordered_gpu_resident_gb_s": 6.45,
+      "ordered_gpu_resident_mtok_s": 1207.2,
+      "ordered_e2e_gb_s": 4.86,
+      "ordered_e2e_mtok_s": 909.6,
+      "unordered_kernels_gb_s": 7.72
+    },
+    {
+      "gpu": "NVIDIA GeForce RTX 4080 (sm_89, 76 SMs, 64 MB L2)",
+      "model": "ctok_16k",
+      "corpus": "ja_wiki x1",
+      "total_tokens": 2928640,
+      "ordered_gpu_resident_gb_s": 5.85,
+      "ordered_gpu_resident_mtok_s": 1289.2,
+      "ordered_e2e_gb_s": 3.5,
+      "ordered_e2e_mtok_s": 770.6,
+      "unordered_kernels_gb_s": 6.6
+    },
+    {
+      "gpu": "NVIDIA GeForce RTX 4080 (sm_89, 76 SMs, 64 MB L2)",
+      "model": "ctok_16k",
+      "corpus": "ja_wiki x4",
+      "total_tokens": 11714560,
+      "ordered_gpu_resident_gb_s": 6.96,
+      "ordered_gpu_resident_mtok_s": 1533.7,
+      "ordered_e2e_gb_s": 3.89,
+      "ordered_e2e_mtok_s": 856.0,
+      "unordered_kernels_gb_s": 8.08
+    },
+    {
+      "gpu": "NVIDIA GeForce RTX 4080 (sm_89, 76 SMs, 64 MB L2)",
+      "model": "ctok_32k",
+      "corpus": "ja_wiki x1",
+      "total_tokens": 2663625,
+      "ordered_gpu_resident_gb_s": 6.32,
+      "ordered_gpu_resident_mtok_s": 1266.7,
+      "ordered_e2e_gb_s": 3.67,
+      "ordered_e2e_mtok_s": 734.4,
+      "unordered_kernels_gb_s": 7.13
+    },
+    {
+      "gpu": "NVIDIA GeForce RTX 4080 (sm_89, 76 SMs, 64 MB L2)",
+      "model": "ctok_32k",
+      "corpus": "ja_wiki x4",
+      "total_tokens": 10654500,
+      "ordered_gpu_resident_gb_s": 6.63,
+      "ordered_gpu_resident_mtok_s": 1327.4,
+      "ordered_e2e_gb_s": 3.82,
+      "ordered_e2e_mtok_s": 765.9,
+      "unordered_kernels_gb_s": 7.83
+    },
+    {
+      "gpu": "NVIDIA GeForce RTX 4080 (sm_89, 76 SMs, 64 MB L2)",
+      "model": "ctok_64k",
+      "corpus": "ja_wiki x1",
+      "total_tokens": 2490313,
+      "ordered_gpu_resident_gb_s": 5.91,
+      "ordered_gpu_resident_mtok_s": 1106.9,
+      "ordered_e2e_gb_s": 3.67,
+      "ordered_e2e_mtok_s": 687.2,
+      "unordered_kernels_gb_s": 6.65
+    },
+    {
+      "gpu": "NVIDIA GeForce RTX 4080 (sm_89, 76 SMs, 64 MB L2)",
+      "model": "ctok_64k",
+      "corpus": "ja_wiki x4",
+      "total_tokens": 9961252,
+      "ordered_gpu_resident_gb_s": 6.66,
+      "ordered_gpu_resident_mtok_s": 1248.2,
+      "ordered_e2e_gb_s": 3.86,
+      "ordered_e2e_mtok_s": 723.8,
+      "unordered_kernels_gb_s": 7.58
+    }
+  ]
+}

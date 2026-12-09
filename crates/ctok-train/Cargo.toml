@@ -3,7 +3,11 @@ name = "ctok-train"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Zero-dependency Pure-Rust BPE trainer, 64K vocabulary builder, KGLY semantic-directional manifold builder, .ctok exporter, and SVG benchmark chart renderer"
+authors.workspace = true
+readme.workspace = true
+keywords.workspace = true
+description = "Dependency-free (std-only) trainer for CTOK 16k/32k/64k vocabularies: BPE training, KGLY basis builder, .ctok / tokenizer.json export, SVG chart renderer"
+categories = ["text-processing"]
 
 [dependencies]
-ctok = { path = "../ctok" }
+ctok = { path = "../ctok", version = "0.2.0" }

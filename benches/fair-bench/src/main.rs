@@ -1,14 +1,24 @@
-//! `ctok-fair-bench`: Adversarial Peer-Review Fair Benchmark Suite for CTOK.
+//! `ctok-fair-bench`: same-process CPU benchmark of `ctok` against the Rust Hugging Face
+//! `tokenizers` crate.
 //!
-//! Directly addresses every P0/P1 fairness audit requirement:
-//!   1. Direct CTOK measurements (zero copying from HF) + 100k exact sentence parity diff vs HF
-//!   2. Real in-process cold-load latency (from_file & from_bytes, 20 runs, median/p95)
-//!   3. Pure-Rust vs Pure-Rust in-memory encode-only speed at fixed threads (1T, 4T, 16T)
-//!   4. Single-sentence IME latency distribution (p50 / p95 / p99 in microseconds, 1T)
-//!   5. Identical-pipeline E2E corpus packing (same Rust JSON parser + shard writer, 1T & 16T)
-//!   6. Large-scale 1,000,000-line (~135 MB) real JA corpus benchmark (5 runs, mean ± 95% CI)
-//!   7. Multi-domain compression & byte-fallback tradeoff (JA Wiki, JA IME held-out, English, Code, All 8 probes)
-//!   8. Lossless roundtrip edge cases + worst-case O(n^2) unpunctuated scaling (64..16,384 chars)
+//! Every input is supplied on the command line (no machine-specific paths). Measurements:
+//!   1. Cold load (`from_file` / `from_bytes`, median & p95)
+//!   2. In-memory encode-only throughput at fixed thread counts (rayon pools of equal size)
+//!   3. Single-sentence latency distribution (1 thread)
+//!   4. Identical-pipeline JSONL -> 256-token shard packing (same reader / writer for all engines)
+//!   5. Optional large-scale run (mean ± 95% CI over 5 runs)
+//!   6. Per-domain compression (chars/token, bytes/token, fallback-token share)
+//!   7. Exact ID parity for user-declared same-vocabulary pairs
+//!   8. Lossless roundtrip + unpunctuated worst-case scaling
+//!
+//! Fairness rules applied here:
+//!   * `ver = 4` CTOK models are measured through the lossless `encode_v2` path (IDs plus the
+//!     `<UTF8_VEC>` codepoint side channel), not the IDs-only `encode` shortcut.
+//!   * Both engines allocate their per-call output (`encode_v2` result / HF `Encoding`);
+//!     HF uses `encode_fast(text, add_special_tokens = false)` and CTOK adds no special tokens.
+//!   * HF tokenizers run their full pipeline (normalizer + pre-tokenizer + model); CTOK does no
+//!     Unicode normalization. Token counts are therefore not expected to match across
+//!     different tokenizers and are reported, not compared, unless a pair is declared same-vocab.
 
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader, BufWriter, Write};
@@ -79,12 +89,30 @@ fn extract_json_string_field(line: &str, key_pattern: &str) -> Option<String> {
         if ch_b == b'\\' && pos + 1 < b.len() {
             pos += 1;
             match b[pos] {
-                b'"' => { out.push('"'); pos += 1; }
-                b'\\' => { out.push('\\'); pos += 1; }
-                b'/' => { out.push('/'); pos += 1; }
-                b'n' => { out.push('\n'); pos += 1; }
-                b'r' => { out.push('\r'); pos += 1; }
-                b't' => { out.push('\t'); pos += 1; }
+                b'"' => {
+                    out.push('"');
+                    pos += 1;
+                }
+                b'\\' => {
+                    out.push('\\');
+                    pos += 1;
+                }
+                b'/' => {
+                    out.push('/');
+                    pos += 1;
+                }
+                b'n' => {
+                    out.push('\n');
+                    pos += 1;
+                }
+                b'r' => {
+                    out.push('\r');
+                    pos += 1;
+                }
+                b't' => {
+                    out.push('\t');
+                    pos += 1;
+                }
                 b'u' if pos + 4 < b.len() => {
                     let hex = std::str::from_utf8(&b[pos + 1..pos + 5]).ok()?;
                     let u1 = u16::from_str_radix(hex, 16).ok()?;
@@ -93,7 +121,10 @@ fn extract_json_string_field(line: &str, key_pattern: &str) -> Option<String> {
                         out.push(c);
                     }
                 }
-                other => { out.push(other as char); pos += 1; }
+                other => {
+                    out.push(other as char);
+                    pos += 1;
+                }
             }
         } else {
             let start = pos;
@@ -108,16 +139,42 @@ fn extract_json_string_field(line: &str, key_pattern: &str) -> Option<String> {
     None
 }
 
+// A handful of engines live for the whole run; boxing buys nothing.
+#[allow(clippy::large_enum_variant)]
 enum Engine {
-    Ctok(CombuTok),
+    /// `fallback[id]` marks byte-fallback tokens (`ver <= 3`) or `<UTF8_VEC>` (`ver = 4`).
+    Ctok {
+        tok: CombuTok,
+        fallback: Vec<bool>,
+    },
     Hf(HfTokenizer),
+}
+
+fn ctok_engine(tok: CombuTok) -> Engine {
+    let mut fallback = vec![false; tok.vocab_size];
+    if tok.version >= 4 {
+        if let Some(f) = fallback.get_mut(tok.utf8_vec_id as usize) {
+            *f = true;
+        }
+    } else {
+        for &b in tok.byte_to_tok.iter() {
+            if let Some(f) = fallback.get_mut(b as usize) {
+                *f = true;
+            }
+        }
+    }
+    Engine::Ctok { tok, fallback }
 }
 
 impl Engine {
     fn encode_ids(&self, s: &str, buf: &mut Vec<usize>) {
         buf.clear();
         match self {
-            Engine::Ctok(t) => t.encode(s, buf),
+            Engine::Ctok { tok, .. } if tok.version >= 4 => {
+                let enc = tok.encode_v2(s);
+                buf.extend(enc.ids.iter().map(|&x| x as usize));
+            }
+            Engine::Ctok { tok, .. } => tok.encode(s, buf),
             Engine::Hf(t) => {
                 if let Ok(enc) = t.encode_fast(s, false) {
                     buf.extend(enc.get_ids().iter().map(|&x| x as usize));
@@ -128,31 +185,28 @@ impl Engine {
 
     fn vocab_size(&self) -> usize {
         match self {
-            Engine::Ctok(t) => t.vocab_size,
+            Engine::Ctok { tok, .. } => tok.vocab_size,
             Engine::Hf(t) => t.get_vocab_size(true),
         }
     }
 
     fn is_byte_fallback(&self, tid: usize) -> Option<bool> {
         match self {
-            Engine::Ctok(t) => Some(t.byte_to_tok.iter().any(|&b| b as usize == tid)),
+            Engine::Ctok { fallback, .. } => Some(fallback.get(tid).copied().unwrap_or(false)),
             Engine::Hf(_) => None,
         }
     }
-}
 
-fn find_hf_snapshot_tok(hub: &Path, model_dir: &str) -> Option<PathBuf> {
-    let base = hub.join(model_dir).join("snapshots");
-    if !base.exists() {
-        return None;
-    }
-    for ent in fs::read_dir(&base).ok()?.flatten() {
-        let p = ent.path().join("tokenizer.json");
-        if p.exists() && p.metadata().map(|m| m.len() > 1000).unwrap_or(false) {
-            return Some(p);
+    /// Lossless roundtrip check (CTOK only).
+    fn roundtrip_ok(&self, s: &str) -> Option<bool> {
+        match self {
+            Engine::Ctok { tok, .. } if tok.version >= 4 => {
+                Some(tok.decode_v2(&tok.encode_v2(s)) == s)
+            }
+            Engine::Ctok { tok, .. } => Some(tok.decode(&tok.encode_vec(s)) == s),
+            Engine::Hf(_) => None,
         }
     }
-    None
 }
 
 // ---------------------------------------------------------------------------
@@ -246,7 +300,9 @@ struct DomainCompRow {
     tokens: usize,
     chars_per_tok: f64,
     bytes_per_tok: f64,
-    byte_fallback_pct: Option<f64>,
+    /// Share of fallback tokens (`<0xNN>` for `ver <= 3`, `<UTF8_VEC>` for `ver = 4`; each
+    /// `<UTF8_VEC>` also carries a codepoint outside the ID stream). `None` for HF tokenizers.
+    fallback_pct: Option<f64>,
 }
 
 #[derive(Serialize)]
@@ -276,8 +332,21 @@ struct RoundtripAudit {
 }
 
 #[derive(Serialize)]
-struct FullReport {
+struct BenchMeta {
     machine: String,
+    corpus_file: String,
+    corpus_lines: usize,
+    corpus_chars: usize,
+    corpus_utf8_bytes: usize,
+    large_lines: usize,
+    threads: Vec<usize>,
+    ctok_measured_api: String,
+    hf_measured_api: String,
+}
+
+#[derive(Serialize)]
+struct FullReport {
+    meta: BenchMeta,
     parity: Vec<ParityResult>,
     cold_load: Vec<ColdLoadResult>,
     encode_only_rust: Vec<EncodeSpeedRow>,
@@ -294,8 +363,19 @@ struct FullReport {
 // Benchmark Helpers
 // ---------------------------------------------------------------------------
 
-fn bench_encode_only(name: &str, eng: &Engine, texts: &[String], total_chars: usize, total_utf8: usize, threads: usize, runs: usize) -> EncodeSpeedRow {
-    let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().unwrap();
+fn bench_encode_only(
+    name: &str,
+    eng: &Engine,
+    texts: &[String],
+    total_chars: usize,
+    total_utf8: usize,
+    threads: usize,
+    runs: usize,
+) -> EncodeSpeedRow {
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(threads)
+        .build()
+        .unwrap();
     let mut times = Vec::with_capacity(runs);
     let mut tot_toks = 0usize;
     for r in 0..=runs {
@@ -368,7 +448,10 @@ fn bench_same_pipeline_e2e(
     threads: usize,
     runs: usize,
 ) -> (Vec<f64>, usize) {
-    let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().unwrap();
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(threads)
+        .build()
+        .unwrap();
     fs::create_dir_all(out_dir).unwrap();
     let use_u32 = eng.vocab_size() > 65535;
     let mut times = Vec::with_capacity(runs);
@@ -377,8 +460,14 @@ fn bench_same_pipeline_e2e(
     for r in 0..=runs {
         let t0 = Instant::now();
         let fin = BufReader::with_capacity(4 * 1024 * 1024, File::open(jsonl_path).unwrap());
-        let mut f_tok = BufWriter::with_capacity(4 * 1024 * 1024, File::create(out_dir.join("packed_tokens.bin")).unwrap());
-        let mut f_rst = BufWriter::with_capacity(2 * 1024 * 1024, File::create(out_dir.join("packed_resets.u8")).unwrap());
+        let mut f_tok = BufWriter::with_capacity(
+            4 * 1024 * 1024,
+            File::create(out_dir.join("packed_tokens.bin")).unwrap(),
+        );
+        let mut f_rst = BufWriter::with_capacity(
+            2 * 1024 * 1024,
+            File::create(out_dir.join("packed_resets.u8")).unwrap(),
+        );
 
         let mut batch: Vec<String> = Vec::with_capacity(65_536);
         let mut carry_t: Vec<u32> = Vec::with_capacity(256);
@@ -451,13 +540,27 @@ fn bench_same_pipeline_e2e(
                 if !txt.is_empty() {
                     batch.push(txt);
                     if batch.len() >= 65_536 {
-                        flush(&mut batch, &mut carry_t, &mut carry_r, &mut f_tok, &mut f_rst, &mut blocks);
+                        flush(
+                            &mut batch,
+                            &mut carry_t,
+                            &mut carry_r,
+                            &mut f_tok,
+                            &mut f_rst,
+                            &mut blocks,
+                        );
                     }
                 }
             }
         }
         if !batch.is_empty() {
-            flush(&mut batch, &mut carry_t, &mut carry_r, &mut f_tok, &mut f_rst, &mut blocks);
+            flush(
+                &mut batch,
+                &mut carry_t,
+                &mut carry_r,
+                &mut f_tok,
+                &mut f_rst,
+                &mut blocks,
+            );
         }
         f_tok.flush().unwrap();
         f_rst.flush().unwrap();
@@ -471,169 +574,208 @@ fn bench_same_pipeline_e2e(
     (times, packed_toks)
 }
 
-fn load_english_corpus(root: &Path) -> Vec<String> {
-    let mut lines = Vec::new();
-    for rel in [
-        "docs/DeltaStream_Preprint.md",
-        "README.md",
-        "research/ctok/README.md",
-        "docs/experiment_knowledge/ARCHITECTURE_RESEARCH_KNOWLEDGE.md",
-    ] {
-        let p = root.join(rel);
-        if let Ok(txt) = fs::read_to_string(&p) {
-            for ln in txt.lines() {
-                let s = ln.trim();
-                // Keep ASCII-heavy prose lines (>= 85% ASCII)
-                if s.len() >= 20 {
-                    let asc = s.chars().filter(|c| c.is_ascii()).count();
-                    if asc * 100 / s.chars().count() >= 85 {
-                        lines.push(s.to_string());
-                    }
-                }
-            }
-        }
-    }
-    lines
+// ---------------------------------------------------------------------------
+// CLI
+// ---------------------------------------------------------------------------
+
+const USAGE: &str = "Usage: ctok-fair-bench --corpus <file.jsonl|file.txt> [options]
+
+  --corpus <path>            JSONL (string field, see --json-field) or plain text (one sentence per line)
+  --json-field <name>        JSONL field holding the text (default: text)
+  --lines <N>                sentences used for most experiments (default: 100000)
+  --large-lines <N>          lines for the large-scale run, 0 = skip (default: 0)
+  --ctok <name>=<model.ctok> CTOK model (repeatable; default: the bundled 16k/32k/64k models)
+  --hf <name>=<tokenizer.json>  Hugging Face tokenizer baseline (repeatable)
+  --same-vocab <ctok>=<hf>   declare a same-vocabulary pair for exact ID parity (repeatable)
+  --domain <name>=<lines.txt>   extra compression domain, one sample per line (repeatable)
+  --threads <a,b,c>          thread counts (default: 1,4,16)
+  --machine <text>           free-form hardware description stored in the JSON
+  --out <path>               output JSON (default: ctok_fair_results.json)";
+
+struct Args {
+    corpus: PathBuf,
+    json_field: String,
+    lines: usize,
+    large_lines: usize,
+    ctok: Vec<(String, PathBuf)>,
+    hf: Vec<(String, PathBuf)>,
+    same_vocab: Vec<(String, String)>,
+    domains: Vec<(String, PathBuf)>,
+    threads: Vec<usize>,
+    machine: String,
+    out: PathBuf,
 }
 
-fn load_code_corpus(root: &Path) -> Vec<String> {
-    let mut lines = Vec::new();
-    for rel in [
-        "crates/dashi/src/tok.rs",
-        "crates/dashi/src/v4.rs",
-        "crates/dashi/src/bin/pack_corpus_ctok.rs",
-        "crates/combu-lattice/src/lattice.rs",
-        "tools/combu/build_combu_jis2_16k.py",
-        "research/ctok/bench_ctok_research.py",
-    ] {
-        let p = root.join(rel);
-        if let Ok(txt) = fs::read_to_string(&p) {
-            for ln in txt.lines() {
-                let s = ln.trim();
-                if s.len() >= 8 {
-                    lines.push(s.to_string());
-                }
-            }
-        }
-    }
-    lines
+fn die(msg: &str) -> ! {
+    eprintln!("Error: {msg}\n\n{USAGE}");
+    std::process::exit(2);
 }
 
-fn load_ja_ime_heldout(ime_root: &Path) -> Vec<String> {
-    let mut lines = Vec::new();
-    let lat = ime_root.join(".build/combu_lattice");
-    for fname in ["ajimee200.tsv", "dev500.tsv", "lrec50.tsv", "everyday.tsv", "newwords.tsv"] {
-        let p = lat.join(fname);
-        if let Ok(txt) = fs::read_to_string(&p) {
-            for ln in txt.lines() {
-                let parts: Vec<&str> = ln.split('\t').collect();
-                if parts.len() >= 2 && !parts[1].trim().is_empty() {
-                    // Use primary expected Japanese surface (split '|' if multi-gold)
-                    let gold = parts[1].split('|').next().unwrap().trim();
-                    if !gold.is_empty() {
-                        lines.push(gold.to_string());
-                    }
-                }
+fn split_kv(v: &str) -> (String, String) {
+    match v.split_once('=') {
+        Some((k, val)) if !k.is_empty() && !val.is_empty() => (k.to_string(), val.to_string()),
+        _ => die(&format!("expected <name>=<value>, got '{v}'")),
+    }
+}
+
+fn parse_args() -> Args {
+    let argv: Vec<String> = std::env::args().skip(1).collect();
+    let mut a = Args {
+        corpus: PathBuf::new(),
+        json_field: "text".into(),
+        lines: 100_000,
+        large_lines: 0,
+        ctok: Vec::new(),
+        hf: Vec::new(),
+        same_vocab: Vec::new(),
+        domains: Vec::new(),
+        threads: vec![1, 4, 16],
+        machine: "unspecified".into(),
+        out: PathBuf::from("ctok_fair_results.json"),
+    };
+    let mut i = 0;
+    while i < argv.len() {
+        let flag = argv[i].as_str();
+        if flag == "-h" || flag == "--help" {
+            println!("{USAGE}");
+            std::process::exit(0);
+        }
+        let Some(val) = argv.get(i + 1) else {
+            die(&format!("missing value for {flag}"))
+        };
+        let num = |v: &str| {
+            v.parse::<usize>()
+                .unwrap_or_else(|_| die(&format!("invalid number for {flag}: {v}")))
+        };
+        match flag {
+            "--corpus" => a.corpus = PathBuf::from(val),
+            "--json-field" => a.json_field = val.clone(),
+            "--lines" => a.lines = num(val),
+            "--large-lines" => a.large_lines = num(val),
+            "--ctok" => {
+                let (k, v) = split_kv(val);
+                a.ctok.push((k, PathBuf::from(v)));
+            }
+            "--hf" => {
+                let (k, v) = split_kv(val);
+                a.hf.push((k, PathBuf::from(v)));
+            }
+            "--same-vocab" => a.same_vocab.push(split_kv(val)),
+            "--domain" => {
+                let (k, v) = split_kv(val);
+                a.domains.push((k, PathBuf::from(v)));
+            }
+            "--threads" => a.threads = val.split(',').map(|t| num(t.trim())).collect(),
+            "--machine" => a.machine = val.clone(),
+            "--out" => a.out = PathBuf::from(val),
+            _ => die(&format!("unknown option {flag}")),
+        }
+        i += 2;
+    }
+    if a.corpus.as_os_str().is_empty() {
+        die("--corpus is required");
+    }
+    if a.threads.is_empty() || a.threads.contains(&0) {
+        die("--threads must list positive integers");
+    }
+    if a.ctok.is_empty() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        for size in ["16k", "32k", "64k"] {
+            a.ctok.push((
+                format!("ctok_{size}"),
+                root.join(format!("models/ctok_{size}/ctok_{size}.ctok")),
+            ));
+        }
+    }
+    a
+}
+
+/// Reads up to `max` non-empty texts (JSONL field or plain lines).
+fn read_texts(path: &Path, json_field: &str, max: usize) -> Vec<String> {
+    let f =
+        File::open(path).unwrap_or_else(|e| die(&format!("cannot open {}: {e}", path.display())));
+    let is_jsonl = path
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("jsonl"));
+    let key = format!("\"{json_field}\"");
+    let mut out = Vec::new();
+    for ln in BufReader::with_capacity(4 * 1024 * 1024, f).lines() {
+        if out.len() >= max {
+            break;
+        }
+        let ln = ln.unwrap_or_else(|e| die(&format!("read error in {}: {e}", path.display())));
+        let txt = if is_jsonl {
+            extract_json_string_field(&ln, &key)
+        } else {
+            Some(ln)
+        };
+        if let Some(t) = txt {
+            let t = t.trim();
+            if !t.is_empty() {
+                out.push(t.to_string());
             }
         }
     }
-    let j2 = ime_root.join("data/eval/jis2_kanken_variants.tsv");
-    if let Ok(txt) = fs::read_to_string(&j2) {
-        for ln in txt.lines() {
-            let parts: Vec<&str> = ln.split('\t').collect();
-            if parts.len() >= 3 {
-                lines.push(format!("{}{}", parts[0].trim(), parts[2].trim()));
-            }
-        }
+    out
+}
+
+fn write_jsonl(path: &Path, texts: &[String]) -> f64 {
+    let mut f = BufWriter::with_capacity(4 * 1024 * 1024, File::create(path).unwrap());
+    for s in texts {
+        writeln!(f, "{}", serde_json::json!({ "text": s })).unwrap();
     }
-    lines
+    f.flush().unwrap();
+    path.metadata().unwrap().len() as f64 / (1024.0 * 1024.0)
 }
 
 fn main() {
-    let args: Vec<String> = std::env::args().collect();
-    let out_json = args
-        .get(1)
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("ctok_fair_results.json"));
-
-    let ime_root = PathBuf::from(r"D:\works\pnp\llm-ime");
-    let dev_root = PathBuf::from(r"D:\works\pnp\combu-dev");
-    let hub = PathBuf::from(std::env::var("USERPROFILE").unwrap()).join(r".cache\huggingface\hub");
+    let args = parse_args();
     let tmp_dir = std::env::temp_dir().join("ctok_fair_bench_tmp");
     fs::create_dir_all(&tmp_dir).unwrap();
 
-    // Paths
-    let ctok_v1_path = ime_root.join(r".build\combu_v4\combu_tokenizer_12k\combutok_12k.ctok");
-    let ctok_v2_path = ime_root.join(r".build\combu_v4\combu_jis2_16k\combu_jis2_16k.ctok");
-    let hf_12k_path = ime_root.join(r".build\combu_v4\combu_tokenizer_12k\tokenizer.json");
-    let hf_16k_path = ime_root.join(r".build\combu_v4\combu_jis2_16k\tokenizer.json");
-    let hf_kototok_path = ime_root.join(r".build\combu_v2\kototok_ime_8k_hf\tokenizer.json");
-    let hf_zenz_path = ime_root.join(r".build\train_l2\zenz-v3.2-small-ft1\tokenizer.json");
-    let hf_q25_path = find_hf_snapshot_tok(&hub, "models--Qwen--Qwen2.5-3B-Instruct").expect("Qwen2.5 tokenizer");
-    let hf_q35_path = find_hf_snapshot_tok(&hub, "models--Qwen--Qwen3.5-4B").expect("Qwen3.5 tokenizer");
-
     // -----------------------------------------------------------------------
-    // 0. Prepare 100k JA Wiki JSONL + 1,000,000-line (~135 MB) JA Wiki JSONL
+    // 0. Corpus
     // -----------------------------------------------------------------------
-    let wiki_src = ime_root.join(r".build\combu_v2\clean_ja_v2_wiki_decontam.jsonl");
-    let jsonl_100k = tmp_dir.join("ja_wiki_100k.jsonl");
-    let jsonl_1m = tmp_dir.join("ja_wiki_1m.jsonl");
-    let mut texts_100k: Vec<String> = Vec::with_capacity(100_000);
-    let mut chars_100k = 0usize;
-    let mut utf8_100k = 0usize;
-    let mut lines_1m = 0usize;
-    {
-        let fin = BufReader::with_capacity(4 * 1024 * 1024, File::open(&wiki_src).expect("open wiki jsonl"));
-        let mut f100 = BufWriter::with_capacity(2 * 1024 * 1024, File::create(&jsonl_100k).unwrap());
-        let mut f1m = BufWriter::with_capacity(4 * 1024 * 1024, File::create(&jsonl_1m).unwrap());
-        for ln in fin.lines() {
-            if lines_1m >= 1_000_000 {
-                break;
-            }
-            let ln = ln.unwrap();
-            if let Some(txt) = extract_json_string_field(&ln, "\"ex\"") {
-                let s = txt.trim();
-                if s.is_empty() {
-                    continue;
-                }
-                let out_ln = serde_json::json!({"text": s}).to_string();
-                if texts_100k.len() < 100_000 {
-                    chars_100k += s.chars().count();
-                    utf8_100k += s.len();
-                    texts_100k.push(s.to_string());
-                    writeln!(f100, "{out_ln}").unwrap();
-                }
-                writeln!(f1m, "{out_ln}").unwrap();
-                lines_1m += 1;
-            }
-        }
-        f100.flush().unwrap();
-        f1m.flush().unwrap();
+    let want = args.lines.max(args.large_lines);
+    let all_texts = read_texts(&args.corpus, &args.json_field, want);
+    let texts: Vec<String> = all_texts.iter().take(args.lines).cloned().collect();
+    if texts.is_empty() {
+        die("corpus produced no texts");
     }
-    let jsonl_100k_mb = jsonl_100k.metadata().unwrap().len() as f64 / (1024.0 * 1024.0);
-    let jsonl_1m_mb = jsonl_1m.metadata().unwrap().len() as f64 / (1024.0 * 1024.0);
+    let chars: usize = texts.iter().map(|s| s.chars().count()).sum();
+    let utf8: usize = texts.iter().map(String::len).sum();
+    let jsonl_main = tmp_dir.join("bench_main.jsonl");
+    let jsonl_main_mb = write_jsonl(&jsonl_main, &texts);
+    let large = if args.large_lines > 0 {
+        let p = tmp_dir.join("bench_large.jsonl");
+        let mb = write_jsonl(&p, &all_texts[..all_texts.len().min(args.large_lines)]);
+        Some((p, mb, all_texts.len().min(args.large_lines)))
+    } else {
+        None
+    };
     println!(
-        "[PREP] 100k JA Wiki: {} lines, {} chars, {:.2} MB UTF-8 ({:.2} MB JSONL) | Large 1M: {} lines ({:.2} MB JSONL)",
-        texts_100k.len(), chars_100k, utf8_100k as f64 / 1048576.0, jsonl_100k_mb, lines_1m, jsonl_1m_mb
+        "[PREP] {} texts, {} chars, {:.2} MiB UTF-8 ({:.2} MiB JSONL){}",
+        texts.len(),
+        chars,
+        utf8 as f64 / 1048576.0,
+        jsonl_main_mb,
+        large
+            .as_ref()
+            .map(|(_, mb, n)| format!(" | large: {n} lines ({mb:.2} MiB JSONL)"))
+            .unwrap_or_default()
     );
 
     // -----------------------------------------------------------------------
-    // EXP 2 (run early): Real In-Process Cold-Load Latency (P0-4)
+    // 1. Cold load
     // -----------------------------------------------------------------------
-    println!("\n=== EXP 2: Real Cold-Load Latency (20 runs, Pure Rust) ===");
-    let load_specs: Vec<(&str, &Path, bool)> = vec![
-        ("CTOK v1 (12k · .ctok)", &ctok_v1_path, true),
-        ("CTOK v2 (16k-JIS2 · .ctok)", &ctok_v2_path, true),
-        ("HF Rust: CombuTok-12k", &hf_12k_path, false),
-        ("HF Rust: CombuTok-16k-JIS2", &hf_16k_path, false),
-        ("HF Rust: kototok-ime-8k", &hf_kototok_path, false),
-        ("HF Rust: zenz-v3.2-small", &hf_zenz_path, false),
-        ("HF Rust: Qwen2.5-3B", &hf_q25_path, false),
-        ("HF Rust: Qwen3.5-4B", &hf_q35_path, false),
-    ];
+    println!("\n=== Cold load (median of up to 20 runs) ===");
+    let mut specs: Vec<(String, PathBuf, bool)> = Vec::new();
+    specs.extend(args.ctok.iter().map(|(n, p)| (n.clone(), p.clone(), true)));
+    specs.extend(args.hf.iter().map(|(n, p)| (n.clone(), p.clone(), false)));
     let mut cold_load_rows = Vec::new();
-    for (name, path, is_ctok) in &load_specs {
-        let raw_bytes = fs::read(path).unwrap();
+    for (name, path, is_ctok) in &specs {
+        let raw_bytes =
+            fs::read(path).unwrap_or_else(|e| die(&format!("cannot read {}: {e}", path.display())));
         let file_kb = (raw_bytes.len() as f64 / 1024.0 * 10.0).round() / 10.0;
         let iters = if raw_bytes.len() > 2_000_000 { 7 } else { 20 };
         let mut t_file = Vec::with_capacity(iters);
@@ -646,7 +788,6 @@ fn main() {
                 let _ = HfTokenizer::from_file(path).unwrap();
             }
             t_file.push(t0.elapsed().as_secs_f64() * 1000.0);
-
             let t1 = Instant::now();
             if *is_ctok {
                 let _ = CombuTok::from_bytes(&raw_bytes).unwrap();
@@ -658,7 +799,7 @@ fn main() {
         t_file.sort_by(|a, b| a.total_cmp(b));
         t_bytes.sort_by(|a, b| a.total_cmp(b));
         let row = ColdLoadResult {
-            name: (*name).to_string(),
+            name: name.clone(),
             file_kb,
             from_file_median_ms: (percentile(&t_file, 0.5) * 1000.0).round() / 1000.0,
             from_file_p95_ms: (percentile(&t_file, 0.95) * 1000.0).round() / 1000.0,
@@ -667,64 +808,75 @@ fn main() {
         };
         println!(
             "  {:28} | {:8.1} KB | from_file={:7.3} ms (p95 {:7.3}) | from_bytes={:7.3} ms",
-            row.name, row.file_kb, row.from_file_median_ms, row.from_file_p95_ms, row.from_bytes_median_ms
+            row.name,
+            row.file_kb,
+            row.from_file_median_ms,
+            row.from_file_p95_ms,
+            row.from_bytes_median_ms
         );
         cold_load_rows.push(row);
     }
 
-    // Load all engines once for remaining experiments
-    let engines: Vec<(&str, Engine)> = vec![
-        ("CTOK v1 (12k · dashi)", Engine::Ctok(CombuTok::load(&ctok_v1_path).unwrap())),
-        ("CTOK v2 (16k-JIS2 · dashi)", Engine::Ctok(CombuTok::load(&ctok_v2_path).unwrap())),
-        ("HF Rust: CombuTok-12k", Engine::Hf(HfTokenizer::from_file(&hf_12k_path).unwrap())),
-        ("HF Rust: CombuTok-16k-JIS2", Engine::Hf(HfTokenizer::from_file(&hf_16k_path).unwrap())),
-        ("HF Rust: kototok-ime-8k", Engine::Hf(HfTokenizer::from_file(&hf_kototok_path).unwrap())),
-        ("HF Rust: zenz-v3.2-small", Engine::Hf(HfTokenizer::from_file(&hf_zenz_path).unwrap())),
-        ("HF Rust: Qwen2.5-3B", Engine::Hf(HfTokenizer::from_file(&hf_q25_path).unwrap())),
-        ("HF Rust: Qwen3.5-4B", Engine::Hf(HfTokenizer::from_file(&hf_q35_path).unwrap())),
-    ];
+    let engines: Vec<(String, Engine)> = specs
+        .iter()
+        .map(|(n, p, is_ctok)| {
+            let e = if *is_ctok {
+                ctok_engine(CombuTok::load(p).unwrap())
+            } else {
+                Engine::Hf(HfTokenizer::from_file(p).unwrap())
+            };
+            (n.clone(), e)
+        })
+        .collect();
+    let find = |name: &str| -> &Engine {
+        &engines
+            .iter()
+            .find(|(n, _)| n == name)
+            .unwrap_or_else(|| {
+                die(&format!(
+                    "--same-vocab refers to unknown tokenizer '{name}'"
+                ))
+            })
+            .1
+    };
+    let is_ctok = |e: &Engine| matches!(e, Engine::Ctok { .. });
 
     // -----------------------------------------------------------------------
-    // EXP 1: Direct 100k Exact Sentence-Level Parity Audit (P0-1)
+    // 2. Same-vocabulary exact ID parity (only for declared pairs)
     // -----------------------------------------------------------------------
-    println!("\n=== EXP 1: 100k Sentence-Level Exact ID Parity Audit (CTOK vs HF Rust) ===");
+    println!("\n=== Same-vocabulary exact ID parity ===");
     let mut parity_rows = Vec::new();
-    for (pair_name, ci, hi) in [("CTOK v1 vs HF CombuTok-12k", 0usize, 2usize), ("CTOK v2 vs HF CombuTok-16k-JIS2", 1usize, 3usize)] {
+    for (c_name, h_name) in &args.same_vocab {
+        let (ce, he) = (find(c_name), find(h_name));
         let mut exact = 0usize;
-        let mut ctok_tot = 0usize;
-        let mut hf_tot = 0usize;
+        let (mut ctok_tot, mut hf_tot) = (0usize, 0usize);
         let mut samples = Vec::new();
-        let mut b1 = Vec::with_capacity(256);
-        let mut b2 = Vec::with_capacity(256);
-        for (idx, s) in texts_100k.iter().enumerate() {
-            engines[ci].1.encode_ids(s, &mut b1);
-            engines[hi].1.encode_ids(s, &mut b2);
+        let (mut b1, mut b2) = (Vec::with_capacity(256), Vec::with_capacity(256));
+        for (idx, s) in texts.iter().enumerate() {
+            ce.encode_ids(s, &mut b1);
+            he.encode_ids(s, &mut b2);
             ctok_tot += b1.len();
             hf_tot += b2.len();
             if b1 == b2 {
                 exact += 1;
             } else if samples.len() < 8 {
-                let sample: String = s.chars().take(48).collect();
                 samples.push(ParityMismatch {
                     line_idx: idx,
-                    text_sample: sample,
+                    text_sample: s.chars().take(48).collect(),
                     ctok_len: b1.len(),
                     hf_len: b2.len(),
                 });
             }
         }
-        let pct = (10000.0 * exact as f64 / texts_100k.len() as f64).round() / 100.0;
+        let pct = (10000.0 * exact as f64 / texts.len() as f64).round() / 100.0;
         let diff = ctok_tot as isize - hf_tot as isize;
         println!(
-            "  {:34} | exact={}/{} ({:.2}%) | ctok_toks={} hf_toks={} (diff={:+})",
-            pair_name, exact, texts_100k.len(), pct, ctok_tot, hf_tot, diff
+            "  {c_name} vs {h_name} | exact={exact}/{} ({pct:.2}%) | token diff={diff:+}",
+            texts.len()
         );
-        for m in &samples {
-            println!("    mismatch line {}: ctok={} hf={} | {:?}", m.line_idx, m.ctok_len, m.hf_len, m.text_sample);
-        }
         parity_rows.push(ParityResult {
-            pair: pair_name.to_string(),
-            lines_tested: texts_100k.len(),
+            pair: format!("{c_name} vs {h_name}"),
+            lines_tested: texts.len(),
             exact_id_match_lines: exact,
             exact_id_match_pct: pct,
             ctok_total_tokens: ctok_tot,
@@ -735,15 +887,18 @@ fn main() {
     }
 
     // -----------------------------------------------------------------------
-    // EXP 3: Pure-Rust vs Pure-Rust In-Memory Encode-Only (1T, 4T, 16T) (P0-2)
+    // 3. Encode-only throughput
     // -----------------------------------------------------------------------
-    println!("\n=== EXP 3: Pure-Rust vs Pure-Rust In-Memory Encode-Only (1T / 4T / 16T) ===");
+    println!(
+        "\n=== In-memory encode-only ({:?} threads, median of 3 after 1 warmup) ===",
+        args.threads
+    );
     let mut encode_rows = Vec::new();
-    for threads in [1usize, 4, 16] {
+    for &threads in &args.threads {
         for (name, eng) in &engines {
-            let row = bench_encode_only(name, eng, &texts_100k, chars_100k, utf8_100k, threads, 3);
+            let row = bench_encode_only(name, eng, &texts, chars, utf8, threads, 3);
             println!(
-                "  {:28} | {:2}T | {:.4}s | {:7.1} MB/s (UTF-8) | {:6.2} Mtok/s | {:6.1} ns/ch",
+                "  {:28} | {:2}T | {:.4}s | {:7.1} MB/s | {:6.2} Mtok/s | {:6.1} ns/ch",
                 row.name, row.threads, row.median_sec, row.utf8_mb_s, row.mtok_s, row.ns_per_char
             );
             encode_rows.push(row);
@@ -751,12 +906,12 @@ fn main() {
     }
 
     // -----------------------------------------------------------------------
-    // EXP 4: Single-Sentence IME Latency Distribution (1T, 10k sentences) (P0-2)
+    // 4. Single-sentence latency
     // -----------------------------------------------------------------------
-    println!("\n=== EXP 4: Single-Sentence Latency Distribution (1T, 10,000 sentences) ===");
+    println!("\n=== Single-sentence latency (1T, first 10,000 texts) ===");
     let mut lat_rows = Vec::new();
     for (name, eng) in &engines {
-        let row = bench_sentence_latency(name, eng, &texts_100k);
+        let row = bench_sentence_latency(name, eng, &texts);
         println!(
             "  {:28} | p50={:6.2} us | p95={:6.2} us | p99={:7.2} us | mean={:6.2} us",
             row.name, row.p50_us, row.p95_us, row.p99_us, row.mean_us
@@ -765,20 +920,35 @@ fn main() {
     }
 
     // -----------------------------------------------------------------------
-    // EXP 5: Identical-Pipeline E2E Corpus Packing in Pure Rust (1T & 16T) (P0-3)
+    // 5. Identical-pipeline JSONL -> shard packing
     // -----------------------------------------------------------------------
-    println!("\n=== EXP 5: Identical-Pipeline E2E Corpus Packing (Pure Rust JSONL -> Shards) ===");
+    let e2e_threads = [
+        *args.threads.iter().min().unwrap(),
+        *args.threads.iter().max().unwrap(),
+    ];
+    println!("\n=== Identical-pipeline JSONL -> shards ({e2e_threads:?} threads) ===");
     let mut e2e_rows = Vec::new();
-    for threads in [1usize, 16] {
+    for threads in e2e_threads
+        .iter()
+        .copied()
+        .collect::<std::collections::BTreeSet<_>>()
+    {
         for (name, eng) in &engines {
-            let (mut ts, ptoks) = bench_same_pipeline_e2e(name, eng, &jsonl_100k, &tmp_dir.join("e2e_out"), threads, 3);
+            let (mut ts, ptoks) = bench_same_pipeline_e2e(
+                name,
+                eng,
+                &jsonl_main,
+                &tmp_dir.join("e2e_out"),
+                threads,
+                3,
+            );
             let med = median(&mut ts);
             let row = SamePipeE2ERow {
-                name: (*name).to_string(),
+                name: name.clone(),
                 threads,
-                jsonl_mb: (jsonl_100k_mb * 100.0).round() / 100.0,
+                jsonl_mb: (jsonl_main_mb * 100.0).round() / 100.0,
                 median_sec: (med * 10000.0).round() / 10000.0,
-                jsonl_mb_s: ((jsonl_100k_mb / med) * 100.0).round() / 100.0,
+                jsonl_mb_s: ((jsonl_main_mb / med) * 100.0).round() / 100.0,
                 mtok_s: (((ptoks as f64 / 1e6) / med) * 100.0).round() / 100.0,
                 packed_tokens: ptoks,
             };
@@ -791,93 +961,86 @@ fn main() {
     }
 
     // -----------------------------------------------------------------------
-    // EXP 6: Large-Scale 1,000,000-line (~135 MB) E2E Corpus Benchmark (5 runs + 95% CI) (P1-9)
+    // 6. Optional large-scale run
     // -----------------------------------------------------------------------
-    println!("\n=== EXP 6: Large-Scale 1M-line ({:.1} MB) Same-Pipeline E2E (16T, 5 runs, 95% CI) ===", jsonl_1m_mb);
     let mut large_rows = Vec::new();
-    for idx in [0usize, 1, 3, 4, 7] {
-        let (name, eng) = &engines[idx];
-        let (ts, ptoks) = bench_same_pipeline_e2e(name, eng, &jsonl_1m, &tmp_dir.join("e2e_1m"), 16, 5);
-        let (m_s, ci_s) = mean_ci95(&ts);
-        let mb_vals: Vec<f64> = ts.iter().map(|&t| jsonl_1m_mb / t).collect();
-        let (m_mb, ci_mb) = mean_ci95(&mb_vals);
-        let m_mtok = (ptoks as f64 / 1e6) / m_s;
-        println!(
-            "  {:28} | {:.3} ± {:.3}s | {:6.1} ± {:4.1} MB/s | {:5.2} Mtok/s",
-            name, m_s, ci_s, m_mb, ci_mb, m_mtok
-        );
-        large_rows.push(LargeScaleRow {
-            name: (*name).to_string(),
-            threads: 16,
-            lines: lines_1m,
-            jsonl_mb: (jsonl_1m_mb * 100.0).round() / 100.0,
-            runs_sec: ts.iter().map(|x| (x * 10000.0).round() / 10000.0).collect(),
-            mean_sec: (m_s * 10000.0).round() / 10000.0,
-            ci95_sec: (ci_s * 10000.0).round() / 10000.0,
-            mean_mb_s: (m_mb * 100.0).round() / 100.0,
-            ci95_mb_s: (ci_mb * 100.0).round() / 100.0,
-            mean_mtok_s: (m_mtok * 100.0).round() / 100.0,
-        });
+    if let Some((path, mb, n)) = &large {
+        let threads = e2e_threads[1];
+        println!("\n=== Large-scale {n} lines ({mb:.1} MiB JSONL, {threads}T, 5 runs, 95% CI) ===");
+        for (name, eng) in &engines {
+            let (ts, ptoks) =
+                bench_same_pipeline_e2e(name, eng, path, &tmp_dir.join("e2e_large"), threads, 5);
+            let (m_s, ci_s) = mean_ci95(&ts);
+            let mb_vals: Vec<f64> = ts.iter().map(|&t| mb / t).collect();
+            let (m_mb, ci_mb) = mean_ci95(&mb_vals);
+            let m_mtok = (ptoks as f64 / 1e6) / m_s;
+            println!("  {name:28} | {m_s:.3} ± {ci_s:.3}s | {m_mb:6.1} ± {ci_mb:4.1} MB/s | {m_mtok:5.2} Mtok/s");
+            large_rows.push(LargeScaleRow {
+                name: name.clone(),
+                threads,
+                lines: *n,
+                jsonl_mb: (mb * 100.0).round() / 100.0,
+                runs_sec: ts.iter().map(|x| (x * 10000.0).round() / 10000.0).collect(),
+                mean_sec: (m_s * 10000.0).round() / 10000.0,
+                ci95_sec: (ci_s * 10000.0).round() / 10000.0,
+                mean_mb_s: (m_mb * 100.0).round() / 100.0,
+                ci95_mb_s: (ci_mb * 100.0).round() / 100.0,
+                mean_mtok_s: (m_mtok * 100.0).round() / 100.0,
+            });
+        }
     }
 
     // -----------------------------------------------------------------------
-    // EXP 7: Multi-Domain Compression & Honest Tradeoff Audit (P1-5 + P1-6)
+    // 7. Per-domain compression
     // -----------------------------------------------------------------------
-    println!("\n=== EXP 7: Multi-Domain Compression & Byte-Fallback Tradeoff ===");
-    let ja_ime = load_ja_ime_heldout(&ime_root);
-    let en_prose = load_english_corpus(&dev_root);
-    let src_code = load_code_corpus(&dev_root);
-    let domains: Vec<(&str, &[String])> = vec![
-        ("ja_wiki_100k (in-domain)", &texts_100k),
-        ("ja_ime_heldout", &ja_ime),
-        ("english_prose", &en_prose),
-        ("rust_python_code", &src_code),
-    ];
+    println!("\n=== Per-domain compression ===");
+    let mut domain_sets: Vec<(String, Vec<String>)> =
+        vec![("main_corpus".to_string(), texts.clone())];
+    for (dname, dpath) in &args.domains {
+        domain_sets.push((
+            dname.clone(),
+            read_texts(dpath, &args.json_field, usize::MAX),
+        ));
+    }
     let mut domain_rows = Vec::new();
-    for (dname, lines) in &domains {
+    for (dname, lines) in &domain_sets {
         let d_chars: usize = lines.iter().map(|s| s.chars().count()).sum();
-        let d_bytes: usize = lines.iter().map(|s| s.len()).sum();
-        println!("  -- Domain: {} ({} lines, {} chars, {} bytes) --", dname, lines.len(), d_chars, d_bytes);
-        for idx in [0usize, 1, 4, 5, 6, 7] {
-            let (name, eng) = &engines[idx];
-            let mut toks = 0usize;
-            let mut bf_toks = 0usize;
-            let mut has_bf = false;
+        let d_bytes: usize = lines.iter().map(String::len).sum();
+        println!(
+            "  -- {dname} ({} lines, {d_chars} chars, {d_bytes} bytes) --",
+            lines.len()
+        );
+        for (name, eng) in &engines {
+            let (mut toks, mut fb) = (0usize, 0usize);
             let mut buf = Vec::with_capacity(256);
-            for s in *lines {
+            for s in lines {
                 eng.encode_ids(s, &mut buf);
                 toks += buf.len();
-                for &id in &buf {
-                    if let Some(is_bf) = eng.is_byte_fallback(id) {
-                        has_bf = true;
-                        if is_bf {
-                            bf_toks += 1;
-                        }
-                    }
-                }
+                fb += buf
+                    .iter()
+                    .filter(|&&id| eng.is_byte_fallback(id) == Some(true))
+                    .count();
             }
             let cpt = (d_chars as f64 / toks.max(1) as f64 * 1000.0).round() / 1000.0;
             let bpt = (d_bytes as f64 / toks.max(1) as f64 * 1000.0).round() / 1000.0;
-            let bf_pct = if has_bf { Some((10000.0 * bf_toks as f64 / toks.max(1) as f64).round() / 100.0) } else { None };
-            println!(
-                "    {:28} | toks={:9} | {:.3} ch/tok | {:.3} B/tok | bf={:?}%",
-                name, toks, cpt, bpt, bf_pct
-            );
+            let fb_pct =
+                is_ctok(eng).then(|| (10000.0 * fb as f64 / toks.max(1) as f64).round() / 100.0);
+            println!("    {name:28} | toks={toks:9} | {cpt:.3} ch/tok | {bpt:.3} B/tok | fallback={fb_pct:?}%");
             domain_rows.push(DomainCompRow {
-                domain: (*dname).to_string(),
-                name: (*name).to_string(),
+                domain: dname.clone(),
+                name: name.clone(),
                 vocab_size: eng.vocab_size(),
                 chars: d_chars,
                 utf8_bytes: d_bytes,
                 tokens: toks,
                 chars_per_tok: cpt,
                 bytes_per_tok: bpt,
-                byte_fallback_pct: bf_pct,
+                fallback_pct: fb_pct,
             });
         }
     }
 
-    // All 8 Probes (honest, zero cherry-picking!)
+    // Fixed probe phrases (all reported).
     let probes = [
         "思います",
         "あります",
@@ -889,99 +1052,93 @@ fn main() {
         "﨑山髙橋齋藤",
     ];
     let mut probe_rows = Vec::new();
-    for idx in [0usize, 1, 4, 5, 6, 7] {
-        let (name, eng) = &engines[idx];
+    for (name, eng) in &engines {
         let mut buf = Vec::new();
-        let mut res = Vec::new();
-        for &p in &probes {
-            eng.encode_ids(p, &mut buf);
-            res.push((p.to_string(), buf.len()));
-        }
-        probe_rows.push(ProbeRow { name: (*name).to_string(), probes: res });
+        let res = probes
+            .iter()
+            .map(|&p| {
+                eng.encode_ids(p, &mut buf);
+                (p.to_string(), buf.len())
+            })
+            .collect();
+        probe_rows.push(ProbeRow {
+            name: name.clone(),
+            probes: res,
+        });
     }
 
     // -----------------------------------------------------------------------
-    // EXP 8A: Lossless Roundtrip Audit on 100k Wiki + Adversarial Unicode (P1-7)
+    // 8A. Lossless roundtrip (CTOK)
     // -----------------------------------------------------------------------
-    println!("\n=== EXP 8A: Lossless Roundtrip Audit (100k Wiki + Adversarial Unicode) ===");
+    println!("\n=== Lossless roundtrip (CTOK) ===");
     let edge_cases = [
-        ("NFD combining dakuten", "か\u{3099}き\u{3099}く\u{3099}け\u{3099}こ\u{3099}"),
-        ("IVS selector (葛飾)", "葛\u{E0100}飾区・辻\u{E0101}さん"),
-        ("CJK Ext-B surrogate", "𠮷野家・𩸽・𠮟る・𪚲"),
+        (
+            "NFD combining dakuten",
+            "か\u{3099}き\u{3099}く\u{3099}け\u{3099}こ\u{3099}",
+        ),
+        ("IVS selector", "葛\u{E0100}飾区・辻\u{E0101}さん"),
+        ("CJK Ext-B", "𠮷野家・𩸽・𠮟る・𪚲"),
         ("CRLF & tabs", "line1\r\nline2\tindented\r\n"),
         ("ZWJ emoji family", "日本語👨‍👩‍👧‍👦テスト🚀✨"),
         ("Zero-width chars", "ゼロ幅\u{200B}スペース\u{FEFF}BOM"),
         ("Fullwidth ASCII/Digits", "ＡＢＣ１２３！＠＃　全角スペース"),
-        ("Compatibility Ideographs", "社祈祐祖祝禍髙﨑鷗醬蠟"),
+        ("Compatibility Ideographs", "社祈祐祖祝禍髙﨑鷗醬蠟"),
     ];
     let mut roundtrip_rows = Vec::new();
-    for idx in [0usize, 1] {
-        let (name, eng) = &engines[idx];
-        if let Engine::Ctok(ct) = eng {
-            let mut wiki_pass = 0usize;
-            let mut buf = Vec::with_capacity(256);
-            for s in &texts_100k {
-                buf.clear();
-                ct.encode(s, &mut buf);
-                if ct.decode(&buf) == *s {
-                    wiki_pass += 1;
-                }
-            }
-            let mut edge_pass = 0usize;
-            let mut failed = Vec::new();
-            for (ename, s) in &edge_cases {
-                buf.clear();
-                ct.encode(s, &mut buf);
-                if ct.decode(&buf) == *s {
-                    edge_pass += 1;
-                } else {
-                    failed.push((*ename).to_string());
-                }
-            }
-            println!(
-                "  {:28} | wiki_100k={}/{} | edge_cases={}/{} | failed={:?}",
-                name, wiki_pass, texts_100k.len(), edge_pass, edge_cases.len(), failed
-            );
-            roundtrip_rows.push(RoundtripAudit {
-                name: (*name).to_string(),
-                wiki_100k_tested: texts_100k.len(),
-                wiki_100k_exact_pass: wiki_pass,
-                edge_cases_tested: edge_cases.len(),
-                edge_cases_exact_pass: edge_pass,
-                failed_edge_cases: failed,
-            });
-        }
+    for (name, eng) in engines.iter().filter(|(_, e)| is_ctok(e)) {
+        let pass = texts
+            .iter()
+            .filter(|s| eng.roundtrip_ok(s) == Some(true))
+            .count();
+        let failed: Vec<String> = edge_cases
+            .iter()
+            .filter(|(_, s)| eng.roundtrip_ok(s) != Some(true))
+            .map(|(n, _)| (*n).to_string())
+            .collect();
+        println!(
+            "  {name:28} | corpus={pass}/{} | edge_cases={}/{} | failed={failed:?}",
+            texts.len(),
+            edge_cases.len() - failed.len(),
+            edge_cases.len()
+        );
+        roundtrip_rows.push(RoundtripAudit {
+            name: name.clone(),
+            wiki_100k_tested: texts.len(),
+            wiki_100k_exact_pass: pass,
+            edge_cases_tested: edge_cases.len(),
+            edge_cases_exact_pass: edge_cases.len() - failed.len(),
+            failed_edge_cases: failed,
+        });
     }
 
     // -----------------------------------------------------------------------
-    // EXP 8B: Worst-Case O(n^2) Unpunctuated Scaling Stress Test (P1-8)
+    // 8B. Unpunctuated worst-case scaling
     // -----------------------------------------------------------------------
-    println!("\n=== EXP 8B: Worst-Case Unpunctuated Scaling Stress Test (64 .. 8,192 chars) ===");
+    println!("\n=== Unpunctuated scaling (64 .. 8,192 chars) ===");
     let mut wc_rows = Vec::new();
     let seed_ja = "東京都渋谷区にある株式会社システム開発部の担当者が新しい日本語変換エンジンの高速化手法を検証した";
-    for (pat_name, base_unit) in [("unpunctuated_ja_prose", seed_ja), ("repeated_hiragana", "あいうえお")] {
+    for (pat_name, base_unit) in [
+        ("unpunctuated_ja_prose", seed_ja),
+        ("repeated_hiragana", "あいうえお"),
+    ] {
         for &target_chars in &[64usize, 256, 1024, 4096, 8192] {
             let s: String = base_unit.chars().cycle().take(target_chars).collect();
-            for idx in [0usize, 1, 3] {
-                let (name, eng) = &engines[idx];
+            for (name, eng) in &engines {
                 let mut buf = Vec::with_capacity(target_chars);
-                // Warmup
                 eng.encode_ids(&s, &mut buf);
-                let iters = if target_chars >= 4096 { 3 } else { 7 };
-                let mut times_us = Vec::with_capacity(iters);
-                for _ in 0..iters {
-                    let t0 = Instant::now();
-                    eng.encode_ids(&s, &mut buf);
-                    times_us.push(t0.elapsed().as_secs_f64() * 1e6);
-                }
+                let iters = if target_chars >= 4096 { 5 } else { 11 };
+                let mut times_us: Vec<f64> = (0..iters)
+                    .map(|_| {
+                        let t0 = Instant::now();
+                        eng.encode_ids(&s, &mut buf);
+                        t0.elapsed().as_secs_f64() * 1e6
+                    })
+                    .collect();
                 let med_us = median(&mut times_us);
                 let ns_ch = (med_us * 1000.0) / target_chars as f64;
-                println!(
-                    "  {:22} | len={:5} | {:28} | {:9.1} us | {:7.1} ns/ch | toks={}",
-                    pat_name, target_chars, name, med_us, ns_ch, buf.len()
-                );
+                println!("  {pat_name:22} | len={target_chars:5} | {name:28} | {med_us:9.1} us | {ns_ch:7.1} ns/ch | toks={}", buf.len());
                 wc_rows.push(WorstCaseRow {
-                    name: (*name).to_string(),
+                    name: name.clone(),
                     pattern: pat_name.to_string(),
                     char_len: target_chars,
                     median_us: (med_us * 10.0).round() / 10.0,
@@ -993,7 +1150,21 @@ fn main() {
     }
 
     let report = FullReport {
-        machine: "AMD Ryzen 9 9950X (16C/32T, Windows 11 x64)".to_string(),
+        meta: BenchMeta {
+            machine: args.machine.clone(),
+            corpus_file: args
+                .corpus
+                .file_name()
+                .map(|f| f.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+            corpus_lines: texts.len(),
+            corpus_chars: chars,
+            corpus_utf8_bytes: utf8,
+            large_lines: large.as_ref().map_or(0, |(_, _, n)| *n),
+            threads: args.threads.clone(),
+            ctok_measured_api: "ver=4: CombuTok::encode_v2 (lossless, allocates per call); ver<=3: CombuTok::encode".into(),
+            hf_measured_api: "tokenizers::Tokenizer::encode_fast(text, false)".into(),
+        },
         parity: parity_rows,
         cold_load: cold_load_rows,
         encode_only_rust: encode_rows,
@@ -1005,10 +1176,11 @@ fn main() {
         roundtrip: roundtrip_rows,
         worst_case_scaling: wc_rows,
     };
-
-    if let Some(parent) = out_json.parent() {
-        fs::create_dir_all(parent).unwrap();
+    if let Some(parent) = args.out.parent() {
+        if !parent.as_os_str().is_empty() {
+            fs::create_dir_all(parent).unwrap();
+        }
     }
-    fs::write(&out_json, serde_json::to_string_pretty(&report).unwrap()).unwrap();
-    println!("\nSaved full peer-review fair benchmark JSON -> {}", out_json.display());
+    fs::write(&args.out, serde_json::to_string_pretty(&report).unwrap()).unwrap();
+    println!("\nSaved benchmark JSON -> {}", args.out.display());
 }

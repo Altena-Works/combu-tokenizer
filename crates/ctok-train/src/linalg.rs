@@ -336,12 +336,12 @@ pub fn randomized_svd_basis(
                 continue;
             }
             let vr = &v_top[j * rank..(j + 1) * rank];
-            for c in 0..rank {
-                pr[c] += xij * vr[c];
+            for (p, &v) in pr.iter_mut().zip(vr) {
+                *p += xij * v;
             }
         }
-        for c in 0..rank {
-            let pv = pr[c] as f64;
+        for &p in pr.iter() {
+            let pv = p as f64;
             sum_sq += pv * pv;
         }
     }
@@ -350,8 +350,8 @@ pub fn randomized_svd_basis(
     let inv_rms = 1.0 / rms;
     for &ri in &active_rows {
         let pr = &mut proj[ri * rank..(ri + 1) * rank];
-        for c in 0..rank {
-            pr[c] *= inv_rms;
+        for p in pr.iter_mut() {
+            *p *= inv_rms;
         }
     }
 

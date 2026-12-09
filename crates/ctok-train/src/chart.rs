@@ -1,8 +1,8 @@
-//! Pure-Rust Peer-Review Fair CTOK Benchmark SVG Dashboard Renderer.
-//!
-//! Direct zero-dependency replacement for `python/render_ctok_charts.py`.
-//! Produces the exact same 1600x1080 sharp-corner white-base SVG dashboard from
-//! `ctok_fair_results.json`.
+//! SVG dashboard renderer for the legacy-prototype CPU benchmark results
+//! (`docs/results/legacy/ctok_fair_results.json`, produced by an earlier revision of
+//! `benches/fair-bench` for the unreleased `CTOK-JA-v1 (12k)` / `CTOK-JA-v2 (16k-JIS2)`
+//! prototypes). Every number drawn, including the headline ratios, is computed from the
+//! input JSON; nothing is hard-coded.
 
 use std::collections::HashMap;
 use std::fs;
@@ -33,7 +33,7 @@ fn fmt_comma_f0(v: f64) -> String {
         out.push('-');
     }
     for (i, &b) in bytes.iter().enumerate() {
-        if i > 0 && (bytes.len() - i) % 3 == 0 {
+        if i > 0 && (bytes.len() - i).is_multiple_of(3) {
             out.push(',');
         }
         out.push(b as char);
@@ -164,16 +164,58 @@ pub fn render_fair_dashboard_svg(data: &JsonValue) -> Result<String, String> {
         M + HDR_H
     ));
     parts.push(format!(
-        r#"<text x="{}" y="{}" class="sans" font-size="22" font-weight="700" fill="{INK}">CTOK-JA: Pure-Rust Fair Benchmark vs. Native Rust HF tokenizers</text>"#,
+        r#"<text x="{}" y="{}" class="sans" font-size="22" font-weight="700" fill="{INK}">LEGACY PROTOTYPES (unreleased) · CTOK-JA vs Rust HF tokenizers</text>"#,
         M + 28,
         M + 48
     ));
 
+    const V2: &str = "CTOK v2 (16k-JIS2 · dashi)";
+    const V2_LOAD: &str = "CTOK v2 (16k-JIS2 · .ctok)";
+    const Q35: &str = "HF Rust: Qwen3.5-4B";
+    const HF16: &str = "HF Rust: CombuTok-16k-JIS2";
+    let get = |m: &HashMap<&str, &JsonValue>, k: &str, f: &str| -> Result<f64, String> {
+        req_f64(m.get(k).ok_or_else(|| format!("missing row '{k}'"))?, f)
+    };
+    let enc16 = |k: &str| -> Result<f64, String> {
+        req_f64(
+            enc_map
+                .get(&(k, 16))
+                .ok_or_else(|| format!("missing 16T row '{k}'"))?,
+            "utf8_mb_s",
+        )
+    };
+    let v2_mb16 = enc16(V2)?;
+    let v2_p50 = get(&lat_map, V2, "p50_us")?;
+    let v2_load = get(&load_map, V2_LOAD, "from_file_median_ms")?;
+    let q35_load = get(&load_map, Q35, "from_file_median_ms")?;
+    let hf16_load = get(&load_map, HF16, "from_file_median_ms")?;
     let kpis = [
-        ("687 MB/s (16T)", "CTOK-JA-v2 · 18.9× vs Qwen3.5"),
-        ("2.10 µs p50", "CTOK-JA-v2 · 11.6× 単文 IME"),
-        ("222 ± 6 MB/s", "100万文 140MB 実測 E2E"),
-        ("0.33 ms · 211 KB", "1,012× 実測ロード速度"),
+        (
+            format!("{v2_mb16:.0} MB/s (16T)"),
+            format!("CTOK-JA-v2 · {:.1}× vs Qwen3.5", v2_mb16 / enc16(Q35)?),
+        ),
+        (
+            format!("{v2_p50:.2} µs p50"),
+            format!(
+                "CTOK-JA-v2 · {:.1}× vs Qwen3.5",
+                get(&lat_map, Q35, "p50_us")? / v2_p50
+            ),
+        ),
+        (
+            format!(
+                "{:.0} ± {:.0} MB/s",
+                get(&large_map, V2, "mean_mb_s")?,
+                get(&large_map, V2, "ci95_mb_s")?
+            ),
+            format!("{:.0} MB JSONL E2E (16T)", get(&large_map, V2, "jsonl_mb")?),
+        ),
+        (
+            format!(
+                "{v2_load:.2} ms · {:.0} KB",
+                get(&load_map, V2_LOAD, "file_kb")?
+            ),
+            format!("load {:.0}× vs Qwen3.5", q35_load / v2_load),
+        ),
     ];
     let col_w = 158;
     let mut kx = W - M - 24 - (kpis.len() as i32) * col_w;
@@ -221,7 +263,13 @@ pub fn render_fair_dashboard_svg(data: &JsonValue) -> Result<String, String> {
         GY0 + GRID_H
     ));
 
-    let draw_cell_header = |parts: &mut Vec<String>, x: i32, y: i32, w: i32, num: &str, title: &str, category: &str| {
+    let draw_cell_header = |parts: &mut Vec<String>,
+                            x: i32,
+                            y: i32,
+                            w: i32,
+                            num: &str,
+                            title: &str,
+                            category: &str| {
         parts.push(format!(
             r#"<text x="{}" y="{}" class="mono" font-size="14" font-weight="700" fill="{INK_MUTED}">{}</text>"#,
             x + 28,
@@ -275,12 +323,54 @@ pub fn render_fair_dashboard_svg(data: &JsonValue) -> Result<String, String> {
     ));
 
     let rows_1 = [
-        ("CTOK-JA-v1 (12k)", "CTOK v1 (12k · dashi)", SAGE_FILL, SAGE_STR, SAGE_TXT, true),
-        ("CTOK-JA-v2 (16k-JIS2)", "CTOK v2 (16k-JIS2 · dashi)", BLUE_FILL, BLUE_STR, BLUE_TXT, true),
-        ("Qwen3.5-4B (Rust HF)", "HF Rust: Qwen3.5-4B", ORNG_FILL, ORNG_STR, ORNG_TXT, false),
-        ("zenz-v3.2 (Rust HF)", "HF Rust: zenz-v3.2-small", NEUT_FILL, NEUT_STR, INK_SEC, false),
-        ("Qwen2.5-3B (Rust HF)", "HF Rust: Qwen2.5-3B", VIOL_FILL, VIOL_STR, VIOL_TXT, false),
-        ("kototok-8k (Rust HF)", "HF Rust: kototok-ime-8k", NEUT_FILL, NEUT_STR, INK_SEC, false),
+        (
+            "CTOK-JA-v1 (12k)",
+            "CTOK v1 (12k · dashi)",
+            SAGE_FILL,
+            SAGE_STR,
+            SAGE_TXT,
+            true,
+        ),
+        (
+            "CTOK-JA-v2 (16k-JIS2)",
+            "CTOK v2 (16k-JIS2 · dashi)",
+            BLUE_FILL,
+            BLUE_STR,
+            BLUE_TXT,
+            true,
+        ),
+        (
+            "Qwen3.5-4B (Rust HF)",
+            "HF Rust: Qwen3.5-4B",
+            ORNG_FILL,
+            ORNG_STR,
+            ORNG_TXT,
+            false,
+        ),
+        (
+            "zenz-v3.2 (Rust HF)",
+            "HF Rust: zenz-v3.2-small",
+            NEUT_FILL,
+            NEUT_STR,
+            INK_SEC,
+            false,
+        ),
+        (
+            "Qwen2.5-3B (Rust HF)",
+            "HF Rust: Qwen2.5-3B",
+            VIOL_FILL,
+            VIOL_STR,
+            VIOL_TXT,
+            false,
+        ),
+        (
+            "kototok-8k (Rust HF)",
+            "HF Rust: kototok-ime-8k",
+            NEUT_FILL,
+            NEUT_STR,
+            INK_SEC,
+            false,
+        ),
     ];
 
     let bx0 = c1x + 178;
@@ -372,9 +462,10 @@ pub fn render_fair_dashboard_svg(data: &JsonValue) -> Result<String, String> {
         CELL_W - 56
     ));
     parts.push(format!(
-        r#"<text x="{}" y="{}" class="mono" font-size="10.2" font-weight="700" fill="{INK_SEC}">LARGE-SCALE 1M LINES (139.7 MB JSONL · 5 RUNS · 95% CI · SAME RUST PIPELINE 16T)</text>"#,
+        r#"<text x="{}" y="{}" class="mono" font-size="10.2" font-weight="700" fill="{INK_SEC}">LARGE-SCALE 1M LINES ({:.1} MB JSONL · 5 RUNS · 95% CI · SAME RUST PIPELINE 16T)</text>"#,
         c1x + 40,
-        c1y + 398
+        c1y + 398,
+        req_f64(ls_v2, "jsonl_mb")?
     ));
     parts.push(format!(
         r#"<text x="{}" y="{}" class="mono" font-size="10.6" fill="{INK}">CTOK-JA-v1: <tspan fill="{SAGE_TXT}" font-weight="700">{:.1}±{:.1} MB/s</tspan> · CTOK-JA-v2: <tspan fill="{BLUE_TXT}" font-weight="700">{:.1}±{:.1} MB/s</tspan> · Qwen3.5: <tspan fill="{ORNG_TXT}" font-weight="700">{:.1}±{:.1} MB/s</tspan></text>"#,
@@ -447,12 +538,54 @@ pub fn render_fair_dashboard_svg(data: &JsonValue) -> Result<String, String> {
     ));
 
     let lat_order = [
-        ("CTOK-JA-v1 (12k)", "CTOK v1 (12k · dashi)", SAGE_FILL, SAGE_STR, SAGE_TXT, true),
-        ("CTOK-JA-v2 (16k-JIS2)", "CTOK v2 (16k-JIS2 · dashi)", BLUE_FILL, BLUE_STR, BLUE_TXT, true),
-        ("zenz-v3.2 (Rust HF)", "HF Rust: zenz-v3.2-small", NEUT_FILL, NEUT_STR, INK_SEC, false),
-        ("Qwen3.5-4B (Rust HF)", "HF Rust: Qwen3.5-4B", ORNG_FILL, ORNG_STR, ORNG_TXT, false),
-        ("Qwen2.5-3B (Rust HF)", "HF Rust: Qwen2.5-3B", VIOL_FILL, VIOL_STR, VIOL_TXT, false),
-        ("kototok-8k (Rust HF)", "HF Rust: kototok-ime-8k", NEUT_FILL, NEUT_STR, INK_SEC, false),
+        (
+            "CTOK-JA-v1 (12k)",
+            "CTOK v1 (12k · dashi)",
+            SAGE_FILL,
+            SAGE_STR,
+            SAGE_TXT,
+            true,
+        ),
+        (
+            "CTOK-JA-v2 (16k-JIS2)",
+            "CTOK v2 (16k-JIS2 · dashi)",
+            BLUE_FILL,
+            BLUE_STR,
+            BLUE_TXT,
+            true,
+        ),
+        (
+            "zenz-v3.2 (Rust HF)",
+            "HF Rust: zenz-v3.2-small",
+            NEUT_FILL,
+            NEUT_STR,
+            INK_SEC,
+            false,
+        ),
+        (
+            "Qwen3.5-4B (Rust HF)",
+            "HF Rust: Qwen3.5-4B",
+            ORNG_FILL,
+            ORNG_STR,
+            ORNG_TXT,
+            false,
+        ),
+        (
+            "Qwen2.5-3B (Rust HF)",
+            "HF Rust: Qwen2.5-3B",
+            VIOL_FILL,
+            VIOL_STR,
+            VIOL_TXT,
+            false,
+        ),
+        (
+            "kototok-8k (Rust HF)",
+            "HF Rust: kototok-ime-8k",
+            NEUT_FILL,
+            NEUT_STR,
+            INK_SEC,
+            false,
+        ),
     ];
     let mut ry = c2y + 82;
     for (lbl, key, fcol, scol, tcol, bold) in lat_order {
@@ -551,11 +684,29 @@ pub fn render_fair_dashboard_svg(data: &JsonValue) -> Result<String, String> {
         ("Rust / Python", "(source code)", "rust_python_code"),
     ];
     let series = [
-        ("CTOK v2 (16k-JIS2 · dashi)", BLUE_FILL, BLUE_STR, BLUE_TXT, true),
+        (
+            "CTOK v2 (16k-JIS2 · dashi)",
+            BLUE_FILL,
+            BLUE_STR,
+            BLUE_TXT,
+            true,
+        ),
         ("CTOK v1 (12k · dashi)", SAGE_FILL, SAGE_STR, SAGE_TXT, true),
         ("HF Rust: Qwen3.5-4B", ORNG_FILL, ORNG_STR, ORNG_TXT, false),
-        ("HF Rust: kototok-ime-8k", VIOL_FILL, VIOL_STR, VIOL_TXT, false),
-        ("HF Rust: zenz-v3.2-small", NEUT_FILL, NEUT_STR, INK_SEC, false),
+        (
+            "HF Rust: kototok-ime-8k",
+            VIOL_FILL,
+            VIOL_STR,
+            VIOL_TXT,
+            false,
+        ),
+        (
+            "HF Rust: zenz-v3.2-small",
+            NEUT_FILL,
+            NEUT_STR,
+            INK_SEC,
+            false,
+        ),
     ];
 
     let (gx0, gy0, gw, gh) = (c3x + 56, c3y + 88, 686.0f64, 246.0f64);
@@ -581,7 +732,8 @@ pub fn render_fair_dashboard_svg(data: &JsonValue) -> Result<String, String> {
     let gap_s = 4.0f64;
     for (idx, (l1, l2, dkey)) in dom_groups.iter().enumerate() {
         let gxc = (gx0 as f64) + ((idx as f64) + 0.5) * group_w;
-        let start_x = gxc - ((series.len() as f64) * bw_s + ((series.len() - 1) as f64) * gap_s) / 2.0;
+        let start_x =
+            gxc - ((series.len() as f64) * bw_s + ((series.len() - 1) as f64) * gap_s) / 2.0;
         for (j, (skey, fcol, scol, tcol, bold)) in series.iter().enumerate() {
             let rec = dom_map
                 .get(&(*dkey, *skey))
@@ -619,8 +771,29 @@ pub fn render_fair_dashboard_svg(data: &JsonValue) -> Result<String, String> {
         c3y + 390,
         CELL_W - 56
     ));
+    let dom = |d: &str, n: &str, f: &str| -> Result<f64, String> {
+        req_f64(
+            dom_map
+                .get(&(d, n))
+                .ok_or_else(|| format!("missing domain row '{d}' / '{n}'"))?,
+            f,
+        )
+    };
+    let span = |a: f64, b: f64| (a.min(b), a.max(b));
+    let (ja_lo, ja_hi) = span(
+        dom("ja_wiki_100k (in-domain)", V2, "chars_per_tok")?,
+        dom("ja_ime_heldout", V2, "chars_per_tok")?,
+    );
+    let (bf_lo, bf_hi) = span(
+        dom("ja_wiki_100k (in-domain)", V2, "byte_fallback_pct")?,
+        dom("ja_ime_heldout", V2, "byte_fallback_pct")?,
+    );
+    let (q_lo, q_hi) = span(
+        dom("english_prose", Q35, "chars_per_tok")?,
+        dom("rust_python_code", Q35, "chars_per_tok")?,
+    );
     parts.push(format!(
-        r#"<text x="{}" y="{}" class="mono" font-size="10.2" fill="{INK_SEC}">Tradeoff: CTOK-JA-v2 は日本語特化 (1.63–1.68 ch/t, BF 0.04–0.35%) · 英語/コードは Qwen3.5 (2.56–2.67) が高圧縮</text>"#,
+        r#"<text x="{}" y="{}" class="mono" font-size="10.2" fill="{INK_SEC}">Tradeoff: CTOK-JA-v2 は日本語特化 ({ja_lo:.2}–{ja_hi:.2} ch/t, BF {bf_lo:.2}–{bf_hi:.2}%) · 英語/コードは Qwen3.5 ({q_lo:.2}–{q_hi:.2}) が高圧縮</text>"#,
         c3x + 40,
         c3y + 410
     ));
@@ -638,12 +811,54 @@ pub fn render_fair_dashboard_svg(data: &JsonValue) -> Result<String, String> {
     );
 
     let foot_rows = [
-        ("CTOK-JA-v1 (12k · .ctok)", "CTOK v1 (12k · .ctok)", SAGE_FILL, SAGE_STR, SAGE_TXT, true),
-        ("CTOK-JA-v2 (16k-JIS2)", "CTOK v2 (16k-JIS2 · .ctok)", BLUE_FILL, BLUE_STR, BLUE_TXT, true),
-        ("zenz-v3.2 (HF json)", "HF Rust: zenz-v3.2-small", NEUT_FILL, NEUT_STR, INK_SEC, false),
-        ("kototok-8k (HF json)", "HF Rust: kototok-ime-8k", NEUT_FILL, NEUT_STR, INK_SEC, false),
-        ("Qwen2.5-3B (HF json)", "HF Rust: Qwen2.5-3B", VIOL_FILL, VIOL_STR, VIOL_TXT, false),
-        ("Qwen3.5-4B (HF json)", "HF Rust: Qwen3.5-4B", ORNG_FILL, ORNG_STR, ORNG_TXT, false),
+        (
+            "CTOK-JA-v1 (12k · .ctok)",
+            "CTOK v1 (12k · .ctok)",
+            SAGE_FILL,
+            SAGE_STR,
+            SAGE_TXT,
+            true,
+        ),
+        (
+            "CTOK-JA-v2 (16k-JIS2)",
+            "CTOK v2 (16k-JIS2 · .ctok)",
+            BLUE_FILL,
+            BLUE_STR,
+            BLUE_TXT,
+            true,
+        ),
+        (
+            "zenz-v3.2 (HF json)",
+            "HF Rust: zenz-v3.2-small",
+            NEUT_FILL,
+            NEUT_STR,
+            INK_SEC,
+            false,
+        ),
+        (
+            "kototok-8k (HF json)",
+            "HF Rust: kototok-ime-8k",
+            NEUT_FILL,
+            NEUT_STR,
+            INK_SEC,
+            false,
+        ),
+        (
+            "Qwen2.5-3B (HF json)",
+            "HF Rust: Qwen2.5-3B",
+            VIOL_FILL,
+            VIOL_STR,
+            VIOL_TXT,
+            false,
+        ),
+        (
+            "Qwen3.5-4B (HF json)",
+            "HF Rust: Qwen3.5-4B",
+            ORNG_FILL,
+            ORNG_STR,
+            ORNG_TXT,
+            false,
+        ),
     ];
 
     let sx0 = c4x + 196;
@@ -778,15 +993,17 @@ pub fn render_fair_dashboard_svg(data: &JsonValue) -> Result<String, String> {
         CELL_W - 56
     ));
     parts.push(format!(
-        r#"<text x="{}" y="{}" class="mono" font-size="10.4" fill="{INK_SEC}">Same-Vocab Rust HF (16k): 12.20 ms → <tspan fill="{BLUE_TXT}" font-weight="700">CTOK-JA-v2 0.33 ms (36.7×)</tspan> · vs Qwen3.5: <tspan fill="{SAGE_TXT}" font-weight="700">1,012× 実測</tspan></text>"#,
+        r#"<text x="{}" y="{}" class="mono" font-size="10.4" fill="{INK_SEC}">Same-Vocab Rust HF (16k): {hf16_load:.2} ms → <tspan fill="{BLUE_TXT}" font-weight="700">CTOK-JA-v2 {v2_load:.2} ms ({:.1}×)</tspan> · vs Qwen3.5: <tspan fill="{SAGE_TXT}" font-weight="700">{}×</tspan></text>"#,
         c4x + 40,
-        c4y + 410
+        c4y + 410,
+        hf16_load / v2_load,
+        fmt_comma_f0(q35_load / v2_load)
     ));
 
     // Footer
     const FY: i32 = GY0 + GRID_H;
     parts.push(format!(
-        r#"<text x="{}" y="{}" class="mono" font-size="10.8" fill="{INK_MUTED}">Ryzen 9 9950X · Pure-Rust `ctok-fair-bench` (dashi::tok vs tokenizers v0.21 encode_fast) · 100k/1M JA Wiki + Held-Out IME + EN + Code</text>"#,
+        r#"<text x="{}" y="{}" class="mono" font-size="10.8" fill="{INK_MUTED}">Ryzen 9 9950X · Pure-Rust `ctok-fair-bench` (legacy ctok vs tokenizers v0.21 encode_fast) · 100k/1M JA Wiki + Held-Out IME + EN + Code</text>"#,
         M + 28,
         FY + 27
     ));
@@ -827,8 +1044,8 @@ mod tests {
     #[test]
     fn test_chart_matches_existing_reference_svg() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let in_json = root.join("docs/results/ctok_fair_results.json");
-        let ref_svg = root.join("docs/assets/ctok_speed_compression_benchmark.svg");
+        let in_json = root.join("docs/results/legacy/ctok_fair_results.json");
+        let ref_svg = root.join("docs/assets/legacy_prototype_cpu_benchmark.svg");
         if !in_json.exists() || !ref_svg.exists() {
             return;
         }

@@ -3,9 +3,13 @@ name = "ctok-cli"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Zero-dependency Pure-Rust CLI tools for CTOK CPU/CUDA tokenization, training, exporting, chart rendering, corpus packing, and benchmarking"
+authors.workspace = true
+readme.workspace = true
+keywords.workspace = true
+description = "Command-line tools for CTOK: encode/decode, verify, CPU/CUDA parity check, training, export, corpus packing, micro-benchmark"
+categories = ["command-line-utilities", "text-processing"]
 
 [dependencies]
-ctok = { path = "../ctok" }
-ctok-cuda = { path = "../ctok-cuda" }
-ctok-train = { path = "../ctok-train" }
+ctok = { path = "../ctok", version = "0.2.0" }
+ctok-cuda = { path = "../ctok-cuda", version = "0.2.0" }
+ctok-train = { path = "../ctok-train", version = "0.2.0" }

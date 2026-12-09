@@ -27,7 +27,7 @@ fn usage() -> ! {
   ctok export     <tokenizer.json> <out.ctok> [--version 1|2]
   ctok chart      <ctok_fair_results.json> <out.svg>
   ctok glyph      <tokenizer.json> <out.glyph> [--kanji-dims 20] [--kana-dims 8] [--mozc-single-kanji <dir>]
-  ctok train      --size 16k|32k|64k [--wiki-jsonl <path>] [--wiki-lines 400000] [--mozc-dict <dir>] [--mozc-single-kanji <dir>] [--base-16k <json>] [--qwen-tok <json>] [--out-dir <dir>]"
+  ctok train      --size 16k|32k|64k --wiki-jsonl <path> [--wiki-lines 400000] [--mozc-dict <dir>] [--mozc-single-kanji <dir>] [--base-16k <json>] [--qwen-tok <json>] [--out-dir <dir>]"
     );
     process::exit(2);
 }
@@ -77,6 +77,10 @@ fn parse_train_args(args: &[String]) -> (CtokSize, BuildConfig) {
             _ => usage(),
         }
     }
+    if cfg.wiki_jsonl.as_os_str().is_empty() {
+        eprintln!("Error: --wiki-jsonl <corpus.jsonl> is required for `ctok train`");
+        process::exit(2);
+    }
     cfg.out_dir =
         out_dir_override.unwrap_or_else(|| PathBuf::from(format!("models/ctok_{}", size.name())));
     (size, cfg)
@@ -87,7 +91,8 @@ fn default_verify_samples() -> Vec<String> {
         "2026年12月9日の会議で令和8年度予算案について詳細を確認しました。".into(),
         "髙橋さんと﨑山さんは鷗外の小説について議論し、曖昧な表現を修正した。".into(),
         "今日 meeting の schedule を共有して PR を review してもらいます。".into(),
-        "    fn foo<'a>(x: &'static str) -> bool {\n        x != \"ok\" && x == \"yes\"\n    }".into(),
+        "    fn foo<'a>(x: &'static str) -> bool {\n        x != \"ok\" && x == \"yes\"\n    }"
+            .into(),
         "I don't think 2026年 is far; we're building zero-dep CTOK!".into(),
         "ありがとう🎉🚀🦀✨ 𠮷野家で𩸽定食を食べた後に한국어とМоскваを入力。".into(),
         "   hello  world\t\t日本語 １２３ ￥1,000 -> 100%".into(),
@@ -261,8 +266,22 @@ fn main() {
                 info
             );
             println!(
-                "  Corpus: {} lines ({mb:.2} MB) | GPU-Resident: {:.2} GB/s ({:.1} M tok/s) | PCIe E2E: {:.2} GB/s | total_toks={}",
-                refs.len(), res.gpu_gb_s, res.mtok_s, res.pcie_gb_s, res.total_toks
+                "  Corpus: {} lines ({mb:.2} MiB) | total_toks={} | iters={}",
+                refs.len(),
+                res.total_toks,
+                res.iters
+            );
+            println!(
+                "  ordered GPU-resident : {:.2} GB/s ({:.1} M tok/s)  [line order, dense tokens left in VRAM]",
+                res.ordered_gpu_resident_gb_s, res.ordered_gpu_resident_mtok_s
+            );
+            println!(
+                "  ordered PCIe E2E     : {:.2} GB/s ({:.1} M tok/s)  [pinned H2D text + D2H all tokens/offsets]",
+                res.ordered_e2e_gb_s, res.ordered_e2e_mtok_s
+            );
+            println!(
+                "  unordered kernels    : {:.2} GB/s  [reference only: nondeterministic chunk order, no D2H]",
+                res.unordered_kernel_gb_s
             );
             return;
         }
@@ -300,7 +319,7 @@ fn main() {
                 usage();
             }
             match render_fair_dashboard_file(&args[2], &args[3]) {
-                Ok(sz) => println!("Wrote Fair Peer-Review CTOK SVG -> {} ({sz} bytes)", args[3]),
+                Ok(sz) => println!("Wrote SVG -> {} ({sz} bytes)", args[3]),
                 Err(e) => {
                     eprintln!("Error: {e}");
                     process::exit(1);
@@ -384,7 +403,10 @@ fn main() {
                     eprintln!("Error: {e}");
                     process::exit(1);
                 });
-                println!("glyph:       {} ({} x {})", glyph_path, dir.vocab_size, dir.dim);
+                println!(
+                    "glyph:       {} ({} x {})",
+                    glyph_path, dir.vocab_size, dir.dim
+                );
             }
         }
         "encode" => {

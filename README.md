@@ -1,100 +1,146 @@
 # combu-tokenizer (`CTOK`)
 
-**Zero-Dependency Pure-Rust CPU & CUDA Warp-Register BPE Tokenizer** in 3 unified vocabulary sizes: **`16k`**, **`32k`**, and **`64k`**.
+A Japanese-first BPE tokenizer with a dependency-free (`std`-only) Rust implementation and a
+bit-identical CUDA implementation, shipped in three vocabulary sizes: **16k**, **32k**, **64k**.
 
-![CTOK 64K Overview](docs/assets/ctok_64k_overview.png)
+- Zero-regex finite-state pretokenizer; every chunk is at most 32 characters.
+- Lossless without byte fallback: out-of-vocabulary codepoints become a single `<UTF8_VEC>`
+  token whose codepoint travels alongside the IDs (`encode_v2` / `decode_v2`).
+- Single-token coverage of JIS level 1–2 kanji (16k) or level 1–3 kanji (32k, 64k).
+- Optional 32-dimensional per-token direction basis (`.glyph`, format `KGLY`).
 
-## Vocabulary Lineup (`ver = 4`)
+## Models (`ver = 4`)
 
-All 3 bundled models share the unified `CTOK ver = 4` architecture (0-Ghost BPE closure, single-vector `<UTF8_VEC>` lossless OOV encoder, O(1) whole-chunk cache, and 32-dim 4-subspace `KGLY` semantic-directional manifold):
+| Model | Vocab | Merges | `.ctok` | `.glyph` | Single-token kanji coverage |
+|---|---:|---:|---:|---:|---|
+| `models/ctok_16k/` | 16,384 | 9,325 | 205 KiB | 2.0 MiB | JIS 1–2 (6,355 / 6,355) |
+| `models/ctok_32k/` | 32,768 | 24,556 | 481 KiB | 4.0 MiB | JIS 1–3 (7,615 / 7,615) |
+| `models/ctok_64k/` | 65,536 | 57,324 | 1.03 MiB | 8.0 MiB | JIS 1–3 (7,615 / 7,615) |
 
-| Size | Vocab ($V$) | `.ctok` Size | `.glyph` (`KGLY`) | Kanji / Bilingual Scope | Model Path |
-|---|---:|---:|---:|---|---|
-| **`16k`** | `16,384` | `~206 KB` | `2.0 MB` (`16,384×32`) | JIS 1–2 (`100%`) + Variants + JA SuperBPE + Core EN | `models/ctok_16k/` |
-| **`32k`** | `32,768` | `~481 KB` | `4.0 MB` (`32,768×32`) | JIS 1–3 (`100%`) + Variants + JA SuperBPE + Kanken-1 + Core EN | `models/ctok_32k/` |
-| **`64k`** | `65,536` | `~1.05 MB` | `8.0 MB` (`65,536×32`) | JIS 1–3 (`100%`) + Variants + Full JA SuperBPE + Kanken-1 + OED EN + Code | `models/ctok_64k/` |
+Vocabularies were built from Japanese Wikipedia, Mozc dictionary data and the vocabulary of a
+Qwen tokenizer; see [the release specification](docs/CTOK_V1_RELEASE_SPEC.md) for how, for the
+file formats, and for data-provenance notes.
 
-## Repository Layout
+## Performance at a glance
+
+Measured on a Ryzen 9 9950X / RTX 5070 Ti, Japanese Wikipedia sentences (in-domain for CTOK).
+Full tables, setup and caveats: **[docs/BENCHMARKS.md](docs/BENCHMARKS.md)**.
+
+| | `ctok_16k` | `ctok_64k` | Qwen3.5-4B (HF `tokenizers`, Rust) |
+|---|---:|---:|---:|
+| CPU encode, 1 thread (MiB/s) | 89.5 | 79.6 | 5.2 |
+| CPU encode, 16 threads (MiB/s) | 1,024 | 849 | 34.7 |
+| Single sentence p50 (µs) | 1.5 | 1.7 | 24.6 |
+| Load from file (ms) | 0.39 | 2.65 | 329 |
+| JA Wikipedia chars/token | 1.58 | 1.86 | 1.61 |
+| English prose chars/token | 3.14 | 4.17 | 4.52 |
+| Rust source chars/token | 1.59 | 1.80 | 2.58 |
+| CUDA, ordered end-to-end incl. PCIe (GB/s) | 4.82 | 4.68 | — |
+
+The Qwen column uses a different vocabulary and pipeline (normalizer + regex pre-tokenizer), so
+speed ratios mix engine efficiency with tokenizer design. CTOK compresses English and especially
+source code worse than Qwen. No GPU-vs-GPU comparison has been run for these models.
+
+## Repository layout
 
 ```text
 combu-tokenizer/
-├── Cargo.toml                         # Zero-dependency Rust workspace
 ├── crates/
-│   ├── ctok/                          # Pure-Rust std-only CPU inference core (`CombuTok` / `CtokTokenizer`, `CtokDirBasis`)
-│   ├── ctok-cuda/                     # Pure-Rust zero-dep runtime FFI bridge to `ctok_cuda.dll` / `libctok_cuda.so`
-│   ├── ctok-train/                    # Pure-Rust std-only 16k/32k/64k BPE trainer, KGLY builder, `.ctok` exporter, SVG renderer
-│   └── ctok-cli/                      # Pure-Rust CLI (`ctok`, `pack_corpus_ctok`, `bench_ctok`)
+│   ├── ctok/          # CPU tokenizer (std only): CombuTok, CtokDirBasis
+│   ├── ctok-cuda/     # runtime loader for ctok_cuda.dll / libctok_cuda.so (std only)
+│   ├── ctok-train/    # vocabulary builder, .ctok / tokenizer.json export, KGLY builder, SVG chart
+│   └── ctok-cli/      # binaries: ctok, pack_corpus_ctok, bench_ctok
 ├── cuda/
-│   ├── ctok_cuda.h                    # C ABI header for CTOK-CUDA engine
-│   ├── ctok_cuda.cu                   # Warp-Register BPE GPU engine (`ver=1..4`, 0 B spill) + CLI benchmark
-│   ├── build_cuda.ps1                 # One-command Windows `nvcc` builder (`target/cuda/ctok_cuda.dll` & `ctok_cuda_bench.exe`)
-│   ├── bench_blockbpe_gpu.cu          # ICML 2025 BlockBPE GPU baseline
-│   ├── bench_rapids_nvtext.py         # NVIDIA RAPIDS cuDF GPU baseline
-│   └── ctok_gpu_bench_results.json
-├── benches/
-│   └── fair-bench/                    # Peer-review fair Pure-Rust benchmark vs HuggingFace `tokenizers`
-├── models/
-│   ├── ctok_16k/                      # `ctok_16k.ctok` + `ctok_16k.glyph`
-│   ├── ctok_32k/                      # `ctok_32k.ctok` + `ctok_32k.glyph`
-│   └── ctok_64k/                      # `ctok_64k.ctok` + `ctok_64k.glyph`
+│   ├── ctok_cuda.h / ctok_cuda.cu   # CUDA engine (C ABI) + ctok_cuda_bench
+│   ├── build_cuda.ps1               # Windows build -> target/cuda/
+│   ├── bench_blockbpe_gpu.cu        # BlockBPE re-implementation (baseline harness)
+│   └── bench_rapids_nvtext.py       # RAPIDS nvtext BPE (baseline harness)
+├── benches/fair-bench/              # CPU benchmark vs Rust HF tokenizers (separate crate, not in the workspace)
+├── models/ctok_{16k,32k,64k}/       # .ctok + .glyph
 └── docs/
-    ├── CTOK_V1_RELEASE_SPEC.md
     ├── BENCHMARKS.md
-    ├── GPU_CUDA_UNIFICATION_PLAN.md
-    ├── results/
+    ├── CTOK_V1_RELEASE_SPEC.md
+    ├── results/                     # current results; results/legacy/ = unreleased prototypes
     └── assets/
 ```
 
-## Quick Start
+## Quick start
 
-### 1. Pure-Rust CPU Build & Test (Zero External Dependencies)
+### CPU (no external crates)
 
 ```sh
 cargo test --workspace
 cargo build --release --workspace
+
+cargo run --release --bin ctok -- info   models/ctok_64k/ctok_64k.ctok models/ctok_64k/ctok_64k.glyph
+cargo run --release --bin ctok -- encode models/ctok_64k/ctok_64k.ctok "日本のmeetingで🦀を処理します。"
 ```
 
-### 2. CUDA GPU Build & Bit-Exact Verification (`16k / 32k / 64k`)
+```rust
+use ctok::CombuTok;
+
+let tok = CombuTok::load("models/ctok_64k/ctok_64k.ctok")?;
+let enc = tok.encode_v2("𠮷野家で🦀");      // ids + <UTF8_VEC> codepoints
+assert_eq!(tok.decode_v2(&enc), "𠮷野家で🦀"); // lossless
+```
+
+Use `encode_v2` / `decode_v2` with `ver = 4` models. The IDs-only `encode` drops the codepoint of
+every `<UTF8_VEC>` token.
+
+### CUDA
+
+Requires the CUDA toolkit (tested with 13.3 on Windows with MSVC).
 
 ```powershell
-# Build target/cuda/ctok_cuda.dll and target/cuda/ctok_cuda_bench.exe
+# Windows: builds target/cuda/ctok_cuda.dll and target/cuda/ctok_cuda_bench.exe
 powershell -ExecutionPolicy Bypass -File cuda\build_cuda.ps1
-
-# Inspect CUDA devices
-cargo run --release --bin ctok -- gpu-info
-
-# Verify 100.000% (0 diff) bit-exact CPU vs CUDA parity on all 3 sizes
-cargo run --release --bin ctok -- verify-gpu models/ctok_16k/ctok_16k.ctok
-cargo run --release --bin ctok -- verify-gpu models/ctok_32k/ctok_32k.ctok
-cargo run --release --bin ctok -- verify-gpu models/ctok_64k/ctok_64k.ctok
-
-# Encode directly on GPU or benchmark CPU+GPU lineup
-cargo run --release --bin ctok -- encode models/ctok_64k/ctok_64k.ctok --gpu "日本のmeetingで🦀を処理します。"
-cargo run --release --bin bench_ctok
 ```
-
-### 3. Train, Export, Pack, and Render Charts (Zero Python)
 
 ```sh
-# Train any lineup size (16k | 32k | 64k) in Pure Rust
-cargo run --release --bin ctok -- train --size 32k --wiki-jsonl corpus.jsonl --out-dir models/ctok_32k
-
-# Export HF tokenizer.json -> .ctok binary
-cargo run --release --bin ctok -- export tokenizer.json out.ctok
-
-# Multi-threaded corpus packing
-cargo run --release --bin pack_corpus_ctok -- --input corpus.jsonl --ctok models/ctok_64k/ctok_64k.ctok --out-dir packed --threads 16 --dedup
-
-# Re-render the peer-review benchmark SVG dashboard in Rust
-cargo run --release --bin ctok -- chart docs/results/ctok_fair_results.json docs/assets/ctok_speed_compression_benchmark.svg
+# Linux (untested): shared library for ctok-cuda
+nvcc -O3 -std=c++17 -arch=native --use_fast_math --shared -Xcompiler -fPIC \
+     -DCTOK_CUDA_EXPORTS -o target/cuda/libctok_cuda.so cuda/ctok_cuda.cu
 ```
 
-## Documentation
+The Rust loader looks for the library in `$CTOK_CUDA_LIB`, next to the executable,
+`target/cuda/`, then the OS search path.
 
-- [CTOK v1 Release Specification](docs/CTOK_V1_RELEASE_SPEC.md)
-- [Peer-Review Fair Benchmarks (CPU & GPU)](docs/BENCHMARKS.md)
-- [GPU / CUDA Unification Plan](docs/GPU_CUDA_UNIFICATION_PLAN.md)
+```sh
+cargo run --release --bin ctok -- gpu-info
+cargo run --release --bin ctok -- verify-gpu models/ctok_64k/ctok_64k.ctok [--file lines.txt] [--device N]
+cargo run --release --bin ctok -- gpu-bench  models/ctok_64k/ctok_64k.ctok lines.txt [--device N]
+cargo run --release --bin ctok -- encode models/ctok_64k/ctok_64k.ctok --gpu "日本語のテキスト"
+```
+
+### Training, export, packing
+
+```sh
+# Train a lineup size (a Japanese JSONL corpus with a "text"/"ex" field is required)
+cargo run --release --bin ctok -- train --size 32k --wiki-jsonl corpus.jsonl \
+    [--mozc-dict <dir>] [--mozc-single-kanji <dir>] [--qwen-tok <tokenizer.json>] --out-dir models/ctok_32k
+
+# Export an HF tokenizer.json (ver 1/2 style BPE) to .ctok
+cargo run --release --bin ctok -- export tokenizer.json out.ctok
+
+# Pack a corpus into 256-token training shards
+cargo run --release --bin pack_corpus_ctok -- --input corpus.jsonl \
+    --ctok models/ctok_64k/ctok_64k.ctok --out-dir packed --threads 16 --dedup
+```
+
+`ctok train` auto-detects a Qwen `tokenizer.json` in the Hugging Face cache (`$HF_HUB_CACHE`,
+`$HF_HOME/hub` or `~/.cache/huggingface/hub`) when `--qwen-tok` is not given.
+
+### Benchmarks
+
+```sh
+cargo run --release --bin bench_ctok -- --corpus lines.txt   # smoke test + micro-benchmark
+cargo run --release --manifest-path benches/fair-bench/Cargo.toml -- --help
+```
+
+`bench_ctok`'s `hot-loop` number re-encodes 14 cache-resident samples and is a best case;
+see [BENCHMARKS.md §3](docs/BENCHMARKS.md#3-bench_ctok-micro-benchmark-what-its-numbers-mean).
 
 ## License
 
-Apache-2.0 — see [`LICENSE`](LICENSE).
+Apache-2.0 — see [`LICENSE`](LICENSE). Model files are derived from third-party data; see the
+data-provenance section of the [release specification](docs/CTOK_V1_RELEASE_SPEC.md).

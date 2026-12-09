@@ -1,0 +1,619 @@
+{
+  "meta": {
+    "machine": "AMD Ryzen 9 9950X (16C/32T), Windows 11 x64",
+    "corpus_file": "ja_wiki_100k_raw.txt",
+    "corpus_lines": 100000,
+    "corpus_chars": 4621792,
+    "corpus_utf8_bytes": 13295581,
+    "large_lines": 0,
+    "threads": [
+      1,
+      4,
+      16
+    ],
+    "ctok_measured_api": "ver=4: CombuTok::encode_v2 (lossless, allocates per call); ver<=3: CombuTok::encode",
+    "hf_measured_api": "tokenizers::Tokenizer::encode_fast(text, false)"
+  },
+  "parity": [],
+  "cold_load": [
+    {
+      "name": "ctok_64k",
+      "file_kb": 1054.3,
+      "from_file_median_ms": 2.716,
+      "from_file_p95_ms": 2.877,
+      "from_bytes_median_ms": 2.461,
+      "from_bytes_p95_ms": 2.763
+    },
+    {
+      "name": "Qwen3.5-4B",
+      "file_kb": 12507.8,
+      "from_file_median_ms": 336.791,
+      "from_file_p95_ms": 365.852,
+      "from_bytes_median_ms": 329.676,
+      "from_bytes_p95_ms": 366.772
+    },
+    {
+      "name": "Qwen2.5-3B",
+      "file_kb": 6866.8,
+      "from_file_median_ms": 167.163,
+      "from_file_p95_ms": 208.497,
+      "from_bytes_median_ms": 175.32,
+      "from_bytes_p95_ms": 185.538
+    }
+  ],
+  "encode_only_rust": [
+    {
+      "name": "ctok_64k",
+      "vocab_size": 65536,
+      "threads": 1,
+      "median_sec": 0.1592,
+      "utf8_mb_s": 79.63,
+      "mtok_s": 15.64,
+      "ns_per_char": 34.45,
+      "total_tokens": 2490313
+    },
+    {
+      "name": "Qwen3.5-4B",
+      "vocab_size": 248070,
+      "threads": 1,
+      "median_sec": 2.3882,
+      "utf8_mb_s": 5.31,
+      "mtok_s": 1.2,
+      "ns_per_char": 516.73,
+      "total_tokens": 2862948
+    },
+    {
+      "name": "Qwen2.5-3B",
+      "vocab_size": 151665,
+      "threads": 1,
+      "median_sec": 2.3606,
+      "utf8_mb_s": 5.37,
+      "mtok_s": 1.46,
+      "ns_per_char": 510.76,
+      "total_tokens": 3450570
+    },
+    {
+      "name": "ctok_64k",
+      "vocab_size": 65536,
+      "threads": 4,
+      "median_sec": 0.0554,
+      "utf8_mb_s": 228.89,
+      "mtok_s": 44.96,
+      "ns_per_char": 11.99,
+      "total_tokens": 2490313
+    },
+    {
+      "name": "Qwen3.5-4B",
+      "vocab_size": 248070,
+      "threads": 4,
+      "median_sec": 0.9039,
+      "utf8_mb_s": 14.03,
+      "mtok_s": 3.17,
+      "ns_per_char": 195.56,
+      "total_tokens": 2862948
+    },
+    {
+      "name": "Qwen2.5-3B",
+      "vocab_size": 151665,
+      "threads": 4,
+      "median_sec": 0.965,
+      "utf8_mb_s": 13.14,
+      "mtok_s": 3.58,
+      "ns_per_char": 208.79,
+      "total_tokens": 3450570
+    },
+    {
+      "name": "ctok_64k",
+      "vocab_size": 65536,
+      "threads": 16,
+      "median_sec": 0.0148,
+      "utf8_mb_s": 856.59,
+      "mtok_s": 168.24,
+      "ns_per_char": 3.2,
+      "total_tokens": 2490313
+    },
+    {
+      "name": "Qwen3.5-4B",
+      "vocab_size": 248070,
+      "threads": 16,
+      "median_sec": 0.3378,
+      "utf8_mb_s": 37.54,
+      "mtok_s": 8.48,
+      "ns_per_char": 73.09,
+      "total_tokens": 2862948
+    },
+    {
+      "name": "Qwen2.5-3B",
+      "vocab_size": 151665,
+      "threads": 16,
+      "median_sec": 0.3533,
+      "utf8_mb_s": 35.89,
+      "mtok_s": 9.77,
+      "ns_per_char": 76.44,
+      "total_tokens": 3450570
+    }
+  ],
+  "sentence_latency_1t": [
+    {
+      "name": "ctok_64k",
+      "n_sentences": 10000,
+      "p50_us": 1.8,
+      "p95_us": 4.0,
+      "p99_us": 5.0,
+      "mean_us": 2.02
+    },
+    {
+      "name": "Qwen3.5-4B",
+      "n_sentences": 10000,
+      "p50_us": 22.9,
+      "p95_us": 50.8,
+      "p99_us": 65.3,
+      "mean_us": 25.72
+    },
+    {
+      "name": "Qwen2.5-3B",
+      "n_sentences": 10000,
+      "p50_us": 22.6,
+      "p95_us": 48.3,
+      "p99_us": 58.2,
+      "mean_us": 25.17
+    }
+  ],
+  "same_pipeline_e2e_rust": [
+    {
+      "name": "ctok_64k",
+      "threads": 1,
+      "jsonl_mb": 13.82,
+      "median_sec": 0.2197,
+      "jsonl_mb_s": 62.93,
+      "mtok_s": 12.25,
+      "packed_tokens": 2690304
+    },
+    {
+      "name": "Qwen3.5-4B",
+      "threads": 1,
+      "jsonl_mb": 13.82,
+      "median_sec": 2.6267,
+      "jsonl_mb_s": 5.26,
+      "mtok_s": 1.17,
+      "packed_tokens": 3062784
+    },
+    {
+      "name": "Qwen2.5-3B",
+      "threads": 1,
+      "jsonl_mb": 13.82,
+      "median_sec": 2.5984,
+      "jsonl_mb_s": 5.32,
+      "mtok_s": 1.4,
+      "packed_tokens": 3650560
+    },
+    {
+      "name": "ctok_64k",
+      "threads": 16,
+      "jsonl_mb": 13.82,
+      "median_sec": 0.0654,
+      "jsonl_mb_s": 211.39,
+      "mtok_s": 41.14,
+      "packed_tokens": 2690304
+    },
+    {
+      "name": "Qwen3.5-4B",
+      "threads": 16,
+      "jsonl_mb": 13.82,
+      "median_sec": 0.3864,
+      "jsonl_mb_s": 35.78,
+      "mtok_s": 7.93,
+      "packed_tokens": 3062784
+    },
+    {
+      "name": "Qwen2.5-3B",
+      "threads": 16,
+      "jsonl_mb": 13.82,
+      "median_sec": 0.4293,
+      "jsonl_mb_s": 32.2,
+      "mtok_s": 8.5,
+      "packed_tokens": 3650560
+    }
+  ],
+  "large_scale_1m": [],
+  "multi_domain": [
+    {
+      "domain": "main_corpus",
+      "name": "ctok_64k",
+      "vocab_size": 65536,
+      "chars": 4621792,
+      "utf8_bytes": 13295581,
+      "tokens": 2490313,
+      "chars_per_tok": 1.856,
+      "bytes_per_tok": 5.339,
+      "fallback_pct": 0.01
+    },
+    {
+      "domain": "main_corpus",
+      "name": "Qwen3.5-4B",
+      "vocab_size": 248070,
+      "chars": 4621792,
+      "utf8_bytes": 13295581,
+      "tokens": 2862948,
+      "chars_per_tok": 1.614,
+      "bytes_per_tok": 4.644,
+      "fallback_pct": null
+    },
+    {
+      "domain": "main_corpus",
+      "name": "Qwen2.5-3B",
+      "vocab_size": 151665,
+      "chars": 4621792,
+      "utf8_bytes": 13295581,
+      "tokens": 3450570,
+      "chars_per_tok": 1.339,
+      "bytes_per_tok": 3.853,
+      "fallback_pct": null
+    }
+  ],
+  "all_8_probes": [
+    {
+      "name": "ctok_64k",
+      "probes": [
+        [
+          "思います",
+          2
+        ],
+        [
+          "あります",
+          2
+        ],
+        [
+          "しました",
+          2
+        ],
+        [
+          "という",
+          1
+        ],
+        [
+          "について",
+          1
+        ],
+        [
+          "ことができます",
+          3
+        ],
+        [
+          "よろしくお願いいたします",
+          8
+        ],
+        [
+          "﨑山髙橋齋藤",
+          5
+        ]
+      ]
+    },
+    {
+      "name": "Qwen3.5-4B",
+      "probes": [
+        [
+          "思います",
+          1
+        ],
+        [
+          "あります",
+          1
+        ],
+        [
+          "しました",
+          1
+        ],
+        [
+          "という",
+          1
+        ],
+        [
+          "について",
+          1
+        ],
+        [
+          "ことができます",
+          1
+        ],
+        [
+          "よろしくお願いいたします",
+          1
+        ],
+        [
+          "﨑山髙橋齋藤",
+          10
+        ]
+      ]
+    },
+    {
+      "name": "Qwen2.5-3B",
+      "probes": [
+        [
+          "思います",
+          1
+        ],
+        [
+          "あります",
+          1
+        ],
+        [
+          "しました",
+          1
+        ],
+        [
+          "という",
+          1
+        ],
+        [
+          "について",
+          1
+        ],
+        [
+          "ことができます",
+          1
+        ],
+        [
+          "よろしくお願いいたします",
+          5
+        ],
+        [
+          "﨑山髙橋齋藤",
+          8
+        ]
+      ]
+    }
+  ],
+  "roundtrip": [
+    {
+      "name": "ctok_64k",
+      "wiki_100k_tested": 100000,
+      "wiki_100k_exact_pass": 100000,
+      "edge_cases_tested": 8,
+      "edge_cases_exact_pass": 8,
+      "failed_edge_cases": []
+    }
+  ],
+  "worst_case_scaling": [
+    {
+      "name": "ctok_64k",
+      "pattern": "unpunctuated_ja_prose",
+      "char_len": 64,
+      "median_us": 1.1,
+      "ns_per_char": 17.2,
+      "out_tokens": 26
+    },
+    {
+      "name": "Qwen3.5-4B",
+      "pattern": "unpunctuated_ja_prose",
+      "char_len": 64,
+      "median_us": 22.2,
+      "ns_per_char": 346.9,
+      "out_tokens": 29
+    },
+    {
+      "name": "Qwen2.5-3B",
+      "pattern": "unpunctuated_ja_prose",
+      "char_len": 64,
+      "median_us": 22.8,
+      "ns_per_char": 356.2,
+      "out_tokens": 49
+    },
+    {
+      "name": "ctok_64k",
+      "pattern": "unpunctuated_ja_prose",
+      "char_len": 256,
+      "median_us": 4.9,
+      "ns_per_char": 19.1,
+      "out_tokens": 110
+    },
+    {
+      "name": "Qwen3.5-4B",
+      "pattern": "unpunctuated_ja_prose",
+      "char_len": 256,
+      "median_us": 78.7,
+      "ns_per_char": 307.4,
+      "out_tokens": 117
+    },
+    {
+      "name": "Qwen2.5-3B",
+      "pattern": "unpunctuated_ja_prose",
+      "char_len": 256,
+      "median_us": 83.2,
+      "ns_per_char": 325.0,
+      "out_tokens": 197
+    },
+    {
+      "name": "ctok_64k",
+      "pattern": "unpunctuated_ja_prose",
+      "char_len": 1024,
+      "median_us": 15.6,
+      "ns_per_char": 15.2,
+      "out_tokens": 446
+    },
+    {
+      "name": "Qwen3.5-4B",
+      "pattern": "unpunctuated_ja_prose",
+      "char_len": 1024,
+      "median_us": 319.1,
+      "ns_per_char": 311.6,
+      "out_tokens": 469
+    },
+    {
+      "name": "Qwen2.5-3B",
+      "pattern": "unpunctuated_ja_prose",
+      "char_len": 1024,
+      "median_us": 319.2,
+      "ns_per_char": 311.7,
+      "out_tokens": 789
+    },
+    {
+      "name": "ctok_64k",
+      "pattern": "unpunctuated_ja_prose",
+      "char_len": 4096,
+      "median_us": 67.4,
+      "ns_per_char": 16.5,
+      "out_tokens": 1790
+    },
+    {
+      "name": "Qwen3.5-4B",
+      "pattern": "unpunctuated_ja_prose",
+      "char_len": 4096,
+      "median_us": 1314.9,
+      "ns_per_char": 321.0,
+      "out_tokens": 1877
+    },
+    {
+      "name": "Qwen2.5-3B",
+      "pattern": "unpunctuated_ja_prose",
+      "char_len": 4096,
+      "median_us": 1606.3,
+      "ns_per_char": 392.2,
+      "out_tokens": 3157
+    },
+    {
+      "name": "ctok_64k",
+      "pattern": "unpunctuated_ja_prose",
+      "char_len": 8192,
+      "median_us": 135.8,
+      "ns_per_char": 16.6,
+      "out_tokens": 3582
+    },
+    {
+      "name": "Qwen3.5-4B",
+      "pattern": "unpunctuated_ja_prose",
+      "char_len": 8192,
+      "median_us": 3004.1,
+      "ns_per_char": 366.7,
+      "out_tokens": 3753
+    },
+    {
+      "name": "Qwen2.5-3B",
+      "pattern": "unpunctuated_ja_prose",
+      "char_len": 8192,
+      "median_us": 2921.3,
+      "ns_per_char": 356.6,
+      "out_tokens": 6313
+    },
+    {
+      "name": "ctok_64k",
+      "pattern": "repeated_hiragana",
+      "char_len": 64,
+      "median_us": 0.6,
+      "ns_per_char": 9.4,
+      "out_tokens": 50
+    },
+    {
+      "name": "Qwen3.5-4B",
+      "pattern": "repeated_hiragana",
+      "char_len": 64,
+      "median_us": 22.4,
+      "ns_per_char": 350.0,
+      "out_tokens": 51
+    },
+    {
+      "name": "Qwen2.5-3B",
+      "pattern": "repeated_hiragana",
+      "char_len": 64,
+      "median_us": 21.2,
+      "ns_per_char": 331.3,
+      "out_tokens": 51
+    },
+    {
+      "name": "ctok_64k",
+      "pattern": "repeated_hiragana",
+      "char_len": 256,
+      "median_us": 1.9,
+      "ns_per_char": 7.4,
+      "out_tokens": 203
+    },
+    {
+      "name": "Qwen3.5-4B",
+      "pattern": "repeated_hiragana",
+      "char_len": 256,
+      "median_us": 78.2,
+      "ns_per_char": 305.5,
+      "out_tokens": 205
+    },
+    {
+      "name": "Qwen2.5-3B",
+      "pattern": "repeated_hiragana",
+      "char_len": 256,
+      "median_us": 75.0,
+      "ns_per_char": 293.0,
+      "out_tokens": 205
+    },
+    {
+      "name": "ctok_64k",
+      "pattern": "repeated_hiragana",
+      "char_len": 1024,
+      "median_us": 7.4,
+      "ns_per_char": 7.2,
+      "out_tokens": 812
+    },
+    {
+      "name": "Qwen3.5-4B",
+      "pattern": "repeated_hiragana",
+      "char_len": 1024,
+      "median_us": 671.8,
+      "ns_per_char": 656.1,
+      "out_tokens": 819
+    },
+    {
+      "name": "Qwen2.5-3B",
+      "pattern": "repeated_hiragana",
+      "char_len": 1024,
+      "median_us": 651.5,
+      "ns_per_char": 636.2,
+      "out_tokens": 819
+    },
+    {
+      "name": "ctok_64k",
+      "pattern": "repeated_hiragana",
+      "char_len": 4096,
+      "median_us": 28.7,
+      "ns_per_char": 7.0,
+      "out_tokens": 3251
+    },
+    {
+      "name": "Qwen3.5-4B",
+      "pattern": "repeated_hiragana",
+      "char_len": 4096,
+      "median_us": 1296.1,
+      "ns_per_char": 316.4,
+      "out_tokens": 3277
+    },
+    {
+      "name": "Qwen2.5-3B",
+      "pattern": "repeated_hiragana",
+      "char_len": 4096,
+      "median_us": 1229.4,
+      "ns_per_char": 300.1,
+      "out_tokens": 3277
+    },
+    {
+      "name": "ctok_64k",
+      "pattern": "repeated_hiragana",
+      "char_len": 8192,
+      "median_us": 57.5,
+      "ns_per_char": 7.0,
+      "out_tokens": 6502
+    },
+    {
+      "name": "Qwen3.5-4B",
+      "pattern": "repeated_hiragana",
+      "char_len": 8192,
+      "median_us": 2866.3,
+      "ns_per_char": 349.9,
+      "out_tokens": 6553
+    },
+    {
+      "name": "Qwen2.5-3B",
+      "pattern": "repeated_hiragana",
+      "char_len": 8192,
+      "median_us": 2759.8,
+      "ns_per_char": 336.9,
+      "out_tokens": 6554
+    }
+  ]
+}

@@ -49,7 +49,30 @@ CTOK_CUDA_API int ctok_cuda_encode_batch(
 );
 
 /*
- * Benchmark GPU-resident (Pretok + Warp-BPE) and PCIe E2E throughput on a batch.
+ * Benchmark statistics. All throughputs use decimal units (1 GB = 1e9 UTF-8 input bytes).
+ * - ordered_gpu_resident_*: text already in VRAM; full ordered pipeline (pretok in line
+ *   order, Warp-BPE, compaction to a dense token array + per-line offsets) with the dense
+ *   result left in VRAM. Includes two 4-byte scalar readbacks needed to size launches.
+ * - ordered_e2e_*: the same pipeline plus pinned-memory H2D of text + line offsets and
+ *   D2H of ALL dense tokens + per-line token offsets. This is what ctok_cuda_encode_batch
+ *   does (minus device allocation and pageable->pinned staging, which are excluded).
+ * - unordered_kernel_gb_s: kernel-only reference (atomicAdd chunk placement, padded output,
+ *   no compaction, no transfers). Its output is NOT an ordered token stream.
+ */
+typedef struct CtokCudaBenchStats {
+    double ordered_gpu_resident_gb_s;
+    double ordered_gpu_resident_mtok_s;
+    double ordered_e2e_gb_s;
+    double ordered_e2e_mtok_s;
+    double unordered_kernel_gb_s;
+    uint64_t total_toks;
+    uint32_t iters;
+} CtokCudaBenchStats;
+
+/*
+ * Benchmark a batch (`iters` timed iterations per mode after 3 warmups).
+ * If `out_e2e_toks` is non-NULL and `out_e2e_toks_cap >= total_toks`, the dense tokens
+ * produced by the last timed E2E iteration are copied there so callers can verify them.
  */
 CTOK_CUDA_API int ctok_cuda_bench_batch(
     CtokCudaEngine* engine,
@@ -58,10 +81,9 @@ CTOK_CUDA_API int ctok_cuda_bench_batch(
     const uint32_t* line_offs,
     uint32_t n_lines,
     int iters,
-    double* out_gpu_gb_s,
-    double* out_pcie_gb_s,
-    double* out_mtok_s,
-    uint64_t* out_total_toks
+    CtokCudaBenchStats* out_stats,
+    uint16_t* out_e2e_toks,
+    uint32_t out_e2e_toks_cap
 );
 
 #ifdef __cplusplus

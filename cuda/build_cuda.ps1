@@ -26,7 +26,7 @@ if (-not (Get-Command cl.exe -ErrorAction SilentlyContinue)) {
     }
 }
 
-$nvccFlags = @("-O3", "-std=c++17", "-arch=$Arch", "--use_fast_math", "-Xcompiler", "/utf-8")
+$nvccFlags = @("-O3", "-std=c++17", "-arch=$Arch", "--use_fast_math", "-Xcompiler", "/utf-8,/Zc:preprocessor")
 $src = Join-Path $scriptDir "ctok_cuda.cu"
 
 Write-Host "[CTOK-CUDA] Building shared library -> $outDir\ctok_cuda.dll"

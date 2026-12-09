@@ -1,7 +1,6 @@
 //! Pure-Rust `.ctok` binary exporter (`ver = 1, 2, 3, 4`) and HF `tokenizer.json` writer.
 //!
-//! Replaces `python/export_combutok_bin.py` as well as the export routines of
-//! `build_ctok_v1_64k.py` and `build_ctok_v2_64k.py`.
+//! Rust port of the original (unpublished) Python export scripts.
 
 use std::collections::HashMap;
 use std::fs;
@@ -130,12 +129,12 @@ pub fn encode_ctok_v123_bytes(
     let eos_id = *vocab.get("[EOS]").unwrap_or(&3) as u32;
 
     let mut byte_to_tok = [0u16; 256];
-    for b in 0..256usize {
+    for (b, slot) in byte_to_tok.iter_mut().enumerate() {
         let key = format!("<0x{b:02X}>");
         let tid = *vocab
             .get(&key)
             .ok_or_else(|| format!("missing byte fallback token {key}"))?;
-        byte_to_tok[b] = tid as u16;
+        *slot = tid as u16;
     }
 
     let mut v_offsets: Vec<u32> = Vec::with_capacity(v + 1);
@@ -163,7 +162,8 @@ pub fn encode_ctok_v123_bytes(
         triples.push((ta as u16, tb as u16, tab as u16));
     }
 
-    let mut buf = Vec::with_capacity(28 + 512 + (v + 1) * 4 + 4 + v_bytes.len() + 4 + triples.len() * 6);
+    let mut buf =
+        Vec::with_capacity(28 + 512 + (v + 1) * 4 + 4 + v_bytes.len() + 4 + triples.len() * 6);
     buf.extend_from_slice(b"CTOK");
     for x in [version, v as u32, pad_id, bos_id, rev_bos_id, eos_id] {
         buf.extend_from_slice(&x.to_le_bytes());
@@ -209,7 +209,8 @@ pub fn encode_ctok_v4_bytes(
     let eos_id = *vocab.get("[EOS]").unwrap_or(&3) as u32;
     let utf8_vec_id = *vocab
         .get("<UTF8_VEC>")
-        .ok_or_else(|| "missing <UTF8_VEC> special token".to_string())? as u32;
+        .ok_or_else(|| "missing <UTF8_VEC> special token".to_string())?
+        as u32;
 
     let mut v_offsets: Vec<u32> = Vec::with_capacity(v + 1);
     let mut v_bytes: Vec<u8> = Vec::new();
@@ -343,11 +344,12 @@ mod tests {
 
     #[test]
     fn test_export_hf_json_roundtrip() {
-        let mut vocab_entries = Vec::new();
-        vocab_entries.push("\"[PAD]\":0".to_string());
-        vocab_entries.push("\"[BOS]\":1".to_string());
-        vocab_entries.push("\"[REV_BOS]\":2".to_string());
-        vocab_entries.push("\"[EOS]\":3".to_string());
+        let mut vocab_entries = vec![
+            "\"[PAD]\":0".to_string(),
+            "\"[BOS]\":1".to_string(),
+            "\"[REV_BOS]\":2".to_string(),
+            "\"[EOS]\":3".to_string(),
+        ];
         for b in 0..256usize {
             vocab_entries.push(format!("\"<0x{b:02X}>\":{}", 4 + b));
         }
