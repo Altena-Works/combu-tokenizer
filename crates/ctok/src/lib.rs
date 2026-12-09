@@ -421,6 +421,213 @@ fn is_v4_ja_script(c: char) -> bool {
         || matches!(c, 'ー' | '々' | '〆' | 'ヵ' | 'ヶ' | 'ヽ' | 'ヾ' | 'ゝ' | 'ゞ')
 }
 
+#[inline(always)]
+fn is_ascii_ident(b: u8) -> bool {
+    b.is_ascii_alphabetic() || b == b'_'
+}
+
+/// ASCII branch for `CTOK v2` (`ver=4`): extends `v3` with `_`-joined code identifiers
+/// (`vocab_size`, `encode_v2`) and common ASCII bracket pairs (`()`, `[]`, `{}`, `();`),
+/// while preserving the strict 32-byte chunk cap and IME single-digit stability.
+#[inline]
+fn pretokenize_v4_ascii_next(bytes: &[u8], pos: usize, at_line_start: bool) -> (usize, bool) {
+    let n = bytes.len();
+    let b0 = bytes[pos];
+
+    if at_line_start && (b0 == b' ' || b0 == b'\t') {
+        let cap = if b0 == b' ' { 16 } else { 8 };
+        let mut end = pos + 1;
+        while end < n && (end - pos) < cap && bytes[end] == b0 {
+            end += 1;
+        }
+        return (end - pos, false);
+    }
+
+    if b0 == b'\r' {
+        let len = if pos + 1 < n && bytes[pos + 1] == b'\n' {
+            2
+        } else {
+            1
+        };
+        return (len, true);
+    }
+    if b0 == b'\n' {
+        let mut end = pos + 1;
+        while end < n && (end - pos) < 4 && bytes[end] == b'\n' {
+            end += 1;
+        }
+        return (end - pos, true);
+    }
+
+    if b0 == b'\'' && pos > 0 && bytes[pos - 1].is_ascii_alphabetic() {
+        let rem = n - pos;
+        if rem >= 3 {
+            let b1 = bytes[pos + 1].to_ascii_lowercase();
+            let b2 = bytes[pos + 2].to_ascii_lowercase();
+            let after_alpha = rem > 3 && bytes[pos + 3].is_ascii_alphabetic();
+            if !after_alpha && matches!((b1, b2), (b'r', b'e') | (b'v', b'e') | (b'l', b'l')) {
+                return (3, false);
+            }
+        }
+        if rem >= 2 {
+            let b1 = bytes[pos + 1].to_ascii_lowercase();
+            let after_alpha = rem > 2 && bytes[pos + 2].is_ascii_alphabetic();
+            if !after_alpha && matches!(b1, b's' | b't' | b'm' | b'd') {
+                return (2, false);
+            }
+        }
+    }
+
+    if b0 == b' ' && pos + 1 < n && is_ascii_ident(bytes[pos + 1]) {
+        let mut end = pos + 2;
+        while end < n && (end - pos) < 32 && is_ascii_ident(bytes[end]) {
+            end += 1;
+        }
+        return (end - pos, false);
+    }
+
+    if b0 == b' ' && pos + 1 < n {
+        let rem = n - pos;
+        if rem >= 3
+            && matches!(
+                &bytes[pos + 1..pos + 3],
+                b"=="
+                    | b"!="
+                    | b"<="
+                    | b">="
+                    | b"->"
+                    | b"=>"
+                    | b"&&"
+                    | b"||"
+                    | b"+="
+                    | b"-="
+                    | b"*="
+                    | b"/="
+                    | b"::"
+                    | b"//"
+                    | b"/*"
+                    | b".."
+                    | b"()"
+                    | b"[]"
+                    | b"{}"
+            )
+        {
+            return (3, false);
+        }
+        if matches!(
+            bytes[pos + 1],
+            b'{' | b'}'
+                | b'('
+                | b')'
+                | b'['
+                | b']'
+                | b'='
+                | b'+'
+                | b'-'
+                | b'*'
+                | b'/'
+                | b'<'
+                | b'>'
+                | b'&'
+                | b'|'
+                | b'!'
+                | b'?'
+                | b':'
+                | b';'
+                | b'"'
+                | b'\''
+                | b'#'
+                | b'@'
+                | b'$'
+        ) {
+            return (2, false);
+        }
+    }
+
+    if b0 == b' ' || b0 == b'\t' {
+        let mut end = pos + 1;
+        while end < n && (end - pos) < 16 && (bytes[end] == b' ' || bytes[end] == b'\t') {
+            end += 1;
+        }
+        if end - pos > 1 && bytes[end - 1] == b' ' && end < n && is_ascii_ident(bytes[end]) {
+            end -= 1;
+        }
+        return (end - pos, false);
+    }
+
+    if is_ascii_ident(b0) {
+        let mut end = pos + 1;
+        while end < n && (end - pos) < 32 && is_ascii_ident(bytes[end]) {
+            end += 1;
+        }
+        return (end - pos, false);
+    }
+
+    if b0.is_ascii_digit() {
+        return (1, false);
+    }
+
+    let rem = n - pos;
+    if rem >= 3 {
+        let s3 = &bytes[pos..pos + 3];
+        if s3 == b"..." || s3 == b"..=" || s3 == b"();" {
+            return (3, false);
+        }
+    }
+    if rem >= 2 {
+        if bytes[pos + 1] == b'\n' && matches!(b0, b';' | b',' | b'{' | b'}' | b')' | b':') {
+            return (2, true);
+        }
+        let s2 = &bytes[pos..pos + 2];
+        if matches!(
+            s2,
+            b"=="
+                | b"!="
+                | b"<="
+                | b">="
+                | b"->"
+                | b"=>"
+                | b"::"
+                | b"&&"
+                | b"||"
+                | b"+="
+                | b"-="
+                | b"*="
+                | b"/="
+                | b"//"
+                | b"/*"
+                | b"*/"
+                | b"**"
+                | b"<<"
+                | b">>"
+                | b"??"
+                | b"?."
+                | b"()"
+                | b"[]"
+                | b"{}"
+                | b");"
+                | b"),"
+                | b")."
+                | b"){"
+                | b"];"
+                | b"],"
+                | b"]."
+                | b"};"
+                | b"},"
+                | b"\","
+                | b"\";"
+                | b"\")"
+                | b"\"]"
+                | b"\"}"
+                | b"\":"
+                | b"(\""
+        ) {
+            return (2, false);
+        }
+    }
+    (1, false)
+}
+
 /// Unified `CTOK v2` (`ver=4`) branchless pretokenizer step:
 /// Fixes `v3`'s non-ASCII glue-bomb (isolates Emojis, Hangul, Cyrillic, and fullwidth math/currency cleanly!)
 /// while preserving 100% of Japanese cross-script SuperBPE (`日本の`, `ている`) and zero-duplication EN+Code!
@@ -429,7 +636,7 @@ pub fn pretokenize_v4_next(text: &str, pos: usize, at_line_start: bool) -> (usiz
     let bytes = text.as_bytes();
     let b0 = bytes[pos];
     if b0 < 128 {
-        return pretokenize_v3_next(text, pos, at_line_start);
+        return pretokenize_v4_ascii_next(bytes, pos, at_line_start);
     }
     let rest = &text[pos..];
     let c0 = rest.chars().next().unwrap();
@@ -1532,6 +1739,37 @@ mod tests {
         assert_eq!(
             pretokenize_v4("日本のmeetingで取り扱う"),
             vec!["日本の", "meeting", "で取り扱う"]
+        );
+        // Snake-case identifiers, space+op/bracket, and bracket/quote pairs stay grouped within 32 bytes!
+        assert_eq!(
+            pretokenize_v4("fn vocab_size() -> Vec<u8> { foo_bar(); }"),
+            vec![
+                "fn",
+                " vocab_size",
+                "()",
+                " ->",
+                " Vec",
+                "<",
+                "u",
+                "8",
+                ">",
+                " {",
+                " foo_bar",
+                "();",
+                " }"
+            ]
+        );
+        assert_eq!(
+            pretokenize_v4("{\"k\": \"v\",\n    foo(a);\n}"),
+            vec![
+                "{", "\"", "k", "\":", " \"", "v", "\",", "\n", "    ", "foo", "(", "a", ");",
+                "\n", "}"
+            ]
+        );
+        // Punctuation+newline preserves line-start indentation on the following line!
+        assert_eq!(
+            pretokenize_v4("let x = 1;\n    return x;\n"),
+            vec!["let", " x", " =", " ", "1", ";\n", "    ", "return", " x", ";\n"]
         );
 
         // 2. Pixel-philosophy 1-Vector UTF-8 codepoint encoder:

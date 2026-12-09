@@ -367,12 +367,148 @@ __host__ __device__ static inline uint32_t pretok_v3_ascii_next(
     return 1u;
 }
 
+__host__ __device__ static inline bool is_ascii_ident(uint32_t c) {
+    return is_ascii_alpha(c) || c == '_';
+}
+
+__host__ __device__ static inline uint32_t pretok_v4_ascii_next(
+    const uint8_t* bytes, uint32_t line_start, uint32_t pos, uint32_t end, bool at_ls, bool& next_ls
+) {
+    uint8_t b0 = bytes[pos];
+    next_ls = false;
+
+    if (at_ls && (b0 == ' ' || b0 == '\t')) {
+        uint32_t cap = (b0 == ' ') ? 16u : 8u;
+        uint32_t cur = pos + 1;
+        while (cur < end && (cur - pos) < cap && bytes[cur] == b0) cur++;
+        return cur - pos;
+    }
+    if (b0 == '\r') {
+        next_ls = true;
+        return (pos + 1 < end && bytes[pos + 1] == '\n') ? 2u : 1u;
+    }
+    if (b0 == '\n') {
+        next_ls = true;
+        uint32_t cur = pos + 1;
+        while (cur < end && (cur - pos) < 4u && bytes[cur] == '\n') cur++;
+        return cur - pos;
+    }
+    if (b0 == '\'' && pos > line_start && is_ascii_alpha(bytes[pos - 1])) {
+        uint32_t rem = end - pos;
+        if (rem >= 3) {
+            uint8_t b1 = to_ascii_lower(bytes[pos + 1]);
+            uint8_t b2 = to_ascii_lower(bytes[pos + 2]);
+            bool after_a = (rem > 3) && is_ascii_alpha(bytes[pos + 3]);
+            if (!after_a && ((b1 == 'r' && b2 == 'e') || (b1 == 'v' && b2 == 'e') || (b1 == 'l' && b2 == 'l'))) {
+                return 3u;
+            }
+        }
+        if (rem >= 2) {
+            uint8_t b1 = to_ascii_lower(bytes[pos + 1]);
+            bool after_a = (rem > 2) && is_ascii_alpha(bytes[pos + 2]);
+            if (!after_a && (b1 == 's' || b1 == 't' || b1 == 'm' || b1 == 'd')) {
+                return 2u;
+            }
+        }
+    }
+    if (b0 == ' ' && pos + 1 < end && is_ascii_ident(bytes[pos + 1])) {
+        uint32_t cur = pos + 2;
+        while (cur < end && (cur - pos) < 32u && is_ascii_ident(bytes[cur])) cur++;
+        return cur - pos;
+    }
+    if (b0 == ' ' && pos + 1 < end) {
+        uint32_t rem = end - pos;
+        uint8_t b1 = bytes[pos + 1];
+        if (rem >= 3) {
+            uint8_t b2 = bytes[pos + 2];
+            if ((b1 == '=' && (b2 == '=' || b2 == '>'))
+                || (b1 == '!' && b2 == '=')
+                || (b1 == '<' && b2 == '=')
+                || (b1 == '>' && b2 == '=')
+                || (b1 == '-' && (b2 == '>' || b2 == '='))
+                || (b1 == '&' && b2 == '&')
+                || (b1 == '|' && b2 == '|')
+                || (b1 == '+' && b2 == '=')
+                || (b1 == '*' && b2 == '=')
+                || (b1 == '/' && (b2 == '=' || b2 == '/' || b2 == '*'))
+                || (b1 == ':' && b2 == ':')
+                || (b1 == '.' && b2 == '.')
+                || (b1 == '(' && b2 == ')')
+                || (b1 == '[' && b2 == ']')
+                || (b1 == '{' && b2 == '}')) {
+                return 3u;
+            }
+        }
+        if (b1 == '{' || b1 == '}' || b1 == '(' || b1 == ')' || b1 == '[' || b1 == ']'
+            || b1 == '=' || b1 == '+' || b1 == '-' || b1 == '*' || b1 == '/'
+            || b1 == '<' || b1 == '>' || b1 == '&' || b1 == '|' || b1 == '!'
+            || b1 == '?' || b1 == ':' || b1 == ';' || b1 == '"' || b1 == '\''
+            || b1 == '#' || b1 == '@' || b1 == '$') {
+            return 2u;
+        }
+    }
+    if (b0 == ' ' || b0 == '\t') {
+        uint32_t cur = pos + 1;
+        while (cur < end && (cur - pos) < 16u && (bytes[cur] == ' ' || bytes[cur] == '\t')) cur++;
+        if (cur - pos > 1 && bytes[cur - 1] == ' ' && cur < end && is_ascii_ident(bytes[cur])) {
+            cur--;
+        }
+        return cur - pos;
+    }
+    if (is_ascii_ident(b0)) {
+        uint32_t cur = pos + 1;
+        while (cur < end && (cur - pos) < 32u && is_ascii_ident(bytes[cur])) cur++;
+        return cur - pos;
+    }
+    if (b0 >= '0' && b0 <= '9') return 1u;
+
+    uint32_t rem = end - pos;
+    if (rem >= 3) {
+        if ((bytes[pos] == '.' && bytes[pos + 1] == '.' && (bytes[pos + 2] == '.' || bytes[pos + 2] == '='))
+            || (bytes[pos] == '(' && bytes[pos + 1] == ')' && bytes[pos + 2] == ';')) {
+            return 3u;
+        }
+    }
+    if (rem >= 2) {
+        uint8_t b1 = bytes[pos + 1];
+        if (b1 == '\n' && (b0 == ';' || b0 == ',' || b0 == '{' || b0 == '}' || b0 == ')' || b0 == ':')) {
+            next_ls = true;
+            return 2u;
+        }
+        if ((b0 == '=' && (b1 == '=' || b1 == '>'))
+            || (b0 == '!' && b1 == '=')
+            || (b0 == '<' && (b1 == '=' || b1 == '<'))
+            || (b0 == '>' && (b1 == '=' || b1 == '>'))
+            || (b0 == '-' && (b1 == '>' || b1 == '='))
+            || (b0 == ':' && b1 == ':')
+            || (b0 == '&' && b1 == '&')
+            || (b0 == '|' && b1 == '|')
+            || (b0 == '+' && b1 == '=')
+            || (b0 == '*' && (b1 == '=' || b1 == '/' || b1 == '*'))
+            || (b0 == '/' && (b1 == '=' || b1 == '/' || b1 == '*'))
+            || (b0 == '?' && (b1 == '?' || b1 == '.'))
+            || (b0 == '(' && (b1 == ')' || b1 == '"'))
+            || (b0 == '[' && b1 == ']')
+            || (b0 == '{' && b1 == '}')
+            || (b0 == ')' && (b1 == ';' || b1 == ',' || b1 == '.' || b1 == '{'))
+            || (b0 == ']' && (b1 == ';' || b1 == ',' || b1 == '.'))
+            || (b0 == '}' && (b1 == ';' || b1 == ','))
+            || (b0 == '"' && (b1 == ',' || b1 == ';' || b1 == ')' || b1 == ']' || b1 == '}' || b1 == ':'))) {
+            return 2u;
+        }
+    }
+    return 1u;
+}
+
 __host__ __device__ static inline uint32_t pretok_next_chunk(
     const uint8_t* text, uint32_t line_start, uint32_t pos, uint32_t end, uint32_t version, bool at_ls, bool& next_ls
 ) {
     next_ls = false;
     if (version >= 3) {
         if (text[pos] < 128) {
+            if (version >= 4) {
+                return pretok_v4_ascii_next(text, line_start, pos, end, at_ls, next_ls);
+            }
             return pretok_v3_ascii_next(text, line_start, pos, end, at_ls, next_ls);
         }
         uint32_t clen = 0;

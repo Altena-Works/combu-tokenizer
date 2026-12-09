@@ -242,11 +242,13 @@ impl PartialOrd for HeapItem {
 /// `(merges, chunk frequencies, PMI sample texts)` returned by [`train_weighted_ja_bpe`].
 pub type WeightedBpeOutput = (Vec<(String, String)>, HashMap<String, u64>, Vec<String>);
 
-/// Train weighted Japanese SuperBPE merges on a JSONL (`"ex"` field) or plain-text corpus.
+/// Train weighted Japanese SuperBPE merges on one or more JSONL (`"ex"`/`"text"`) or plain-text corpora.
 /// Uses `ctok::pretokenize_v3` when `v4_mode == false`, or `ctok::pretokenize_v4` when `v4_mode == true`.
+#[allow(clippy::too_many_arguments)]
 pub fn train_weighted_ja_bpe(
     corpus_path: &Path,
     max_lines: usize,
+    extra_corpora: &[(&Path, usize)],
     base_chars: &HashSet<char>,
     target_new_merges: usize,
     top_k_chunks: usize,
@@ -254,64 +256,72 @@ pub fn train_weighted_ja_bpe(
     collect_pmi_cap: usize,
 ) -> Result<WeightedBpeOutput, String> {
     let t0 = Instant::now();
-    let f = File::open(corpus_path)
-        .map_err(|e| format!("failed to open corpus {}: {e}", corpus_path.display()))?;
-    let reader = BufReader::with_capacity(4 * 1024 * 1024, f);
-
     let mut chunk_freq: HashMap<String, u64> = HashMap::with_capacity(1 << 18);
     let mut pmi_texts: Vec<String> = Vec::with_capacity(collect_pmi_cap.min(200_000));
-    let mut scanned = 0usize;
+    let mut total_scanned = 0usize;
 
-    for line_res in reader.lines() {
-        if scanned >= max_lines {
-            break;
-        }
-        let line = match line_res {
-            Ok(l) => l,
-            Err(_) => continue,
-        };
-        scanned += 1;
-        let txt = if line.trim_start().starts_with('{') {
-            match extract_json_string_field(&line, "\"ex\"")
-                .or_else(|| extract_json_string_field(&line, "\"text\""))
-            {
-                Some(s) if !s.is_empty() => s,
-                _ => continue,
+    let mut all_sources: Vec<(&Path, usize)> = Vec::with_capacity(1 + extra_corpora.len());
+    all_sources.push((corpus_path, max_lines));
+    all_sources.extend_from_slice(extra_corpora);
+
+    for (src_path, src_limit) in all_sources {
+        let f = File::open(src_path)
+            .map_err(|e| format!("failed to open corpus {}: {e}", src_path.display()))?;
+        let reader = BufReader::with_capacity(4 * 1024 * 1024, f);
+        let mut scanned = 0usize;
+
+        for line_res in reader.lines() {
+            if scanned >= src_limit {
+                break;
             }
-        } else if !line.trim().is_empty() {
-            line
-        } else {
-            continue;
-        };
-
-        if pmi_texts.len() < collect_pmi_cap {
-            pmi_texts.push(txt.clone());
-        }
-
-        let chunks = if v4_mode {
-            pretokenize_v4(&txt)
-        } else {
-            pretokenize_v3(&txt)
-        };
-        for ck in chunks {
-            let mut it = ck.chars();
-            let Some(c0) = it.next() else { continue };
-            if it.next().is_none() {
-                continue; // len < 2
-            }
-            let keep = if v4_mode {
-                (c0 as u32) >= 128 && is_v4_ja_script(c0)
-            } else {
-                (c0 as u32) >= 128 && is_v3_ja_content(c0)
+            let line = match line_res {
+                Ok(l) => l,
+                Err(_) => continue,
             };
-            if keep {
-                *chunk_freq.entry(ck.to_string()).or_insert(0) += 1;
+            scanned += 1;
+            let txt = if line.trim_start().starts_with('{') {
+                match extract_json_string_field(&line, "\"ex\"")
+                    .or_else(|| extract_json_string_field(&line, "\"text\""))
+                {
+                    Some(s) if !s.is_empty() => s,
+                    _ => continue,
+                }
+            } else if !line.trim().is_empty() {
+                line
+            } else {
+                continue;
+            };
+
+            if pmi_texts.len() < collect_pmi_cap {
+                pmi_texts.push(txt.clone());
+            }
+
+            let chunks = if v4_mode {
+                pretokenize_v4(&txt)
+            } else {
+                pretokenize_v3(&txt)
+            };
+            for ck in chunks {
+                let mut it = ck.chars();
+                let Some(c0) = it.next() else { continue };
+                if it.next().is_none() {
+                    continue; // len < 2
+                }
+                let keep = if v4_mode {
+                    (c0 as u32) >= 128 && is_v4_ja_script(c0)
+                } else {
+                    (c0 as u32) >= 128 && is_v3_ja_content(c0)
+                };
+                if keep {
+                    *chunk_freq.entry(ck.to_string()).or_insert(0) += 1;
+                }
             }
         }
+        total_scanned += scanned;
     }
 
     println!(
-        "[JA-BPE v{}] Scanned {scanned} lines -> {} unique JA chunks in {:.2}s",
+        "[JA-BPE v{}] Scanned {total_scanned} lines -> {} unique JA chunks in {:.2}s",
         if v4_mode { 4 } else { 3 },
         chunk_freq.len(),
         t0.elapsed().as_secs_f64()
@@ -379,7 +389,7 @@ pub fn train_bpe_from_weighted_chunks(
         let mut merged = String::with_capacity(top.pair.0.len() + top.pair.1.len());
         merged.push_str(&top.pair.0);
         merged.push_str(&top.pair.1);
-        if vocab_set.contains(&merged) || merged.chars().count() > 8 {
+        if vocab_set.contains(&merged) || merged.chars().count() > 10 {
             pair_counts.insert(top.pair, 0);
             continue;
         }

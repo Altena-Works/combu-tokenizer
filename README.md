@@ -14,8 +14,8 @@ bit-identical CUDA implementation, shipped in three vocabulary sizes: **16k**, *
 | Model | Vocab | Merges | `.ctok` | `.glyph` | Single-token kanji coverage |
 |---|---:|---:|---:|---:|---|
 | `models/ctok_16k/` | 16,384 | 9,325 | 205 KiB | 2.0 MiB | JIS 1–2 (6,355 / 6,355) |
-| `models/ctok_32k/` | 32,768 | 24,556 | 481 KiB | 4.0 MiB | JIS 1–3 (7,615 / 7,615) |
-| `models/ctok_64k/` | 65,536 | 57,324 | 1.03 MiB | 8.0 MiB | JIS 1–3 (7,615 / 7,615) |
+| `models/ctok_32k/` | 32,768 | 24,556 | 483 KiB | 4.0 MiB | JIS 1–3 (7,615 / 7,615) |
+| `models/ctok_64k/` | 65,536 | 57,324 | 1.04 MiB | 8.0 MiB | JIS 1–3 (7,615 / 7,615) |
 
 Vocabularies were built from Japanese Wikipedia, Mozc dictionary data and the vocabulary of a
 Qwen tokenizer; see [the release specification](docs/CTOK_V1_RELEASE_SPEC.md) for how, for the
@@ -23,23 +23,25 @@ file formats, and for data-provenance notes.
 
 ## Performance at a glance
 
-Measured on a Ryzen 9 9950X / RTX 5070 Ti, Japanese Wikipedia sentences (in-domain for CTOK).
+Measured on a Ryzen 9 9950X / RTX 4080, Japanese Wikipedia (in-domain) and held-out general Japanese.
 Full tables, setup and caveats: **[docs/BENCHMARKS.md](docs/BENCHMARKS.md)**.
 
-| | `ctok_16k` | `ctok_64k` | Qwen3.5-4B (HF `tokenizers`, Rust) |
-|---|---:|---:|---:|
-| CPU encode, 1 thread (MiB/s) | 89.5 | 79.6 | 5.2 |
-| CPU encode, 16 threads (MiB/s) | 1,024 | 849 | 34.7 |
-| Single sentence p50 (µs) | 1.5 | 1.7 | 24.6 |
-| Load from file (ms) | 0.39 | 2.65 | 329 |
-| JA Wikipedia chars/token | 1.58 | 1.86 | 1.61 |
-| English prose chars/token | 3.14 | 4.17 | 4.52 |
-| Rust source chars/token | 1.59 | 1.80 | 2.58 |
-| CUDA, ordered end-to-end incl. PCIe (GB/s) | 4.82 | 4.68 | — |
+| | `ctok_16k` | `ctok_32k` | `ctok_64k` | Qwen3.5-4B (HF `tokenizers`, Rust) |
+|---|---:|---:|---:|---:|
+| CPU encode, 1 thread (MiB/s) | 92.8 | 86.9 | 82.2 | 5.2 |
+| CPU encode, 16 threads (MiB/s) | 805 | 801 | 846 | 31.8 |
+| Single sentence p50 (µs) | 1.6 | 1.6 | 1.8 | 26.4 |
+| Load from file (ms) | 0.40 | 1.09 | 2.67 | 351 |
+| JA Wikipedia chars/token (in-domain) | 1.57 | 1.73 | 1.85 | 1.61 |
+| JA General chars/token (held-out) | 1.51 | 1.67 | 1.77 | 1.63 |
+| English prose chars/token | 3.13 | 3.67 | 4.13 | 4.50 |
+| Rust source chars/token | 1.84 | 2.05 | 2.18 | 2.57 |
+| CUDA RTX 4080, ordered E2E incl. PCIe (GB/s, ×4) | 3.92 | 3.83 | 3.88 | — |
+| CUDA RTX 4080, ordered GPU-resident (GB/s, ×4) | 7.10 | 6.83 | 6.70 | — |
 
 The Qwen column uses a different vocabulary and pipeline (normalizer + regex pre-tokenizer), so
-speed ratios mix engine efficiency with tokenizer design. CTOK compresses English and especially
-source code worse than Qwen. No GPU-vs-GPU comparison has been run for these models.
+speed ratios mix engine efficiency with tokenizer design. CTOK compresses English and source code
+worse than Qwen. No GPU-vs-GPU comparison has been run for these models.
 
 ## Repository layout
 

@@ -5,9 +5,11 @@
 //! `REV_BOS` bidirectional mixing, Kanji 1.8x loss weighting, and continuous packing into
 //! `packed_tokens.u16`, `packed_resets.u8`, `packed_weights.u8`, and `meta.json`.
 //!
-//! Limitation: only token IDs are written. For `ver = 4` models the codepoint behind each
-//! `<UTF8_VEC>` token is not stored, so packed shards are not losslessly decodable when the
-//! input contains out-of-vocabulary characters.
+//! For `ver = 4` models the lossless `encode_v2_with_scratch` path is used and two extra files
+//! are written: `packed_utf8_cps.u32` (every `<UTF8_VEC>` codepoint in token-stream order,
+//! reversed for `REV_BOS` documents) and `packed_utf8_block_offs.u64` (`n_blocks + 1` cumulative
+//! offsets giving the exact codepoint slice of each packed block), so shards stay losslessly
+//! decodable.
 
 use std::{
     collections::HashSet,
@@ -19,7 +21,7 @@ use std::{
     time::Instant,
 };
 
-use ctok::CombuTok;
+use ctok::{CombuTok, CtokScratch, CtokV2Encoded};
 
 #[inline(always)]
 fn is_kanji_char(c: char) -> bool {
@@ -183,8 +185,8 @@ fn collect_input_files(input: &Path) -> Vec<PathBuf> {
     files
 }
 
-/// `(tokens, resets, weights, docs, chars, toks)` produced by one worker thread.
-type ShardPart = (Vec<u16>, Vec<u8>, Vec<u8>, u64, u64, u64);
+/// `(tokens, resets, weights, utf8_cps, docs, low_skip, chars)` produced by one worker thread.
+type ShardPart = (Vec<u16>, Vec<u8>, Vec<u8>, Vec<u32>, u64, u64, u64);
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -284,8 +286,30 @@ fn main() {
         File::create(out_dir.join("packed_weights.u8")).expect("create packed_weights.u8"),
     );
 
+    let is_v4 = tok.version >= 4;
+    let utf8_vec_id = tok.utf8_vec_id;
+    let mut f_u8cp = if is_v4 {
+        Some(BufWriter::with_capacity(
+            1024 * 1024,
+            File::create(out_dir.join("packed_utf8_cps.u32")).expect("create packed_utf8_cps.u32"),
+        ))
+    } else {
+        None
+    };
+    let mut f_u8off = if is_v4 {
+        let mut w = BufWriter::with_capacity(
+            256 * 1024,
+            File::create(out_dir.join("packed_utf8_block_offs.u64"))
+                .expect("create packed_utf8_block_offs.u64"),
+        );
+        w.write_all(&0u64.to_le_bytes()).unwrap();
+        Some(w)
+    } else {
+        None
+    };
+
     println!(
-        "[pack_corpus_ctok] CTOK v{} (V={}) | files={} | block_len={block_len} | rev_prob={rev_prob:.2} | dedup={dedup} | threads={n_threads}",
+        "[pack_corpus_ctok] CTOK v{} (V={}, lossless_utf8_vec={is_v4}) | files={} | block_len={block_len} | rev_prob={rev_prob:.2} | dedup={dedup} | threads={n_threads}",
         tok.version, tok.vocab_size, files.len()
     );
 
@@ -297,6 +321,7 @@ fn main() {
     let mut carry_t: Vec<u16> = Vec::with_capacity(block_len);
     let mut carry_r: Vec<u8> = Vec::with_capacity(block_len);
     let mut carry_w: Vec<u8> = Vec::with_capacity(block_len);
+    let mut carry_u8: Vec<u32> = Vec::new();
 
     let mut total_blocks = 0usize;
     let mut total_lines_read = 0u64;
@@ -305,6 +330,7 @@ fn main() {
     let mut total_low_kanji_skipped = 0u64;
     let mut total_chars = 0u64;
     let mut total_tokens_emitted = 0u64;
+    let mut total_utf8_cps_packed = 0u64;
 
     const BATCH_LINES: usize = 65_536;
     let mut batch_texts: Vec<String> = Vec::with_capacity(BATCH_LINES);
@@ -315,14 +341,18 @@ fn main() {
                        carry_t: &mut Vec<u16>,
                        carry_r: &mut Vec<u8>,
                        carry_w: &mut Vec<u8>,
+                       carry_u8: &mut Vec<u32>,
                        f_tok: &mut BufWriter<File>,
                        f_rst: &mut BufWriter<File>,
                        f_wgt: &mut BufWriter<File>,
+                       f_u8cp: &mut Option<BufWriter<File>>,
+                       f_u8off: &mut Option<BufWriter<File>>,
                        total_blocks: &mut usize,
                        total_kept: &mut u64,
                        total_low_skip: &mut u64,
                        total_chars: &mut u64,
-                       total_toks: &mut u64| {
+                       total_toks: &mut u64,
+                       total_u8_packed: &mut u64| {
         if batch.is_empty() {
             return;
         }
@@ -345,7 +375,10 @@ fn main() {
                     let mut ot = Vec::with_capacity(slice.len() * 32);
                     let mut or = Vec::with_capacity(slice.len() * 32);
                     let mut ow = Vec::with_capacity(slice.len() * 32);
+                    let mut ou: Vec<u32> = Vec::new();
+                    let mut scratch = CtokScratch::new();
                     let mut enc_buf: Vec<usize> = Vec::with_capacity(256);
+                    let mut enc_v2 = CtokV2Encoded::default();
                     let mut kept = 0u64;
                     let mut low_skip = 0u64;
                     let mut chars_acc = 0u64;
@@ -372,53 +405,90 @@ fn main() {
                             low_skip += 1;
                             continue;
                         }
-                        enc_buf.clear();
-                        tok_c.encode(text, &mut enc_buf);
-                        if enc_buf.is_empty() {
-                            continue;
-                        }
-                        kept += 1;
-                        chars_acc += n_ch as u64;
                         let is_rev = rev_prob > 0.0 && rng.next_f32() < rev_prob;
-                        ot.push(if is_rev { rbos } else { bos });
-                        or.push(1);
-                        ow.push(0);
-                        if is_rev {
-                            for &tid in enc_buf.iter().rev() {
-                                ot.push(tid as u16);
-                                or.push(0);
-                                ow.push(if ik_c[tid] { 2 } else { 1 });
+                        if is_v4 {
+                            tok_c.encode_v2_with_scratch(text, &mut scratch, &mut enc_v2);
+                            if enc_v2.ids.is_empty() {
+                                continue;
                             }
+                            kept += 1;
+                            chars_acc += n_ch as u64;
+                            ot.push(if is_rev { rbos } else { bos });
+                            or.push(1);
+                            ow.push(0);
+                            if is_rev {
+                                for &tid in enc_v2.ids.iter().rev() {
+                                    ot.push(tid);
+                                    or.push(0);
+                                    ow.push(if ik_c[tid as usize] { 2 } else { 1 });
+                                }
+                                ou.extend(enc_v2.utf8_codepoints.iter().rev().copied());
+                            } else {
+                                for &tid in &enc_v2.ids {
+                                    ot.push(tid);
+                                    or.push(0);
+                                    ow.push(if ik_c[tid as usize] { 2 } else { 1 });
+                                }
+                                ou.extend_from_slice(&enc_v2.utf8_codepoints);
+                            }
+                            ot.push(eos);
+                            or.push(0);
+                            ow.push(1);
                         } else {
-                            for &tid in &enc_buf {
-                                ot.push(tid as u16);
-                                or.push(0);
-                                ow.push(if ik_c[tid] { 2 } else { 1 });
+                            enc_buf.clear();
+                            tok_c.encode_with_scratch(text, &mut scratch, &mut enc_buf);
+                            if enc_buf.is_empty() {
+                                continue;
                             }
+                            kept += 1;
+                            chars_acc += n_ch as u64;
+                            ot.push(if is_rev { rbos } else { bos });
+                            or.push(1);
+                            ow.push(0);
+                            if is_rev {
+                                for &tid in enc_buf.iter().rev() {
+                                    ot.push(tid as u16);
+                                    or.push(0);
+                                    ow.push(if ik_c[tid] { 2 } else { 1 });
+                                }
+                            } else {
+                                for &tid in &enc_buf {
+                                    ot.push(tid as u16);
+                                    or.push(0);
+                                    ow.push(if ik_c[tid] { 2 } else { 1 });
+                                }
+                            }
+                            ot.push(eos);
+                            or.push(0);
+                            ow.push(1);
                         }
-                        ot.push(eos);
-                        or.push(0);
-                        ow.push(1);
                     }
-                    (ot, or, ow, kept, low_skip, chars_acc)
+                    (ot, or, ow, ou, kept, low_skip, chars_acc)
                 }));
             }
             handles.into_iter().map(|h| h.join().unwrap()).collect()
         });
 
-        for (ot, or, ow, k, ls, ch) in res {
+        for (ot, or, ow, ou, k, ls, ch) in res {
             *total_kept += k;
             *total_low_skip += ls;
             *total_chars += ch;
             *total_toks += ot.len() as u64;
 
             let mut off = 0usize;
+            let mut u8_pos = 0usize;
             while off < ot.len() {
                 let need = block_len - carry_t.len();
                 let take = need.min(ot.len() - off);
-                carry_t.extend_from_slice(&ot[off..off + take]);
+                let slice_t = &ot[off..off + take];
+                carry_t.extend_from_slice(slice_t);
                 carry_r.extend_from_slice(&or[off..off + take]);
                 carry_w.extend_from_slice(&ow[off..off + take]);
+                if is_v4 {
+                    let n_u8 = slice_t.iter().filter(|&&tid| tid == utf8_vec_id).count();
+                    carry_u8.extend_from_slice(&ou[u8_pos..u8_pos + n_u8]);
+                    u8_pos += n_u8;
+                }
                 off += take;
                 if carry_t.len() == block_len {
                     let bytes_t = unsafe {
@@ -427,6 +497,14 @@ fn main() {
                     f_tok.write_all(bytes_t).unwrap();
                     f_rst.write_all(carry_r).unwrap();
                     f_wgt.write_all(carry_w).unwrap();
+                    if let (Some(cp_w), Some(off_w)) = (f_u8cp.as_mut(), f_u8off.as_mut()) {
+                        for &cp in carry_u8.iter() {
+                            cp_w.write_all(&cp.to_le_bytes()).unwrap();
+                        }
+                        *total_u8_packed += carry_u8.len() as u64;
+                        carry_u8.clear();
+                        off_w.write_all(&total_u8_packed.to_le_bytes()).unwrap();
+                    }
                     carry_t.clear();
                     carry_r.clear();
                     carry_w.clear();
@@ -494,14 +572,18 @@ fn main() {
                     &mut carry_t,
                     &mut carry_r,
                     &mut carry_w,
+                    &mut carry_u8,
                     &mut f_tok,
                     &mut f_rst,
                     &mut f_wgt,
+                    &mut f_u8cp,
+                    &mut f_u8off,
                     &mut total_blocks,
                     &mut total_kept_rows,
                     &mut total_low_kanji_skipped,
                     &mut total_chars,
                     &mut total_tokens_emitted,
+                    &mut total_utf8_cps_packed,
                 );
             }
         }
@@ -514,24 +596,34 @@ fn main() {
             &mut carry_t,
             &mut carry_r,
             &mut carry_w,
+            &mut carry_u8,
             &mut f_tok,
             &mut f_rst,
             &mut f_wgt,
+            &mut f_u8cp,
+            &mut f_u8off,
             &mut total_blocks,
             &mut total_kept_rows,
             &mut total_low_kanji_skipped,
             &mut total_chars,
             &mut total_tokens_emitted,
+            &mut total_utf8_cps_packed,
         );
     }
 
     f_tok.flush().unwrap();
     f_rst.flush().unwrap();
     f_wgt.flush().unwrap();
+    if let Some(w) = f_u8cp.as_mut() {
+        w.flush().unwrap();
+    }
+    if let Some(w) = f_u8off.as_mut() {
+        w.flush().unwrap();
+    }
 
     let total_packed_toks = total_blocks * block_len;
     let meta = format!(
-        "{{\n  \"n_blocks\": {total_blocks},\n  \"block_len\": {block_len},\n  \"total_tokens\": {total_packed_toks},\n  \"vocab_size\": {},\n  \"ctok_version\": {},\n  \"ctok_path\": \"{}\",\n  \"weight_map\": {{\"0\": 0.0, \"1\": 1.0, \"2\": 1.8}},\n  \"rev_prob\": {rev_prob},\n  \"n_kept_rows\": {total_kept_rows},\n  \"n_dedup_skipped\": {total_dedup_skipped},\n  \"n_low_kanji_skipped\": {total_low_kanji_skipped},\n  \"zero_padding\": true\n}}\n",
+        "{{\n  \"n_blocks\": {total_blocks},\n  \"block_len\": {block_len},\n  \"total_tokens\": {total_packed_toks},\n  \"vocab_size\": {},\n  \"ctok_version\": {},\n  \"lossless_utf8_vec\": {is_v4},\n  \"utf8_codepoints_total\": {total_utf8_cps_packed},\n  \"ctok_path\": \"{}\",\n  \"weight_map\": {{\"0\": 0.0, \"1\": 1.0, \"2\": 1.8}},\n  \"rev_prob\": {rev_prob},\n  \"n_kept_rows\": {total_kept_rows},\n  \"n_dedup_skipped\": {total_dedup_skipped},\n  \"n_low_kanji_skipped\": {total_low_kanji_skipped},\n  \"zero_padding\": true\n}}\n",
         tok.vocab_size,
         tok.version,
         ctok_path.display().to_string().replace('\\', "\\\\"),
@@ -541,10 +633,46 @@ fn main() {
     let el = t0.elapsed().as_secs_f64().max(1e-6);
     let cpt = total_chars as f64 / total_tokens_emitted.max(1) as f64;
     println!(
-        "[pack_corpus_ctok DONE] {:.2}s | lines={total_lines_read} kept={total_kept_rows} dedup_skip={total_dedup_skipped} low_kanji_skip={total_low_kanji_skipped} | blocks={total_blocks} ({:.2}M toks, {cpt:.3} chars/tok) | throughput={:.1}M tok/s ({:.1}M chars/s)",
+        "[pack_corpus_ctok DONE] {:.2}s | lines={total_lines_read} kept={total_kept_rows} dedup_skip={total_dedup_skipped} low_kanji_skip={total_low_kanji_skipped} | blocks={total_blocks} ({:.2}M toks, {cpt:.3} chars/tok, utf8_cps={total_utf8_cps_packed}) | throughput={:.1}M tok/s ({:.1}M chars/s)",
         el,
         total_packed_toks as f64 / 1e6,
         total_tokens_emitted as f64 / el / 1e6,
         total_chars as f64 / el / 1e6,
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_pack_v4_lossless_codepoint_alignment() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let model = root.join("models/ctok_16k/ctok_16k.ctok");
+        if !model.exists() {
+            return;
+        }
+        let tok = CombuTok::load(&model).expect("load ctok_16k");
+        assert_eq!(tok.version, 4);
+        let sample = "東京🦀𠮷野家🚀";
+        let mut sc = CtokScratch::new();
+        let mut enc = CtokV2Encoded::default();
+        tok.encode_v2_with_scratch(sample, &mut sc, &mut enc);
+        assert_eq!(tok.decode_v2(&enc), sample);
+
+        // Verify forward and reversed streams keep 1-to-1 alignment between utf8_vec_id and codepoints.
+        let n_u8_fwd = enc.ids.iter().filter(|&&id| id == tok.utf8_vec_id).count();
+        assert_eq!(n_u8_fwd, enc.utf8_codepoints.len());
+        assert!(n_u8_fwd >= 3);
+
+        let rev_ids: Vec<u16> = enc.ids.iter().rev().copied().collect();
+        let rev_cps: Vec<u32> = enc.utf8_codepoints.iter().rev().copied().collect();
+        let rev_restored_ids: Vec<u16> = rev_ids.into_iter().rev().collect();
+        let rev_restored_cps: Vec<u32> = rev_cps.into_iter().rev().collect();
+        let restored = CtokV2Encoded {
+            ids: rev_restored_ids,
+            utf8_codepoints: rev_restored_cps,
+        };
+        assert_eq!(tok.decode_v2(&restored), sample);
+    }
 }

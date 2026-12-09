@@ -27,7 +27,7 @@ fn usage() -> ! {
   ctok export     <tokenizer.json> <out.ctok> [--version 1|2]
   ctok chart      <ctok_fair_results.json> <out.svg>
   ctok glyph      <tokenizer.json> <out.glyph> [--kanji-dims 20] [--kana-dims 8] [--mozc-single-kanji <dir>]
-  ctok train      --size 16k|32k|64k --wiki-jsonl <path> [--wiki-lines 400000] [--mozc-dict <dir>] [--mozc-single-kanji <dir>] [--base-16k <json>] [--qwen-tok <json>] [--out-dir <dir>]"
+  ctok train      --size 16k|32k|64k --wiki-jsonl <path> [--wiki-lines 400000] [--extra-ja-jsonl <path>] [--extra-ja-lines 250000] [--mozc-dict <dir>] [--mozc-single-kanji <dir>] [--base-16k <json>] [--qwen-tok <json>] [--out-dir <dir>]"
     );
     process::exit(2);
 }
@@ -52,6 +52,14 @@ fn parse_train_args(args: &[String]) -> (CtokSize, BuildConfig) {
             }
             "--wiki-lines" if i + 1 < args.len() => {
                 cfg.wiki_lines = args[i + 1].parse().unwrap_or_else(|_| usage());
+                i += 2;
+            }
+            "--extra-ja-jsonl" if i + 1 < args.len() => {
+                cfg.extra_ja_jsonl = Some(PathBuf::from(&args[i + 1]));
+                i += 2;
+            }
+            "--extra-ja-lines" if i + 1 < args.len() => {
+                cfg.extra_ja_lines = args[i + 1].parse().unwrap_or_else(|_| usage());
                 i += 2;
             }
             "--mozc-dict" if i + 1 < args.len() => {
@@ -91,7 +99,7 @@ fn default_verify_samples() -> Vec<String> {
         "2026年12月9日の会議で令和8年度予算案について詳細を確認しました。".into(),
         "髙橋さんと﨑山さんは鷗外の小説について議論し、曖昧な表現を修正した。".into(),
         "今日 meeting の schedule を共有して PR を review してもらいます。".into(),
-        "    fn foo<'a>(x: &'static str) -> bool {\n        x != \"ok\" && x == \"yes\"\n    }"
+        "    fn foo_bar<'a>(vocab_size: &'static str) -> Vec<u8> {\n        if x != \"ok\" && x == \"yes\" { return vec![]; }\n        foo_bar();\n    }"
             .into(),
         "I don't think 2026年 is far; we're building zero-dep CTOK!".into(),
         "ありがとう🎉🚀🦀✨ 𠮷野家で𩸽定食を食べた後に한국어とМоскваを入力。".into(),
@@ -166,31 +174,57 @@ fn main() {
                 default_verify_samples()
             };
             let line_refs: Vec<&str> = lines_owned.iter().map(String::as_str).collect();
-            let (gpu_flat, gpu_offs) = gpu.encode_batch(&line_refs).unwrap_or_else(|e| {
-                eprintln!("GPU encode error: {e}");
-                process::exit(1);
-            });
             let mut total_toks = 0usize;
             let mut diffs = 0usize;
-            for (li, &s) in line_refs.iter().enumerate() {
-                let cpu_ids: Vec<u16> = if cpu.version >= 4 {
-                    cpu.encode_v2(s).ids
-                } else {
-                    cpu.encode_vec(s).into_iter().map(|x| x as u16).collect()
-                };
-                let g_slice = &gpu_flat[gpu_offs[li] as usize..gpu_offs[li + 1] as usize];
-                total_toks += cpu_ids.len();
-                if cpu_ids.as_slice() != g_slice {
-                    diffs += 1;
-                    if diffs <= 5 {
-                        eprintln!(
-                            "MISMATCH line {li}: {:?}\n  CPU ({}): {:?}\n  GPU ({}): {:?}",
-                            s,
-                            cpu_ids.len(),
-                            cpu_ids,
-                            g_slice.len(),
-                            g_slice
-                        );
+            if cpu.version >= 4 {
+                let gpu_v2 = gpu.encode_batch_v2(&line_refs, &cpu).unwrap_or_else(|e| {
+                    eprintln!("GPU encode error: {e}");
+                    process::exit(1);
+                });
+                for (li, &s) in line_refs.iter().enumerate() {
+                    let cpu_enc = cpu.encode_v2(s);
+                    let g_enc = &gpu_v2[li];
+                    total_toks += cpu_enc.ids.len();
+                    let decoded = cpu.decode_v2(g_enc);
+                    if cpu_enc != *g_enc || decoded != s {
+                        diffs += 1;
+                        if diffs <= 5 {
+                            eprintln!(
+                                "MISMATCH line {li}: {:?}\n  CPU ({} ids, {} cps): {:?}\n  GPU ({} ids, {} cps): {:?}\n  GPU decode_v2 ok={}",
+                                s,
+                                cpu_enc.ids.len(),
+                                cpu_enc.utf8_codepoints.len(),
+                                cpu_enc.ids,
+                                g_enc.ids.len(),
+                                g_enc.utf8_codepoints.len(),
+                                g_enc.ids,
+                                decoded == s
+                            );
+                        }
+                    }
+                }
+            } else {
+                let (gpu_flat, gpu_offs) = gpu.encode_batch(&line_refs).unwrap_or_else(|e| {
+                    eprintln!("GPU encode error: {e}");
+                    process::exit(1);
+                });
+                for (li, &s) in line_refs.iter().enumerate() {
+                    let cpu_ids: Vec<u16> =
+                        cpu.encode_vec(s).into_iter().map(|x| x as u16).collect();
+                    let g_slice = &gpu_flat[gpu_offs[li] as usize..gpu_offs[li + 1] as usize];
+                    total_toks += cpu_ids.len();
+                    if cpu_ids.as_slice() != g_slice {
+                        diffs += 1;
+                        if diffs <= 5 {
+                            eprintln!(
+                                "MISMATCH line {li}: {:?}\n  CPU ({}): {:?}\n  GPU ({}): {:?}",
+                                s,
+                                cpu_ids.len(),
+                                cpu_ids,
+                                g_slice.len(),
+                                g_slice
+                            );
+                        }
                     }
                 }
             }

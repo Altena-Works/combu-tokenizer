@@ -12,9 +12,9 @@ the pretokenizer, and which release properties are verified and how. Measured pe
 
 | Model | `V` | Merges | `.ctok` | `.glyph` (`KGLY`, `V × 32` f32) |
 |---|---:|---:|---:|---:|
-| `models/ctok_16k/` | 16,384 | 9,325 | 210,419 B | 2,097,168 B |
-| `models/ctok_32k/` | 32,768 | 24,556 | 492,367 B | 4,194,320 B |
-| `models/ctok_64k/` | 65,536 | 57,324 | 1,079,645 B | 8,388,624 B |
+| `models/ctok_16k/` | 16,384 | 9,325 | 209,777 B | 2,097,168 B |
+| `models/ctok_32k/` | 32,768 | 24,556 | 494,494 B | 4,194,320 B |
+| `models/ctok_64k/` | 65,536 | 57,324 | 1,085,338 B | 8,388,624 B |
 
 All three: `ver = 4`, special tokens `<pad> = 0`, `<bos> = 1`, `<rev_bos> = 2`, `<eos> = 3`,
 `<UTF8_VEC> = 4`, `flags = 1` (whole-chunk lookup table enabled).
@@ -40,10 +40,12 @@ Runtimes:
    - `ctok_16k`: JIS level 1 2,965/2,965, level 2 3,390/3,390, level 3 107/1,260.
    - `ctok_32k`, `ctok_64k`: all 2,965 + 3,390 + 1,260 kanji.
    - All three: 785/785 single characters listed in `variants.tsv`.
-4. Japanese subwords learned by weighted BPE on a Japanese Wikipedia JSONL corpus (`--wiki-jsonl`).
+4. Japanese subwords learned by weighted BPE on Japanese JSONL corpora (`--wiki-jsonl`, plus
+   optional `--extra-ja-jsonl` for balanced/polite Japanese).
 5. Optional rare-kanji compounds from a Mozc dictionary (`--mozc-dict`): 2–4 kanji entries that
-   contain a JIS level 2/3 kanji, plus low-cost 4-kanji compounds. This is a heuristic proxy for
-   advanced (Kanken grade-1 level) vocabulary, **not** an official Kanken list.
+   contain a JIS level 2/3 kanji, plus low-cost 4-kanji compounds (capped at 200 / 900 / 2,000 for
+   16k / 32k / 64k). This is a heuristic proxy for advanced (Kanken grade-1 level) vocabulary,
+   **not** an official Kanken list.
 6. Optional English words / identifiers harvested from the vocabulary of a reference BPE
    `tokenizer.json` (`--qwen-tok`, e.g. Qwen). Despite some identifiers in the code mentioning
    "OED", **no Oxford English Dictionary data is used**.
@@ -86,9 +88,10 @@ magic `"KGLY"`, `ver = 1`, `V`, `dim = 32` (u32 each), then `V × dim` f32 row-m
 - `encode_v2` / `decode_v2` (use these for `ver = 4`): every codepoint that is not a vocabulary
   character becomes one `<UTF8_VEC>` token, and its codepoint is appended to `utf8_codepoints`.
   The pair `(ids, utf8_codepoints)` decodes losslessly. No Unicode normalization is applied.
+  Both `pack_corpus_ctok` (writing `packed_utf8_cps.u32` and `packed_utf8_block_offs.u64`) and
+  `CtokCudaEngine::encode_batch_v2` preserve this lossless side channel.
 - `encode` returns IDs only; for `ver = 4` it drops the `<UTF8_VEC>` codepoints and is therefore
-  lossy on out-of-vocabulary characters. `pack_corpus_ctok` currently uses this path (see its
-  module docs).
+  lossy on out-of-vocabulary characters.
 - No special tokens are added by either call.
 
 ### Pretokenizer (`ver = 4`, zero-regex FSM)
@@ -100,10 +103,15 @@ ASCII bytes:
 1. At line start, runs of spaces (≤ 16) or tabs (≤ 8) form one chunk.
 2. `"\r\n"`, `"\r"`, or 1–4 `"\n"` form one chunk and reset the line-start state.
 3. `'s 't 'm 'd 're 've 'll` (case-insensitive) after an ASCII letter and not followed by a letter.
-4. A space followed by ASCII letters attaches to the word (`" word"`, ≤ 32 bytes).
-5. Other space/tab runs (≤ 16); a trailing space before a letter is left for rule 4.
-6. ASCII letter runs (≤ 32); single ASCII digits.
-7. Operators `... ..= == != <= >= -> => :: && || += -= *= /= // /* */ ** << >> ?? ?.`; otherwise 1 byte.
+4. A space followed by ASCII letters or `_` attaches to the identifier (`" word"`, `" foo_bar"`, ≤ 32 bytes).
+5. A single space followed by a listed 2-byte code operator/bracket (`" =="`, `" ->"`, `" ()"`, …)
+   or 1-byte operator/bracket/quote (`" {"`, `" ("`, `" ="`, `" &"`, `" \""`, …) forms one chunk.
+6. Other space/tab runs (≤ 16); a trailing space before an ASCII letter/`_` is left for rule 4.
+7. ASCII letter/`_` identifier runs (≤ 32); single ASCII digits.
+8. 3-byte code ops (`... ..= ();`), 2-byte trailing punctuation+newline (`;\n ,\n {\n }\n )\n :\n`,
+   resetting line-start state), 2-byte operators (`== != <= >= -> => :: && || += -= *= /= // /* */ ** << >> ?? ?.`),
+   and 2-byte bracket/quote pairs (`() [] {} ); ), ). ){ ]; ], ]. }; }, ", "; ") "] "} ": ("`);
+   otherwise 1 byte.
 
 Non-ASCII codepoints:
 
@@ -124,15 +132,14 @@ lets one CUDA warp process one chunk.
 | `cargo clippy -D warnings`, `cargo fmt --check` clean; no external crates | CI | CI |
 | Lossless roundtrip on 100k JA sentences + 8 adversarial Unicode cases | `benches/fair-bench` | [`BENCHMARKS.md` §1](BENCHMARKS.md) |
 | JIS coverage numbers in §2 | Direct check of single-codepoint vocabulary entries against the bundled lists | this document |
-| CPU ↔ CUDA token-ID identity | `ctok verify-gpu` (Rust CPU vs CUDA) on 5,000 JA lines + 8 mixed samples per model: 0 mismatches | [`BENCHMARKS.md` §2](BENCHMARKS.md); requires a CUDA GPU, not run in CI |
+| CPU ↔ CUDA token-ID & lossless identity | `ctok verify-gpu` (Rust CPU vs CUDA via `encode_batch_v2`) on 5,000 JA lines, 1,846 lines of Rust source (`crates/ctok/src/lib.rs`), and 8 mixed samples per model: 0 mismatches | [`BENCHMARKS.md` §2](BENCHMARKS.md); requires a CUDA GPU, not run in CI |
 
 Not verified / out of scope for this release:
 
-- CPU ↔ CUDA identity beyond the inputs listed above (no fuzzing; English/code coverage is
-  limited to the 8 mixed samples).
+- CPU ↔ CUDA identity beyond the inputs listed above (no fuzzing).
 - The CUDA library is built and tested on Windows only; the Linux build command in the README is
   provided but untested.
-- `KGLY` glyph features are rasterized with Win32 GDI. On other platforms `ctok glyph` / `ctok train`
-  fall back to deterministic pseudo-random bitmaps, so glyph-derived dimensions built there are
-  not meaningful and differ from the shipped `.glyph` files.
+- `KGLY` glyph features are rasterized with Win32 GDI on Windows. On other platforms `ctok glyph` /
+  `ctok train` fall back to deterministic structural Unicode-block bitmaps (differing from the
+  GDI-rasterized `.glyph` files shipped in `models/`).
 - No GPU-vs-GPU comparison against other tokenizers has been run for the `ver = 4` models.

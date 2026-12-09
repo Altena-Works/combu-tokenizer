@@ -299,6 +299,36 @@ impl CtokCudaEngine {
         Ok((out_toks, out_line_offs))
     }
 
+    /// Lossless `ver = 4` GPU batch encoding: returns `CtokV2Encoded` (`ids` + `utf8_codepoints`)
+    /// per line so GPU-encoded output can be decoded losslessly via `CombuTok::decode_v2`.
+    pub fn encode_batch_v2(
+        &self,
+        lines: &[&str],
+        cpu_tok: &ctok::CombuTok,
+    ) -> Result<Vec<ctok::CtokV2Encoded>, String> {
+        let (flat_ids, line_offs) = self.encode_batch(lines)?;
+        let uv_id = cpu_tok.utf8_vec_id;
+        let mut out = Vec::with_capacity(lines.len());
+        for (li, &line) in lines.iter().enumerate() {
+            let s = line_offs[li] as usize;
+            let e = line_offs[li + 1] as usize;
+            let ids = flat_ids[s..e].to_vec();
+            let mut utf8_codepoints = Vec::new();
+            if cpu_tok.version >= 4 && ids.contains(&uv_id) {
+                for ch in line.chars() {
+                    if cpu_tok.lookup_char(ch).is_none() {
+                        utf8_codepoints.push(ch as u32);
+                    }
+                }
+            }
+            out.push(ctok::CtokV2Encoded {
+                ids,
+                utf8_codepoints,
+            });
+        }
+        Ok(out)
+    }
+
     pub fn bench_batch(&self, lines: &[&str], iters: i32) -> Result<CudaBenchResult, String> {
         let total_bytes: usize = lines.iter().map(|s| s.len()).sum();
         let mut utf8 = Vec::with_capacity(total_bytes);

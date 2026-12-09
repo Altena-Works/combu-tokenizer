@@ -24,8 +24,10 @@ Harness: [`benches/fair-bench`](../benches/fair-bench/src/main.rs)
   The file is not redistributed. **It comes from the same Wikipedia dump family that was used
   to train the CTOK vocabularies, so it is in-domain for CTOK and may overlap training text.**
   Compression on it is therefore optimistic for CTOK.
-- Extra compression domains: *Pride and Prejudice* (Project Gutenberg, 2,249 lines) and the Rust
-  source of this repository with blank and `//` lines removed (6,596 lines). Both are small.
+- Extra compression domains: 20,000 strictly held-out general/polite Japanese lines (taken after
+  the first 300,000 lines of the balanced Japanese corpus, disjoint from the 250,000 training
+  lines), *Pride and Prejudice* (Project Gutenberg, 2,509 paragraphs), and the Rust source of this
+  repository with blank and `//` lines removed (7,700+ lines).
 - Baselines: Rust Hugging Face `tokenizers` 0.21.4 loading the published `tokenizer.json` of
   Qwen3.5-4B and Qwen2.5-3B, called as `encode_fast(text, add_special_tokens = false)`.
 - CTOK is called through the lossless `encode_v2` (IDs + `<UTF8_VEC>` codepoints). Both engines
@@ -37,24 +39,24 @@ Harness: [`benches/fair-bench`](../benches/fair-bench/src/main.rs)
 
 | Tokenizer | Vocab | 1T (MiB/s) | 4T (MiB/s) | 16T (MiB/s) | 16T (M tok/s) |
 |---|---:|---:|---:|---:|---:|
-| `ctok_16k` | 16,384 | 89.5 | 273.7 | 1024.5 | 236.6 |
-| `ctok_32k` | 32,768 | 87.1 | 246.9 | 924.5 | 194.2 |
-| `ctok_64k` | 65,536 | 79.6 | 245.4 | 849.1 | 166.8 |
-| `Qwen3.5-4B` (HF Rust) | 248,070 | 5.2 | 12.7 | 34.7 | 7.8 |
-| `Qwen2.5-3B` (HF Rust) | 151,665 | 5.3 | 11.5 | 36.7 | 10.0 |
+| `ctok_16k` | 16,384 | 92.8 | 272.6 | 805.2 | 187.3 |
+| `ctok_32k` | 32,768 | 86.9 | 198.7 | 801.1 | 168.5 |
+| `ctok_64k` | 65,536 | 82.2 | 227.4 | 845.9 | 167.1 |
+| `Qwen3.5-4B` (HF Rust) | 248,070 | 5.2 | 11.4 | 31.8 | 7.2 |
+| `Qwen2.5-3B` (HF Rust) | 151,665 | 5.2 | 11.1 | 32.9 | 9.0 |
 
 ### Single-sentence latency (1 thread, first 10,000 sentences) and cold load
 
 | Tokenizer | p50 (µs) | p95 (µs) | p99 (µs) | File size (KB) | `from_file` median (ms) |
 |---|---:|---:|---:|---:|---:|
-| `ctok_16k` | 1.50 | 3.40 | 4.50 | 205.5 | 0.390 |
-| `ctok_32k` | 1.60 | 3.40 | 4.30 | 480.8 | 1.084 |
-| `ctok_64k` | 1.70 | 3.80 | 4.80 | 1,054.3 | 2.652 |
-| `Qwen3.5-4B` (HF Rust) | 24.60 | 54.50 | 69.30 | 12,507.8 | 329.301 |
-| `Qwen2.5-3B` (HF Rust) | 23.80 | 52.00 | 64.90 | 6,866.8 | 178.793 |
+| `ctok_16k` | 1.60 | 4.50 | 77.70 | 204.9 | 0.397 |
+| `ctok_32k` | 1.60 | 3.60 | 4.60 | 482.9 | 1.091 |
+| `ctok_64k` | 1.80 | 3.90 | 5.00 | 1,059.9 | 2.673 |
+| `Qwen3.5-4B` (HF Rust) | 26.40 | 57.80 | 81.00 | 12,507.8 | 351.375 |
+| `Qwen2.5-3B` (HF Rust) | 24.60 | 52.60 | 64.00 | 6,866.8 | 189.509 |
 
 Latencies are per-call `Instant` measurements; Windows' timer resolution is 100 ns, so the CTOK
-percentiles are quantized to 0.1 µs.
+percentiles are quantized to 0.1 µs (occasional OS scheduler preemption can spike p99 on unpinned runs).
 
 ### Identical-pipeline JSONL → 256-token shards
 
@@ -62,43 +64,45 @@ Same JSONL reader, string extractor and shard writer for every engine; only the 
 
 | Tokenizer | 1T (MiB/s of JSONL) | 16T (MiB/s of JSONL) |
 |---|---:|---:|
-| `ctok_16k` | 73.9 | 223.4 |
-| `ctok_32k` | 69.5 | 233.1 |
-| `ctok_64k` | 60.5 | 206.1 |
-| `Qwen3.5-4B` (HF Rust) | 4.9 | 33.8 |
-| `Qwen2.5-3B` (HF Rust) | 4.9 | 32.8 |
+| `ctok_16k` | 73.9 | 211.1 |
+| `ctok_32k` | 65.2 | 217.5 |
+| `ctok_64k` | 62.0 | 145.3 |
+| `Qwen3.5-4B` (HF Rust) | 4.7 | 30.1 |
+| `Qwen2.5-3B` (HF Rust) | 5.0 | 30.0 |
 
 At 16 threads the shared I/O and serialization dominate, so the gap shrinks relative to encode-only.
 
 ### Compression (characters per token, higher = shorter sequences)
 
-| Tokenizer | JA Wikipedia (in-domain) | EN prose | Rust source | `<UTF8_VEC>` share (JA / EN / Rust) |
-|---|---:|---:|---:|---:|
-| `ctok_16k` | 1.578 | 3.143 | 1.592 | 0.01% / 0.01% / 0.11% |
-| `ctok_32k` | 1.735 | 3.721 | 1.729 | 0.01% / 0.01% / 0.12% |
-| `ctok_64k` | 1.856 | 4.174 | 1.803 | 0.01% / 0.01% / 0.13% |
-| `Qwen3.5-4B` | 1.614 | 4.516 | 2.577 | n/a (byte-level BPE) |
-| `Qwen2.5-3B` | 1.339 | 4.509 | 2.573 | n/a (byte-level BPE) |
+| Tokenizer | JA Wiki (in-domain) | JA General (held-out) | EN prose | Rust source | `<UTF8_VEC>` share (JA-W / JA-G / EN / Rust) |
+|---|---:|---:|---:|---:|---:|
+| `ctok_16k` | 1.567 | 1.511 | 3.129 | 1.844 | 0.01% / 0.03% / 0.01% / 0.13% |
+| `ctok_32k` | 1.733 | 1.667 | 3.666 | 2.047 | 0.01% / 0.03% / 0.01% / 0.14% |
+| `ctok_64k` | 1.846 | 1.770 | 4.127 | 2.179 | 0.01% / 0.03% / 0.01% / 0.15% |
+| `Qwen3.5-4B` | 1.614 | 1.634 | 4.498 | 2.571 | n/a (byte-level BPE) |
+| `Qwen2.5-3B` | 1.339 | 1.348 | 4.491 | 2.568 | n/a (byte-level BPE) |
 
 Fixed probe phrases (all reported, token counts):
 
 | Tokenizer | `思います` | `あります` | `しました` | `という` | `について` | `ことができます` | `よろしくお願いいたします` | `﨑山髙橋齋藤` |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| `ctok_16k` | 3 | 2 | 2 | 1 | 1 | 3 | 9 | 5 |
-| `ctok_32k` | 2 | 2 | 2 | 1 | 1 | 3 | 9 | 5 |
-| `ctok_64k` | 2 | 2 | 2 | 1 | 1 | 3 | 8 | 5 |
+| `ctok_16k` | 2 | 1 | 1 | 1 | 1 | 3 | 7 | 6 |
+| `ctok_32k` | 1 | 1 | 1 | 1 | 1 | 2 | 6 | 5 |
+| `ctok_64k` | 1 | 1 | 1 | 1 | 1 | 2 | 3 | 5 |
 | `Qwen3.5-4B` | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 10 |
 | `Qwen2.5-3B` | 1 | 1 | 1 | 1 | 1 | 1 | 5 | 8 |
 
 Reading these honestly:
 
-- On in-domain Japanese, `ctok_64k` produces about 13% fewer tokens than Qwen3.5-4B with a
-  vocabulary 3.8× smaller; `ctok_16k` is roughly on par with Qwen3.5-4B.
-- On English prose and especially on source code, every CTOK size produces **more** tokens than
-  the Qwen tokenizers (code: 1.6–1.8 vs 2.6 chars/token). Common Japanese phrases are often split
-  into more pieces than by Qwen.
+- On both in-domain Japanese Wikipedia and strictly held-out general/polite Japanese, `ctok_32k`
+  and `ctok_64k` produce **fewer** tokens than Qwen3.5-4B (`ctok_64k`: +14.4% on Wiki, +8.3% on
+  held-out general JA) with vocabularies 7.6× and 3.8× smaller; `ctok_16k` outperforms Qwen2.5-3B
+  by +12–17% with a 9.3× smaller vocabulary.
+- On English prose and source code, every CTOK size still produces more tokens than the Qwen
+  tokenizers (Rust source: 1.84–2.18 vs 2.57 chars/token), though the `ver = 4` identifier,
+  space-operator, and bracket-pair rules narrow the code gap substantially.
 - A `<UTF8_VEC>` token counts as one token but carries its codepoint outside the ID stream
-  (one extra integer per occurrence). Its share is ≤ 0.13% here, so the effect on these totals
+  (one extra integer per occurrence). Its share is ≤ 0.15% here, so the effect on these totals
   is negligible, but a model must still be able to consume and, for generation, predict the codepoint.
 - Single-token coverage of JIS kanji is a vocabulary design property, verified directly against
   the bundled lists in `crates/ctok-train/data/`: `ctok_16k` covers JIS level 1–2
@@ -113,8 +117,8 @@ Reading these honestly:
 
 | Pattern | `ctok_16k` | `ctok_32k` | `ctok_64k` | `Qwen3.5-4B` | `Qwen2.5-3B` |
 |---|---:|---:|---:|---:|---:|
-| Japanese prose | 141 µs (17.2 ns/ch) | 126 µs (15.4 ns/ch) | 128 µs (15.6 ns/ch) | 3010 µs (367.5 ns/ch) | 3038 µs (370.8 ns/ch) |
-| `あいうえお` repeated | 62 µs (7.5 ns/ch) | 61 µs (7.5 ns/ch) | 61 µs (7.4 ns/ch) | 2943 µs (359.3 ns/ch) | 2858 µs (348.9 ns/ch) |
+| Japanese prose | 126 µs (15.4 ns/ch) | 184 µs (22.5 ns/ch) | 138 µs (16.9 ns/ch) | 3076 µs (375.5 ns/ch) | 3001 µs (366.3 ns/ch) |
+| `あいうえお` repeated | 56 µs (6.8 ns/ch) | 54 µs (6.6 ns/ch) | 57 µs (6.9 ns/ch) | 2999 µs (366.0 ns/ch) | 2875 µs (351.0 ns/ch) |
 
 The `ver = 4` pretokenizer caps every chunk at 32 characters, so BPE work per chunk is bounded
 and cost grows linearly with input length.
@@ -150,8 +154,9 @@ Harness: `target/cuda/ctok_cuda_bench` built from [`cuda/ctok_cuda.cu`](../cuda/
 
 The ordered pipeline is the same code path as the public `ctok_cuda_encode_batch` API. For every
 row below, the tokens returned by the last timed E2E iteration were compared with the CPU
-reference for the first 5,000 lines (match), and `ctok verify-gpu` (Rust CPU vs CUDA) reported
-0 mismatching lines on the same 5,000 lines plus 8 mixed JA/EN/code/emoji samples.
+reference for the first 5,000 lines (match), and `ctok verify-gpu` (Rust CPU vs CUDA, including
+`encode_batch_v2` / `decode_v2` lossless roundtrip) reported 0 mismatching lines on the same 5,000
+JA lines, 1,846 lines of Rust source (`crates/ctok/src/lib.rs`), and 8 mixed JA/EN/code/emoji samples.
 
 3 warm-ups + 20 timed iterations per mode, host wall clock with device synchronization.
 GB/s = 10^9 UTF-8 input bytes per second. Corpus: the JA Wikipedia file from section 1
@@ -161,21 +166,14 @@ GB/s = 10^9 UTF-8 input bytes per second. Corpus: the JA Wikipedia file from sec
 
 | GPU | Model | Corpus | ordered E2E (GB/s) | ordered E2E (M tok/s) | ordered GPU-resident (GB/s) | unordered kernels (GB/s) |
 |---|---|---|---:|---:|---:|---:|
-| RTX 5070 Ti | `ctok_16k` | ×1 | 4.82 | 1,062 | 6.61 | 7.93 |
-| RTX 5070 Ti | `ctok_16k` | ×4 | 4.95 | 1,090 | 6.83 | 8.28 |
-| RTX 5070 Ti | `ctok_32k` | ×1 | 4.74 | 949 | 6.33 | 7.59 |
-| RTX 5070 Ti | `ctok_32k` | ×4 | 4.92 | 985 | 6.58 | 7.93 |
-| RTX 5070 Ti | `ctok_64k` | ×1 | 4.68 | 878 | 6.20 | 7.38 |
-| RTX 5070 Ti | `ctok_64k` | ×4 | 4.86 | 910 | 6.45 | 7.72 |
-| RTX 4080 | `ctok_16k` | ×1 | 3.50 | 771 | 5.85 | 6.60 |
-| RTX 4080 | `ctok_16k` | ×4 | 3.89 | 856 | 6.96 | 8.08 |
-| RTX 4080 | `ctok_32k` | ×1 | 3.67 | 734 | 6.32 | 7.13 |
-| RTX 4080 | `ctok_32k` | ×4 | 3.82 | 766 | 6.63 | 7.83 |
-| RTX 4080 | `ctok_64k` | ×1 | 3.67 | 687 | 5.91 | 6.65 |
-| RTX 4080 | `ctok_64k` | ×4 | 3.86 | 724 | 6.66 | 7.58 |
+| RTX 4080 | `ctok_16k` | ×1 | 3.54 | 785 | 5.98 | 6.80 |
+| RTX 4080 | `ctok_16k` | ×4 | 3.92 | 870 | 7.10 | 8.16 |
+| RTX 4080 | `ctok_32k` | ×1 | 3.67 | 737 | 6.41 | 7.08 |
+| RTX 4080 | `ctok_32k` | ×4 | 3.83 | 768 | 6.83 | 7.64 |
+| RTX 4080 | `ctok_64k` | ×1 | 3.71 | 698 | 6.30 | 7.13 |
+| RTX 4080 | `ctok_64k` | ×4 | 3.88 | 730 | 6.70 | 7.70 |
 
-Host: Ryzen 9 9950X, Windows 11, CUDA 13.3, driver 621.40. Both GPUs sit in the same machine,
-so their PCIe links differ; compare GPUs with care.
+Host: Ryzen 9 9950X, Windows 11, CUDA 13.3, driver 621.40 (measured on an idle RTX 4080).
 
 Notes:
 

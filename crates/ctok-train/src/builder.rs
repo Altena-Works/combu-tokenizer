@@ -10,7 +10,9 @@ use std::time::Instant;
 use crate::bpe::{add_word_bpe_reachable, find_ghost_tokens, train_weighted_ja_bpe};
 use crate::export::{encode_ctok_v4_bytes, write_ctok_v4_tokenizer_json};
 use crate::glyph::{build_unified_semantic_directional_basis, build_variant_tie_glyph};
-use crate::jis::{enumerate_jis123, is_ascii_en_word, is_cjk_kanji, load_variant_pairs, CODE_OPS};
+use crate::jis::{
+    enumerate_jis123, is_ascii_code_or_en_word, is_cjk_kanji, load_variant_pairs, CODE_OPS,
+};
 use crate::json::JsonValue;
 
 /// Supported CTOK vocabulary size lineup (`16k`, `32k`, `64k`).
@@ -55,25 +57,25 @@ impl CtokSize {
 
     fn ja_bpe_merges(self) -> usize {
         match self {
-            Self::K16 => 5_500,
-            Self::K32 => 12_000,
-            Self::K64 => 20_000,
+            Self::K16 => 5_800,
+            Self::K32 => 13_500,
+            Self::K64 => 23_500,
         }
     }
 
     fn kanken_budget_add(self) -> usize {
         match self {
-            Self::K16 => 600,
-            Self::K32 => 2_200,
-            Self::K64 => 6_200,
+            Self::K16 => 200,
+            Self::K32 => 900,
+            Self::K64 => 2_000,
         }
     }
 
     fn en_reserve(self) -> usize {
         match self {
-            Self::K16 => 2_800,
-            Self::K32 => 9_500,
-            Self::K64 => 30_500,
+            Self::K16 => 3_200,
+            Self::K32 => 10_000,
+            Self::K64 => 31_700,
         }
     }
 
@@ -87,16 +89,16 @@ impl CtokSize {
     fn tier0_en_quota(self) -> usize {
         match self {
             Self::K16 => 500,
-            Self::K32 => 900,
-            Self::K64 => 1_200,
+            Self::K32 => 1_000,
+            Self::K64 => 1_400,
         }
     }
 
     fn tier1_en_quota(self) -> usize {
         match self {
             Self::K16 => 800,
-            Self::K32 => 1_500,
-            Self::K64 => 2_000,
+            Self::K32 => 1_600,
+            Self::K64 => 2_400,
         }
     }
 }
@@ -105,6 +107,8 @@ impl CtokSize {
 pub struct BuildConfig {
     pub wiki_jsonl: PathBuf,
     pub wiki_lines: usize,
+    pub extra_ja_jsonl: Option<PathBuf>,
+    pub extra_ja_lines: usize,
     pub mozc_dict_dir: Option<PathBuf>,
     pub mozc_single_kanji_dir: Option<PathBuf>,
     pub base_16k_json: Option<PathBuf>,
@@ -119,6 +123,8 @@ impl BuildConfig {
         Self {
             wiki_jsonl: PathBuf::new(),
             wiki_lines: 400_000,
+            extra_ja_jsonl: None,
+            extra_ja_lines: 250_000,
             mozc_dict_dir: None,
             mozc_single_kanji_dir: None,
             base_16k_json: None,
@@ -199,7 +205,7 @@ pub fn harvest_english_oed_and_code(
         if s.len() < 2 || s.len() > 24 || !s.bytes().all(|b| (32..127).contains(&b)) {
             continue;
         }
-        if is_ascii_en_word(&s) && seen.insert(s.clone()) {
+        if is_ascii_code_or_en_word(&s) && seen.insert(s.clone()) {
             words.push(s);
             if words.len() >= target_count {
                 break;
@@ -361,9 +367,15 @@ pub fn build_ctok(size: CtokSize, cfg: &BuildConfig) -> Result<(), String> {
         }
     );
 
+    let extra_corpora: Vec<(&Path, usize)> = cfg
+        .extra_ja_jsonl
+        .as_deref()
+        .map(|p| vec![(p, cfg.extra_ja_lines)])
+        .unwrap_or_default();
     let (ja_merges, ja_tok_freq, pmi_texts) = train_weighted_ja_bpe(
         &cfg.wiki_jsonl,
         cfg.wiki_lines,
+        &extra_corpora,
         &base_set,
         size.ja_bpe_merges(),
         140_000,
