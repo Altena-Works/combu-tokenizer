@@ -57,25 +57,33 @@ impl CtokSize {
 
     fn ja_bpe_merges(self) -> usize {
         match self {
-            Self::K16 => 5_800,
-            Self::K32 => 13_500,
-            Self::K64 => 23_500,
+            Self::K16 => 6_600,
+            Self::K32 => 16_500,
+            Self::K64 => 37_500,
+        }
+    }
+
+    fn ja_top_k_chunks(self) -> usize {
+        match self {
+            Self::K16 => 300_000,
+            Self::K32 => 400_000,
+            Self::K64 => 450_000,
         }
     }
 
     fn kanken_budget_add(self) -> usize {
         match self {
-            Self::K16 => 200,
-            Self::K32 => 900,
-            Self::K64 => 2_000,
+            Self::K16 => 100,
+            Self::K32 => 500,
+            Self::K64 => 1_200,
         }
     }
 
     fn en_reserve(self) -> usize {
         match self {
-            Self::K16 => 3_200,
-            Self::K32 => 10_000,
-            Self::K64 => 31_700,
+            Self::K16 => 2_500,
+            Self::K32 => 7_400,
+            Self::K64 => 18_500,
         }
     }
 
@@ -378,7 +386,7 @@ pub fn build_ctok(size: CtokSize, cfg: &BuildConfig) -> Result<(), String> {
         &extra_corpora,
         &base_set,
         size.ja_bpe_merges(),
-        140_000,
+        size.ja_top_k_chunks(),
         true,
         120_000,
     )?;

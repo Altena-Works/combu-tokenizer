@@ -389,7 +389,7 @@ pub fn train_bpe_from_weighted_chunks(
         let mut merged = String::with_capacity(top.pair.0.len() + top.pair.1.len());
         merged.push_str(&top.pair.0);
         merged.push_str(&top.pair.1);
-        if vocab_set.contains(&merged) || merged.chars().count() > 10 {
+        if vocab_set.contains(&merged) || merged.chars().count() > 12 {
             pair_counts.insert(top.pair, 0);
             continue;
         }
