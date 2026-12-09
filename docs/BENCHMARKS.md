@@ -16,7 +16,7 @@ claimed for them (see [section 4](#4-gpu-vs-gpu-baselines-rapids-blockbpe)).
 
 ![CTOK Tokenizer Benchmark Suite](assets/ctok_benchmark_suite.svg)
 
-Raw data: [`results/ctok_v4_cpu_results.json`](results/ctok_v4_cpu_results.json) ·
+Raw data: [`results/ctok_v4_cpu_results.json`](results/ctok_v4_cpu_results.json), [`results/ctok_external_ja_results.json`](results/ctok_external_ja_results.json) ·
 Harnesses: [`benches/fair-bench`](../benches/fair-bench/src/main.rs), [`std_tok_bench`](../benches/fair-bench/src/bin/std_tok_bench.rs)
 
 ### Setup
@@ -26,10 +26,15 @@ Harnesses: [`benches/fair-bench`](../benches/fair-bench/src/main.rs), [`std_tok_
   The file is not redistributed. **It comes from the same Wikipedia dump family that was used
   to train the CTOK vocabularies, so it is in-domain for CTOK and may overlap training text.**
   Compression on it is therefore optimistic for CTOK.
-- Extra compression domains: 20,000 strictly held-out general/polite Japanese lines (taken after
-  the first 300,000 lines of the balanced Japanese corpus, disjoint from the 250,000 training
-  lines), *Pride and Prejudice* (Project Gutenberg, 2,509 paragraphs), and the Rust source of this
-  repository with blank and `//` lines removed (7,700+ lines).
+- External official Japanese benchmarks (zero overlap with training data; raw data in
+  [`results/ctok_external_ja_results.json`](results/ctok_external_ja_results.json)):
+  - **JGLUE `JNLI`** (`yahoojapan/JGLUE` `v1.1.0`, validation 2,434 sentence pairs, 112,977 chars / 333,463 UTF-8 bytes)
+  - **JGLUE `JSTS`** (`yahoojapan/JGLUE` `v1.1.0`, validation 1,457 sentence pairs, 68,975 chars / 203,611 UTF-8 bytes)
+  - **Google `MGSM-JA`** (`google-research/url-nlp`, test 250 math word problems, 28,917 chars / 80,793 UTF-8 bytes)
+  - **JGLUE `JCommonsenseQA`** (`yahoojapan/JGLUE` `v1.1.0`, validation 1,119 questions + 5 choices, 40,218 chars / 109,123 UTF-8 bytes)
+- Additional compression domains: `OPUS-100 en-ja` (parallel translation), `GSM8K` (English math),
+  `HumanEval` (Python), *Pride and Prejudice* (Project Gutenberg, 2,509 paragraphs), and the Rust
+  source of this repository with blank and `//` lines removed (7,700+ lines).
 - Baselines: Rust Hugging Face `tokenizers` 0.21.4 loading the published `tokenizer.json` of
   Qwen3.5-4B and Qwen2.5-3B, called as `encode_fast(text, add_special_tokens = false)`.
 - CTOK is called through the lossless `encode_v2` (IDs + `<UTF8_VEC>` codepoints). Both engines
@@ -80,17 +85,35 @@ Same JSONL reader, string extractor and shard writer for every engine; only the 
 
 At 16 threads the shared I/O and serialization dominate, so the gap shrinks relative to encode-only.
 
-### Compression (characters per token, higher = shorter sequences)
+### Compression on official external benchmarks (characters per token & UTF-8 bytes/tok, higher = shorter sequences)
 
-| Tokenizer | JA Wiki (in-domain) | JA General (held-out) | EN prose | Rust source | OPUS-100 JA | Rényi $E_{2.5}$ |
-|---|---:|---:|---:|---:|---:|---:|
-| `ctok_16k` | 1.670 (4.80 B/t) | 1.628 (4.72 B/t) | 2.750 | 1.721 | 1.593 | **0.580** |
-| `ctok_32k` | 1.907 (5.49 B/t) | 1.844 (5.34 B/t) | 3.309 | 1.895 | 1.817 | **0.566** |
-| `ctok_64k` | **2.164 (6.23 B/t)** | **2.084 (6.04 B/t)** | 3.621 | 1.997 | **2.020** | **0.550** |
-| `CALM3-65k` | 1.894 (5.45 B/t) | 1.860 (5.39 B/t) | 4.241 | 2.152 | 1.969 | 0.429 |
-| `LLM-jp-3-100k` | 1.880 (5.41 B/t) | 1.815 (5.26 B/t) | 4.311 | 2.273 | 1.960 | 0.430 |
-| `Qwen3.5-4B` | 1.614 (4.64 B/t) | 1.577 (4.57 B/t) | 4.498 | 2.571 | 1.755 | 0.392 |
-| `Qwen2.5-3B` | 1.339 (3.85 B/t) | 1.318 (3.82 B/t) | 4.491 | 2.568 | 1.457 | 0.421 |
+All Japanese benchmarks below are fetched directly from official external public releases (`yahoojapan/JGLUE v1.1.0`, `google-research/url-nlp`, `Helsinki-NLP/opus-100`) with zero overlap with CTOK's training corpus. Full 17-tokenizer data: [`results/ctok_external_ja_results.json`](results/ctok_external_ja_results.json).
+
+| Tokenizer | Vocab | JGLUE JNLI | JGLUE JSTS | Google MGSM-JA | JGLUE JCQA* | OPUS-100 JA | Rényi $E_{2.5}$ |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `ctok_16k` | 16,384 | 1.770 (5.22 B/t) | 1.778 (5.25 B/t) | 1.675 (4.68 B/t) | 1.438 (3.90 B/t) | 1.593 | **0.580** |
+| `ctok_32k` | 32,768 | 2.031 (5.99 B/t) | 2.046 (6.04 B/t) | 1.888 (5.28 B/t) | 1.598 (4.33 B/t) | 1.817 | **0.566** |
+| `ctok_64k` | 65,536 | **2.343 (6.92 B/t)** | **2.347 (6.93 B/t)** | **2.082 (5.82 B/t)** | 1.761 (4.78 B/t) | **2.020** | **0.550** |
+| `LLM-jp-3-100k` | 99,574 | 2.120 (6.26 B/t) | 2.132 (6.29 B/t) | 1.943 (5.43 B/t) | **2.189 (5.94 B/t)** | 1.960 | 0.430 |
+| `CALM3-65k` | 65,003 | 2.046 (6.04 B/t) | 2.063 (6.09 B/t) | 1.869 (5.22 B/t) | 1.742 (4.73 B/t) | 1.969 | 0.429 |
+| `Qwen3.5-4B` | 248,070 | 1.777 (5.25 B/t) | 1.781 (5.26 B/t) | 1.644 (4.59 B/t) | 1.542 (4.18 B/t) | 1.755 | 0.392 |
+| `RakutenAI-48k` | 48,000 | 1.580 (4.66 B/t) | 1.579 (4.66 B/t) | 1.587 (4.43 B/t) | 1.368 (3.71 B/t) | 1.649 | 0.417 |
+| `LFM2-65k` | 64,400 | 1.453 (4.29 B/t) | 1.454 (4.29 B/t) | 1.463 (4.09 B/t) | 1.295 (3.52 B/t) | 1.452 | 0.474 |
+| `Qwen2.5-3B` | 151,665 | 1.427 (4.21 B/t) | 1.428 (4.22 B/t) | 1.379 (3.85 B/t) | 1.164 (3.16 B/t) | 1.457 | 0.421 |
+
+*\*On `JGLUE JCQA`, questions and 5 answer choices were joined with ASCII spaces (`" "`). SentencePiece tokenizers (`LLM-jp-3-100k`) absorb `▁` + leading Japanese into a single token, whereas CTOK keeps ASCII spaces before Japanese separate (5 extra space tokens per question); even so, `ctok_64k` outperforms `CALM3-65k` and `Qwen3.5-4B`.*
+
+Other domains (English / Math / Code, `chars/tok`):
+
+| Tokenizer | Vocab | EN prose | Rust source | GSM8K Math | HumanEval Py | 1-Digit / Tok | UTF-8 1-Tok |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `ctok_16k` | 16,384 | 2.750 | 1.721 | 2.086 | 2.357 | **100%** | **100.0%** |
+| `ctok_32k` | 32,768 | 3.309 | 1.895 | 2.374 | 2.591 | **100%** | **100.0%** |
+| `ctok_64k` | 65,536 | 3.621 | 1.997 | 2.522 | 2.704 | **100%** | **100.0%** |
+| `CALM3-65k` | 65,003 | 4.241 | 2.152 | 2.770 | 3.018 | 100% | 58.8% |
+| `LLM-jp-3-100k` | 99,574 | 4.311 | 2.273 | 3.324 | 3.218 | 29.4% | 44.3% |
+| `Qwen3.5-4B` | 248,070 | 4.498 | 2.571 | 3.005 | 3.310 | 100% | 64.9% |
+| `Qwen2.5-3B` | 151,665 | 4.491 | 2.568 | 2.989 | 3.297 | 100% | 60.8% |
 
 Fixed probe phrases (all reported, token counts):
 
@@ -106,13 +129,15 @@ Fixed probe phrases (all reported, token counts):
 
 Reading these honestly:
 
-- On both in-domain Japanese Wikipedia and strictly held-out general/polite Japanese, `ctok_32k`
-  and `ctok_64k` produce **fewer** tokens than Qwen3.5-4B (`ctok_64k`: +14.4% on Wiki, +8.3% on
-  held-out general JA) with vocabularies 7.6× and 3.8× smaller; `ctok_16k` outperforms Qwen2.5-3B
-  by +12–17% with a 9.3× smaller vocabulary.
-- On English prose and source code, every CTOK size still produces more tokens than the Qwen
-  tokenizers (Rust source: 1.84–2.18 vs 2.57 chars/token), though the `ver = 4` identifier,
-  space-operator, and bracket-pair rules narrow the code gap substantially.
+- On 100% external official Japanese benchmarks (`JGLUE JNLI / JSTS`), `ctok_64k` reaches
+  **`6.92–6.93 B/tok`** (`2.34–2.35 ch/tok`), outperforming `CALM3-65k` (+14%), `LLM-jp-3-100k`
+  (+10.5% at 1.5× smaller vocab), and `Qwen3.5-4B` (+32% at 3.8× smaller vocab). It also ranks #1
+  on `Google MGSM-JA` (`2.082 ch/tok`, `5.82 B/tok`) despite enforcing 100% 1-digit-per-token.
+  `ctok_32k` outperforms `Qwen3.5-4B` across all four external Japanese sets and matches `CALM3-65k`
+  at half the vocabulary; `ctok_16k` matches `Qwen3.5-4B` on `JNLI/JSTS` with a 15× smaller vocabulary.
+- On English prose, math (`GSM8K`), and source code (`Rust`, `HumanEval`), every CTOK size produces
+  more tokens than larger multilingual tokenizers (e.g., Rust source `1.72–2.00` vs `2.57 ch/tok`),
+  reflecting its Japanese-first vocabulary budget and 1-digit-per-token constraint.
 - A `<UTF8_VEC>` token counts as one token but carries its codepoint outside the ID stream
   (one extra integer per occurrence). Its share is ≤ 0.15% here, so the effect on these totals
   is negligible, but a model must still be able to consume and, for generation, predict the codepoint.
