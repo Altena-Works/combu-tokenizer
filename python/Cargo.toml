@@ -14,7 +14,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 ctok = { path = "../crates/ctok" }
-pyo3 = { version = "0.24", features = ["extension-module", "abi3-py39"] }
+pyo3 = { version = "0.29", features = ["extension-module", "abi3-py39"] }
 rayon = "1.10"
 
 [profile.release]
