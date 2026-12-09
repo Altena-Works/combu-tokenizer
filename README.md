@@ -69,7 +69,8 @@ combu-tokenizer/
 │   ├── bench_blockbpe_gpu.cu        # BlockBPE re-implementation (baseline harness)
 │   └── bench_rapids_nvtext.py       # RAPIDS nvtext BPE (baseline harness)
 ├── benches/fair-bench/              # CPU benchmark vs Rust HF tokenizers (separate crate, not in the workspace)
-├── models/ctok_{16k,32k,64k}/       # .ctok + .glyph
+├── python/                          # Python bindings (PyO3/maturin) + Hugging Face PreTrainedTokenizer wrapper
+├── models/ctok_{16k,32k,64k}/       # .ctok + .glyph + NOTICE.md
 └── docs/
     ├── BENCHMARKS.md
     ├── CTOK_V1_RELEASE_SPEC.md
@@ -99,6 +100,37 @@ assert_eq!(tok.decode_v2(&enc), "𠮷野家で🦀"); // lossless
 
 Use `encode_v2` / `decode_v2` with the shipped models (`ver >= 4`). The IDs-only `encode` drops
 the codepoint of every `<UTF8_VEC>` token.
+
+### Python & Hugging Face (`transformers`)
+
+```sh
+pip install ./python
+# Optional: Hugging Face PreTrainedTokenizer wrapper
+pip install "./python[hf]"
+```
+
+```python
+import ctok
+
+tok = ctok.load("64k")                          # '16k' | '32k' | '64k' | path/to/model.ctok
+ids = tok.encode("日本語のテキスト")              # tiktoken / HF style int list
+text = tok.decode(ids)
+
+enc = tok.encode_v2("𠮷野家で🦀")                # lossless (preserves <UTF8_VEC> codepoints)
+assert tok.decode_v2(enc) == "𠮷野家で🦀"
+
+batch = tok.encode_batch(["文1", "文2"])         # parallel Rust Rayon (GIL released)
+out = tok(["短い", "少し長めの文です。"], padding=True)  # {"input_ids": ..., "attention_mask": ...}
+```
+
+With Hugging Face `transformers`:
+
+```python
+from ctok.hf import CtokHFTokenizer
+
+tok = CtokHFTokenizer.from_pretrained("models/ctok_64k")
+batch = tok(["日本語の文章です。", "CTOK is fast."], padding=True, return_tensors="pt")
+```
 
 ### CUDA
 

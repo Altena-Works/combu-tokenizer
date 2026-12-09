@@ -1,12 +1,16 @@
 # Rust build artifacts
 /target/
 benches/fair-bench/target/
+python/target/
 
-# Python caches
+# Python caches & native builds
 __pycache__/
 *.py[cod]
 *.egg-info/
 .venv/
+.pytest_cache/
+python/python/ctok/*.pyd
+python/python/ctok/*.so
 
 # CUDA / C++ build artifacts
 cuda/*.exe

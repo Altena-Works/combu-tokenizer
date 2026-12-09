@@ -1,0 +1,99 @@
+from pathlib import Path
+
+import pytest
+
+import ctok
+from ctok import CtokDirBasis, CtokEncoded, CtokTokenizer
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+@pytest.mark.parametrize("size,expected_v", [("16k", 16384), ("32k", 32768), ("64k", 65536)])
+def test_lineup_load_and_basic_roundtrip(size: str, expected_v: int) -> None:
+    tok = ctok.load(size)
+    assert tok.vocab_size == expected_v
+    assert len(tok) == expected_v
+    assert tok.version == 5
+    assert tok.pad_token_id == 0
+    assert tok.bos_token_id == 1
+    assert tok.eos_token_id == 3
+    assert tok.utf8_vec_token_id == 4
+
+    sample = "日本語の自然言語処理では、CTOK 64k が高い圧縮率を達成します。"
+    ids = tok.encode(sample)
+    assert len(ids) > 0
+    assert tok.decode(ids) == sample
+
+
+def test_lossless_v2_roundtrip_emoji_and_oov() -> None:
+    tok = CtokTokenizer.from_pretrained("64k")
+    cases = [
+        "𠮷野家で🦀を食べる。",
+        "家族👨‍👩‍👧‍👦とカフェ☕へ行く\r\nタブ\t区切り",
+        "が\u3099 (NFD) と 葛\U000E0100 (IVS) と \u200bZWSP",
+        "fn main() -> Result<(), Box<dyn Error>> { Ok(()) }",
+    ]
+    for text in cases:
+        enc = tok.encode_v2(text)
+        assert isinstance(enc, CtokEncoded)
+        assert tok.decode_v2(enc) == text
+
+
+def test_special_tokens_and_call_interface() -> None:
+    tok = ctok.load("64k")
+    ids = tok.encode("こんにちは", add_special_tokens=True)
+    assert ids[0] == tok.bos_token_id
+    assert ids[-1] == tok.eos_token_id
+    assert tok.decode(ids, skip_special_tokens=True) == "こんにちは"
+
+    single = tok("日本語テスト")
+    assert single["input_ids"] == tok.encode("日本語テスト")
+    assert single["attention_mask"] == [1] * len(single["input_ids"])
+
+    batch = tok(["短い", "これは少し長めの日本語テキストです。"], padding=True)
+    assert len(batch["input_ids"]) == 2
+    assert len(batch["input_ids"][0]) == len(batch["input_ids"][1])
+    assert sum(batch["attention_mask"][0]) < len(batch["input_ids"][0])
+    assert all(m == 1 for m in batch["attention_mask"][1])
+
+
+def test_parallel_batch_matches_single() -> None:
+    tok = ctok.load("32k")
+    texts = [
+        "東京都渋谷区で会議があります。",
+        "Rust + CUDA で高速に動作します。",
+        "𠮷野家で🦀を食べる。",
+        "",
+    ]
+    batch_ids = tok.encode_batch(texts)
+    assert batch_ids == [tok.encode(t) for t in texts]
+    assert tok.decode_batch(batch_ids[:2]) == texts[:2]
+
+    batch_v2 = tok.encode_v2_batch(texts)
+    assert [tok.decode_v2(e) for e in batch_v2] == texts
+
+
+def test_vocab_and_tokenize() -> None:
+    tok = ctok.load("64k")
+    pieces = tok.tokenize("日本のmeetingで🦀を処理します。")
+    assert "".join(pieces) == "日本のmeetingで🦀を処理します。"
+    assert tok.id_to_piece(tok.pad_token_id) == "[PAD]"
+    assert tok.piece_to_id("[PAD]") == tok.pad_token_id
+    assert tok.id_to_piece(tok.utf8_vec_token_id) == "<UTF8_VEC>"
+    vocab = tok.get_vocab()
+    assert len(vocab) == tok.vocab_size
+
+
+def test_from_bytes_and_dir_basis() -> None:
+    ctok_path = REPO_ROOT / "models" / "ctok_16k" / "ctok_16k.ctok"
+    glyph_path = REPO_ROOT / "models" / "ctok_16k" / "ctok_16k.glyph"
+
+    tok_bytes = CtokTokenizer.from_bytes(ctok_path.read_bytes())
+    assert tok_bytes.vocab_size == 16384
+    assert tok_bytes.decode(tok_bytes.encode("テスト")) == "テスト"
+
+    basis = CtokDirBasis(str(glyph_path))
+    assert basis.vocab_size == 16384
+    assert basis.dim == 32
+    vec = basis.token_dir_vec(100)
+    assert len(vec) == 32

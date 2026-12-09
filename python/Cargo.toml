@@ -1,0 +1,23 @@
+[package]
+name = "ctok-py"
+version = "1.0.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Python bindings (PyO3) for the CTOK Japanese-first tokenizer"
+publish = false
+
+[workspace]
+
+[lib]
+name = "_ctok"
+crate-type = ["cdylib"]
+
+[dependencies]
+ctok = { path = "../crates/ctok" }
+pyo3 = { version = "0.24", features = ["extension-module", "abi3-py39"] }
+rayon = "1.10"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1

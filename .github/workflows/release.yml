@@ -75,8 +75,28 @@ jobs:
           name: models
           path: ctok-models-*.tar.gz
 
+  build-wheels:
+    name: wheel (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --upgrade pip maturin
+      - run: maturin build --release --manifest-path python/Cargo.toml --out wheels
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wheels-${{ matrix.os }}
+          path: wheels/*.whl
+
   publish-release:
-    needs: [build-binaries, package-models]
+    needs: [build-binaries, build-wheels, package-models]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
