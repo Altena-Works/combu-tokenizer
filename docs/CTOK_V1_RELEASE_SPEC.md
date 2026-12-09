@@ -64,16 +64,16 @@ distributed, so retraining reproduces the procedure, not bit-identical files.
 
 ## 3. File formats (little-endian)
 
-### `.ctok` (`ver = 4`)
+### `.ctok` (`ver = 5`, DP + SuperToken; `ver = 4` BPE also supported)
 
 | Field | Type |
 |---|---|
 | magic `"CTOK"` | 4 bytes |
 | `ver`, `V`, `pad_id`, `bos_id`, `rev_bos_id`, `eos_id` | 6 × u32 |
-| `utf8_vec_id`, `flags` (bit 0: whole-chunk table valid) | 2 × u32 |
+| `utf8_vec_id`, `flags` (bit 0: piece table valid, bit 1: DP mode) | 2 × u32 |
 | vocabulary offsets | (`V` + 1) × u32 |
 | vocabulary byte length, then UTF-8 bytes of all pieces | u32 + bytes |
-| `n_merges` (must be < 65,535), then `n_merges` × (`a`, `b`, `ab`) | u32 + 3 × u16 each; rank = position |
+| `n_merges` (`0` for `ver = 5` DP models; `< 65,535` for `ver = 4` BPE), then `n_merges` × (`a`, `b`, `ab`) | u32 + 3 × u16 each |
 
 `ver = 1..=3` replace `utf8_vec_id` / `flags` with a 256 × u16 byte-fallback table.
 
@@ -85,18 +85,19 @@ magic `"KGLY"`, `ver = 1`, `V`, `dim = 32` (u32 each), then `V × dim` f32 row-m
 
 ## 4. Encoding semantics
 
-- `encode_v2` / `decode_v2` (use these for `ver = 4`): every codepoint that is not a vocabulary
-  character becomes one `<UTF8_VEC>` token, and its codepoint is appended to `utf8_codepoints`.
-  The pair `(ids, utf8_codepoints)` decodes losslessly. No Unicode normalization is applied.
-  Both `pack_corpus_ctok` (writing `packed_utf8_cps.u32` and `packed_utf8_block_offs.u64`) and
-  `CtokCudaEngine::encode_batch_v2` preserve this lossless side channel.
-- `encode` returns IDs only; for `ver = 4` it drops the `<UTF8_VEC>` codepoints and is therefore
+- `encode_v2` / `decode_v2` (use these for all shipped models, `ver >= 4`): every codepoint that
+  is not a vocabulary character becomes one `<UTF8_VEC>` token, and its codepoint is appended to
+  `utf8_codepoints`. The pair `(ids, utf8_codepoints)` decodes losslessly. No Unicode normalization
+  is applied. Both `pack_corpus_ctok` (writing `packed_utf8_cps.u32` and
+  `packed_utf8_block_offs.u64`) and `CtokCudaEngine::encode_batch_v2` preserve this lossless side
+  channel.
+- `encode` returns IDs only; for `ver >= 4` it drops the `<UTF8_VEC>` codepoints and is therefore
   lossy on out-of-vocabulary characters.
 - No special tokens are added by either call.
 
-### Pretokenizer (`ver = 4`, zero-regex FSM)
+### Pretokenizer (`ver = 5`, zero-regex FSM)
 
-Identical rules are implemented in Rust (`pretokenize_v4_next`) and CUDA (`pretok_next_chunk`).
+Identical rules are implemented in Rust (`pretokenize_v5_next`) and CUDA (`pretok_v5_next_chunk`).
 
 ASCII bytes:
 
@@ -118,17 +119,19 @@ Non-ASCII codepoints:
 8. Digits (incl. full-width) and listed punctuation/symbols: one codepoint per chunk.
 9. Non-ASCII whitespace runs (≤ 8 codepoints).
 10. Japanese-script runs (hiragana, katakana incl. half-width, CJK incl. Ext-A..Ext-H range up to
-    U+323AF, compatibility ideographs, `ー 々 〆 ヵ ヶ ヽ ヾ ゝ ゞ`) of ≤ 32 codepoints.
+    U+323AF, compatibility ideographs, `ー 々 〆 ヵ ヶ ヽ ヾ ゝ ゞ`) of ≤ 32 codepoints; in `ver = 5`,
+    a trailing Japanese punctuation mark (`、 。 ！ ？ ・ 「 」 『 』 （ ）`) attaches to the run
+    when room remains within the 32-codepoint cap.
 11. Anything else: one codepoint per chunk.
 
-Consequence: every chunk has at most 32 initial tokens, which bounds per-chunk BPE work on CPU and
-lets one CUDA warp process one chunk.
+Consequence: every chunk has at most 32 codepoints, which bounds per-chunk Minimum-Token DP work on
+CPU (`O(L²)` with `L ≤ 32`) and lets one CUDA warp process one chunk (`ctok_dp_chunk_kernel`).
 
 ## 5. Release properties and how they are verified
 
 | Property | Verification | Where |
 |---|---|---|
-| Models load; `ver = 4`, `V`, special IDs, `flags` as above; roundtrip on mixed samples; `KGLY` shape | `cargo test --workspace` (`test_bundled_ctok_16k_32k_64k_lineup`) | CI |
+| Models load; `ver = 5`, `V`, special IDs, `flags = 3` as above; roundtrip on mixed samples; `KGLY` shape | `cargo test --workspace` (`test_bundled_ctok_16k_32k_64k_lineup`) | CI |
 | `cargo clippy -D warnings`, `cargo fmt --check` clean; no external crates | CI | CI |
 | Lossless roundtrip on 100k JA sentences + 8 adversarial Unicode cases | `benches/fair-bench` | [`BENCHMARKS.md` §1](BENCHMARKS.md) |
 | JIS coverage numbers in §2 | Direct check of single-codepoint vocabulary entries against the bundled lists | this document |
@@ -142,4 +145,4 @@ Not verified / out of scope for this release:
 - `KGLY` glyph features are rasterized with Win32 GDI on Windows. On other platforms `ctok glyph` /
   `ctok train` fall back to deterministic structural Unicode-block bitmaps (differing from the
   GDI-rasterized `.glyph` files shipped in `models/`).
-- No GPU-vs-GPU comparison against other tokenizers has been run for the `ver = 4` models.
+- No GPU-vs-GPU comparison against other tokenizers has been run for the published models.

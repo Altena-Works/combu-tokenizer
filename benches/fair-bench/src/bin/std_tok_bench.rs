@@ -187,8 +187,8 @@ fn main() {
         digit_tests.push((format!("{d}"), 1));
     }
     for &n in &[
-        12, 42, 99, 100, 256, 384, 512, 768, 999, 1024, 1984, 2025, 2026, 4096, 8192, 16384,
-        32768, 65536, 100000, 123456, 987654, 1048576, 12345678, 87654321,
+        12, 42, 99, 100, 256, 384, 512, 768, 999, 1024, 1984, 2025, 2026, 4096, 8192, 16384, 32768,
+        65536, 100000, 123456, 987654, 1048576, 12345678, 87654321,
     ] {
         let s = n.to_string();
         let expected_digits = s.len();
@@ -206,9 +206,19 @@ fn main() {
     .collect();
 
     // Perturbation test: first 500 lines of ja_heldout
-    let pert_clean: Vec<&str> = ja_heldout_lines.iter().take(500).map(|s| s.as_str()).collect();
-    let pert_nfd: Vec<String> = pert_clean.iter().map(|s| decompose_dakuten_nfd(s)).collect();
-    let pert_fw: Vec<String> = pert_clean.iter().map(|s| to_fullwidth_ascii_digits(s)).collect();
+    let pert_clean: Vec<&str> = ja_heldout_lines
+        .iter()
+        .take(500)
+        .map(|s| s.as_str())
+        .collect();
+    let pert_nfd: Vec<String> = pert_clean
+        .iter()
+        .map(|s| decompose_dakuten_nfd(s))
+        .collect();
+    let pert_fw: Vec<String> = pert_clean
+        .iter()
+        .map(|s| to_fullwidth_ascii_digits(s))
+        .collect();
 
     // English words for PCW (first 20,000 whitespace words of Pride & Prejudice)
     let en_words: Vec<String> = en_prose_lines
@@ -237,7 +247,8 @@ fn main() {
         let v = eng.vocab_size();
 
         // 1. OPUS-100 Parity
-        let (mut ja_toks, mut ja_chars, mut en_toks, mut en_chars) = (0usize, 0usize, 0usize, 0usize);
+        let (mut ja_toks, mut ja_chars, mut en_toks, mut en_chars) =
+            (0usize, 0usize, 0usize, 0usize);
         for (je, ee) in opus_ja_lines.iter().zip(opus_en_lines.iter()) {
             ja_toks += eng.encode_ids(je).len();
             ja_chars += je.chars().count();

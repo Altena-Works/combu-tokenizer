@@ -11,6 +11,11 @@ Rust implementation and a bit-identical CUDA implementation, shipped in three vo
 - Single-token coverage of JIS level 1–2 kanji (16k) or level 1–3 kanji (32k, 64k), 100% 1-digit/token consistency, and 100% UTF-8 character integrity.
 - Optional 32-dimensional per-token direction basis (`.glyph`, format `KGLY`).
 
+> **Intended use:** CTOK is designed for **new Japanese/bilingual LLM pretraining, edge/IME models,
+> and high-throughput corpus preprocessing** (it is not a drop-in tokenizer replacement for existing
+> pretrained weights such as Qwen). See [`models/NOTICE.md`](models/NOTICE.md) for vocabulary data
+> provenance and [`CHANGELOG.md`](CHANGELOG.md) for release notes.
+
 ## Models
 
 | Model | Vocab | `.ctok` | `.glyph` | Single-token kanji coverage |
@@ -92,8 +97,8 @@ let enc = tok.encode_v2("𠮷野家で🦀");      // ids + <UTF8_VEC> codepoint
 assert_eq!(tok.decode_v2(&enc), "𠮷野家で🦀"); // lossless
 ```
 
-Use `encode_v2` / `decode_v2` with `ver = 4` models. The IDs-only `encode` drops the codepoint of
-every `<UTF8_VEC>` token.
+Use `encode_v2` / `decode_v2` with the shipped models (`ver >= 4`). The IDs-only `encode` drops
+the codepoint of every `<UTF8_VEC>` token.
 
 ### CUDA
 

@@ -157,12 +157,12 @@ Reading these honestly:
 | Japanese prose | 126 µs (15.4 ns/ch) | 184 µs (22.5 ns/ch) | 138 µs (16.9 ns/ch) | 3076 µs (375.5 ns/ch) | 3001 µs (366.3 ns/ch) |
 | `あいうえお` repeated | 56 µs (6.8 ns/ch) | 54 µs (6.6 ns/ch) | 57 µs (6.9 ns/ch) | 2999 µs (366.0 ns/ch) | 2875 µs (351.0 ns/ch) |
 
-The `ver = 4` pretokenizer caps every chunk at 32 characters, so BPE work per chunk is bounded
+The pretokenizer caps every chunk at 32 codepoints, so per-chunk Minimum-Token DP work is bounded
 and cost grows linearly with input length.
 
 ### Fairness notes and known limitations of the CPU comparison
 
-- **No same-vocabulary control exists for the `ver = 4` models.** `<UTF8_VEC>` has no equivalent in
+- **No same-vocabulary control exists for the published models.** `<UTF8_VEC>` has no equivalent in
   Hugging Face `tokenizers`, so the Qwen rows compare different vocabularies *and* different
   pipelines (Qwen applies NFC normalization and a regex pre-tokenizer; CTOK does neither). Speed
   ratios between the rows mix engine efficiency with tokenizer design and should be read that way.
@@ -185,9 +185,9 @@ Harness: `target/cuda/ctok_cuda_bench` built from [`cuda/ctok_cuda.cu`](../cuda/
 
 | Mode | Included | Excluded |
 |---|---|---|
-| **ordered E2E** (headline) | pinned H2D of text + line offsets; line-ordered pretokenization; Warp-BPE; on-GPU compaction to a dense token array + per-line token offsets; **D2H of all tokens and offsets**; two 4-byte readbacks the host needs to size launches/copies | device allocation (done in warm-up), copying the caller's pageable buffer into pinned memory |
+| **ordered E2E** (headline) | pinned H2D of text + line offsets; line-ordered pretokenization; Warp Minimum-Token DP (`ctok_dp_chunk_kernel`); on-GPU compaction to a dense token array + per-line token offsets; **D2H of all tokens and offsets**; two 4-byte readbacks the host needs to size launches/copies | device allocation (done in warm-up), copying the caller's pageable buffer into pinned memory |
 | ordered GPU-resident | everything above except the H2D/D2H of bulk data | same as above |
-| unordered kernels | `atomicAdd` chunk placement + Warp-BPE into padded per-chunk slots | ordering, compaction, all transfers — **not a usable token stream**, reported only as a kernel reference |
+| unordered kernels | `atomicAdd` chunk placement + Warp Minimum-Token DP into padded per-chunk slots | ordering, compaction, all transfers — **not a usable token stream**, reported only as a kernel reference |
 
 The ordered pipeline is the same code path as the public `ctok_cuda_encode_batch` API. For every
 row below, the tokens returned by the last timed E2E iteration were compared with the CPU
@@ -221,8 +221,8 @@ Notes:
   **1,024 B shared memory** (initial tokens are staged in shared memory, so the BPE is not purely
   register-resident); ordered pretokenizer kernels 25 registers, 0 B spill.
 - The CPU↔GPU parity statement covers the inputs listed above, not every possible input.
-  Exact GPU encoding requires every pretokenized chunk to fit 32 initial tokens; this always holds
-  for `ver = 4` and is checked at run time (`ctok_cuda_encode_batch` returns `-10` otherwise, which
+  Exact GPU encoding requires every pretokenized chunk to fit 32 codepoints; this always holds
+  for `ver >= 4` and is checked at run time (`ctok_cuda_encode_batch` returns `-10` otherwise, which
   can only happen with legacy `ver <= 3` files).
 
 ---
@@ -235,7 +235,7 @@ entries stay in L1/L2 and the branch predictor is fully trained. On the machine 
 277–307 MiB/s, while a single pass over 20,000 real corpus lines (`--corpus`) gives
 83–101 MiB/s — about 3× lower. Quote the `--corpus` figure or section 1, never the hot loop.
 
-The `ver = 4` whole-chunk table is a static vocabulary lookup built at load time; it does not
+The static vocabulary piece-lookup table is built at load time; it does not
 memoize earlier inputs, so repeating the same text does not create an extra software-cache effect
 beyond the hardware caches described above.
 
@@ -243,7 +243,7 @@ beyond the hardware caches described above.
 
 ## 4. GPU-vs-GPU baselines (RAPIDS, BlockBPE)
 
-**Not re-measured for the published `ver = 4` models.** The only existing GPU-vs-GPU numbers are
+**Not re-measured for the published models.** The only existing GPU-vs-GPU numbers are
 the legacy ones in section 5.2, and they should not be used to claim a speedup for the current
 lineup. The baseline harnesses are kept so the comparison can be redone:
 

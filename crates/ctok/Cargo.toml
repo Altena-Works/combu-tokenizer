@@ -4,9 +4,11 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
 readme.workspace = true
 keywords.workspace = true
-description = "Dependency-free (std-only) BPE tokenizer for the CTOK .ctok format: zero-regex pretokenizer, lossless <UTF8_VEC> fallback, optional 32-dim KGLY basis"
+description = "Dependency-free (std-only) Japanese-first Picky-SuperToken + Minimum-Token DP tokenizer for the CTOK .ctok format: zero-regex pretokenizer, lossless <UTF8_VEC> fallback, optional 32-dim KGLY basis"
 categories = ["text-processing", "encoding"]
 
 [dependencies]

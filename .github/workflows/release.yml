@@ -1,0 +1,95 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-binaries:
+    name: build (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            ext: ''
+            archive: tar.gz
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            ext: '.exe'
+            archive: zip
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - run: cargo build --release --workspace --locked --target ${{ matrix.target }}
+      - name: Package release archive (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          stage="ctok-${GITHUB_REF_NAME}-${{ matrix.target }}"
+          mkdir -p "$stage"
+          cp "target/${{ matrix.target }}/release/ctok" "$stage/"
+          cp "target/${{ matrix.target }}/release/pack_corpus_ctok" "$stage/"
+          cp "target/${{ matrix.target }}/release/bench_ctok" "$stage/"
+          cp LICENSE README.md CHANGELOG.md "$stage/"
+          tar -czf "${stage}.tar.gz" "$stage"
+      - name: Package release archive (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $stage = "ctok-$env:GITHUB_REF_NAME-${{ matrix.target }}"
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item "target\${{ matrix.target }}\release\ctok.exe" $stage
+          Copy-Item "target\${{ matrix.target }}\release\pack_corpus_ctok.exe" $stage
+          Copy-Item "target\${{ matrix.target }}\release\bench_ctok.exe" $stage
+          Copy-Item LICENSE, README.md, CHANGELOG.md $stage
+          Compress-Archive -Path $stage -DestinationPath "$stage.zip" -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: binaries-${{ matrix.target }}
+          path: |
+            ctok-*.tar.gz
+            ctok-*.zip
+
+  package-models:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Package prebuilt models
+        shell: bash
+        run: |
+          stage="ctok-models-${GITHUB_REF_NAME}"
+          mkdir -p "$stage"
+          cp -r models/ctok_16k models/ctok_32k models/ctok_64k models/NOTICE.md "$stage/"
+          tar -czf "${stage}.tar.gz" "$stage"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: models
+          path: ctok-models-*.tar.gz
+
+  publish-release:
+    needs: [build-binaries, package-models]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Generate SHA256SUMS
+        shell: bash
+        run: |
+          cd dist
+          sha256sum * > SHA256SUMS.txt
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: dist/*
