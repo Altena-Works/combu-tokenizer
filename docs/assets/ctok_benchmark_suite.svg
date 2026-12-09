@@ -139,11 +139,11 @@
 <rect x="1182.8" y="183.2" width="8" height="8" fill="#4A7FD4" stroke="#2F5FA8" stroke-width="1.3" rx="0"/>
 <text x="1195.8" y="191.2" text-anchor="start" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.0" font-weight="600" fill="#2F5FA8">ctok_64k (2.35)</text>
 <rect x="1181.7" y="225.1" width="8" height="8" fill="#E58343" stroke="#E58343" stroke-width="1.3" rx="0"/>
-<text x="1176.7" y="242.1" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.0" font-weight="600" fill="#1A1A1A">CALM3-65k (2.05)</text>
+<text x="1194.7" y="241.1" text-anchor="start" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.0" font-weight="600" fill="#C46224">CALM3-65k (2.05)</text>
 <rect x="1242.1" y="215.7" width="6.0" height="6.0" fill="#FFFFFF" stroke="#636363" stroke-width="1.3" rx="0"/>
 <text x="1254.1" y="221.7" text-anchor="start" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.0" font-weight="400" fill="#636363">LLM-jp-3 (2.13)</text>
 <rect x="1368.1" y="264.7" width="8" height="8" fill="#E58343" stroke="#E58343" stroke-width="1.3" rx="0"/>
-<text x="1363.1" y="261.7" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.0" font-weight="600" fill="#1A1A1A">Qwen3.5-4B (1.78)</text>
+<text x="1363.1" y="261.7" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.0" font-weight="600" fill="#C46224">Qwen3.5-4B (1.78)</text>
 <rect x="1370.2" y="295.3" width="6.0" height="6.0" fill="#FFFFFF" stroke="#636363" stroke-width="1.3" rx="0"/>
 <text x="1364.2" y="310.3" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.0" font-weight="400" fill="#636363">BGE-M3 (1.57)</text>
 <rect x="1140.5" y="294.5" width="6.0" height="6.0" fill="#FFFFFF" stroke="#636363" stroke-width="1.3" rx="0"/>
@@ -180,9 +180,9 @@
 <text x="284" y="585" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.5" fill="#1A1A1A">ctok_64k</text>
 <rect x="378" y="576" width="10" height="10" fill="#E58343" rx="0"/>
 <text x="392" y="585" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.5" fill="#1A1A1A">CALM3-65k</text>
-<rect x="486" y="576" width="10" height="10" fill="#7E6BC4" rx="0"/>
+<rect x="486" y="576" width="10" height="10" fill="#8C8C8C" rx="0"/>
 <text x="500" y="585" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.5" fill="#636363">LFM2-65k</text>
-<rect x="594" y="576" width="10" height="10" fill="#B8B8B8" rx="0"/>
+<rect x="594" y="576" width="10" height="10" fill="#C8C8C8" rx="0"/>
 <text x="608" y="585" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.5" fill="#636363">LLM-jp-3</text>
 <line x1="90" y1="862.0" x2="706" y2="862.0" stroke="#ECECEC" stroke-width="1"/>
 <text x="82" y="865.5" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.5" fill="#636363">0.0</text>
@@ -200,8 +200,8 @@
 <rect x="120.8" y="718.8" width="13.5" height="143.2" fill="#4A7FD4" rx="0"/>
 <rect x="136.8" y="697.2" width="13.5" height="164.8" fill="#2F5FA8" rx="0"/>
 <rect x="152.8" y="717.7" width="13.5" height="144.3" fill="#E58343" rx="0"/>
-<rect x="168.8" y="759.8" width="13.5" height="102.2" fill="#7E6BC4" rx="0"/>
-<rect x="184.8" y="712.6" width="13.5" height="149.4" fill="#B8B8B8" rx="0"/>
+<rect x="168.8" y="759.8" width="13.5" height="102.2" fill="#8C8C8C" rx="0"/>
+<rect x="184.8" y="712.6" width="13.5" height="149.4" fill="#C8C8C8" rx="0"/>
 <text x="149.3" y="693.2" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="8.5" font-weight="600" fill="#2F5FA8">2.35</text>
 <text x="153.8" y="713.7" text-anchor="start" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="8.5" font-weight="600" fill="#E58343">2.05</text>
 <text x="274.8" y="880" text-anchor="middle" font-family="'Segoe UI', 'Meiryo UI', 'Noto Sans JP', sans-serif" font-size="10.5" font-weight="500" fill="#1A1A1A">MGSM-JA</text>
@@ -209,8 +209,8 @@
 <rect x="244.1" y="729.3" width="13.5" height="132.7" fill="#4A7FD4" rx="0"/>
 <rect x="260.1" y="715.7" width="13.5" height="146.3" fill="#2F5FA8" rx="0"/>
 <rect x="276.1" y="730.7" width="13.5" height="131.3" fill="#E58343" rx="0"/>
-<rect x="292.1" y="759.2" width="13.5" height="102.8" fill="#7E6BC4" rx="0"/>
-<rect x="308.1" y="725.5" width="13.5" height="136.5" fill="#B8B8B8" rx="0"/>
+<rect x="292.1" y="759.2" width="13.5" height="102.8" fill="#8C8C8C" rx="0"/>
+<rect x="308.1" y="725.5" width="13.5" height="136.5" fill="#C8C8C8" rx="0"/>
 <text x="272.6" y="711.7" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="8.5" font-weight="600" fill="#2F5FA8">2.08</text>
 <text x="277.1" y="726.7" text-anchor="start" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="8.5" font-weight="600" fill="#E58343">1.87</text>
 <text x="398.0" y="880" text-anchor="middle" font-family="'Segoe UI', 'Meiryo UI', 'Noto Sans JP', sans-serif" font-size="10.5" font-weight="500" fill="#1A1A1A">OPUS-100 JA</text>
@@ -218,8 +218,8 @@
 <rect x="367.2" y="734.3" width="13.5" height="127.7" fill="#4A7FD4" rx="0"/>
 <rect x="383.2" y="720.1" width="13.5" height="141.9" fill="#2F5FA8" rx="0"/>
 <rect x="399.2" y="723.6" width="13.5" height="138.4" fill="#E58343" rx="0"/>
-<rect x="415.2" y="760.0" width="13.5" height="102.0" fill="#7E6BC4" rx="0"/>
-<rect x="431.2" y="724.3" width="13.5" height="137.7" fill="#B8B8B8" rx="0"/>
+<rect x="415.2" y="760.0" width="13.5" height="102.0" fill="#8C8C8C" rx="0"/>
+<rect x="431.2" y="724.3" width="13.5" height="137.7" fill="#C8C8C8" rx="0"/>
 <text x="395.8" y="716.1" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="8.5" font-weight="600" fill="#2F5FA8">2.02</text>
 <text x="400.2" y="719.6" text-anchor="start" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="8.5" font-weight="600" fill="#E58343">1.97</text>
 <text x="521.2" y="880" text-anchor="middle" font-family="'Segoe UI', 'Meiryo UI', 'Noto Sans JP', sans-serif" font-size="10.5" font-weight="500" fill="#1A1A1A">GSM8K Math</text>
@@ -227,8 +227,8 @@
 <rect x="490.5" y="695.2" width="13.5" height="166.8" fill="#4A7FD4" rx="0"/>
 <rect x="506.5" y="684.8" width="13.5" height="177.2" fill="#2F5FA8" rx="0"/>
 <rect x="522.5" y="667.4" width="13.5" height="194.6" fill="#E58343" rx="0"/>
-<rect x="538.5" y="634.0" width="13.5" height="228.0" fill="#7E6BC4" rx="0"/>
-<rect x="554.5" y="628.4" width="13.5" height="233.6" fill="#B8B8B8" rx="0"/>
+<rect x="538.5" y="634.0" width="13.5" height="228.0" fill="#8C8C8C" rx="0"/>
+<rect x="554.5" y="628.4" width="13.5" height="233.6" fill="#C8C8C8" rx="0"/>
 <text x="519.0" y="680.8" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="8.5" font-weight="600" fill="#2F5FA8">2.52</text>
 <text x="535.0" y="663.4" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="8.5" font-weight="600" fill="#E58343">2.77</text>
 <text x="644.4" y="880" text-anchor="middle" font-family="'Segoe UI', 'Meiryo UI', 'Noto Sans JP', sans-serif" font-size="10.5" font-weight="500" fill="#1A1A1A">HumanEval Py</text>
@@ -236,8 +236,8 @@
 <rect x="613.6" y="679.9" width="13.5" height="182.1" fill="#4A7FD4" rx="0"/>
 <rect x="629.6" y="672.0" width="13.5" height="190.0" fill="#2F5FA8" rx="0"/>
 <rect x="645.6" y="649.9" width="13.5" height="212.1" fill="#E58343" rx="0"/>
-<rect x="661.6" y="638.5" width="13.5" height="223.5" fill="#7E6BC4" rx="0"/>
-<rect x="677.6" y="635.9" width="13.5" height="226.1" fill="#B8B8B8" rx="0"/>
+<rect x="661.6" y="638.5" width="13.5" height="223.5" fill="#8C8C8C" rx="0"/>
+<rect x="677.6" y="635.9" width="13.5" height="226.1" fill="#C8C8C8" rx="0"/>
 <text x="642.1" y="668.0" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="8.5" font-weight="600" fill="#2F5FA8">2.70</text>
 <text x="658.1" y="645.9" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="8.5" font-weight="600" fill="#E58343">3.02</text>
 <rect x="752" y="524" width="692" height="380" fill="#FFFFFF" stroke="#DCDCDC" stroke-width="1" rx="0"/>
