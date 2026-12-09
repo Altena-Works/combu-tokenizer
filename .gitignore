@@ -11,6 +11,7 @@ __pycache__/
 .pytest_cache/
 python/python/ctok/*.pyd
 python/python/ctok/*.so
+python/python/ctok/*.pdb
 
 # CUDA / C++ build artifacts
 cuda/*.exe
