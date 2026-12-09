@@ -1,0 +1,28 @@
+# Rust build artifacts
+/target/
+benches/fair-bench/target/
+
+# Python caches
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+
+# CUDA / C++ build artifacts
+cuda/*.exe
+cuda/*.obj
+cuda/*.exp
+cuda/*.lib
+cuda/*.pdb
+cuda/*.o
+cuda/*.out
+cuda/ctok_cuda_bench
+cuda/bench_blockbpe_gpu
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.vscode/
+.idea/

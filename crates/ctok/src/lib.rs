@@ -1,0 +1,1420 @@
+//! `ctok`: Zero-dependency Pure-Rust BPE Tokenizer (`CTOK` v1/v2 64K & JA prototypes).
+//!
+//! Supports all CTOK binary formats (`ver = 1..=4`):
+//! - `ver = 1` (`CTOK-JA-v1`): Script-boundary pretokenizer + `<0x00>..<0xFF>` UTF-8 ByteFallback
+//! - `ver = 2` (`CTOK-JA-v2`): Punctuation-isolated `Combu-SuperBPE` (16k-JIS2)
+//! - `ver = 3` (`CTOK v1 64K`): Unified bilingual JA+EN+Code zero-regex FSM (`V = 65,536`)
+//! - `ver = 4` (`CTOK v2 64K`): 0-ghost BPE + single-vector `<UTF8_VEC>` + O(1) whole-chunk cache + 32-dim semantic manifold (`KGLY`)
+//! - O(1) open-addressed flat `u64` BPE merge lookup (`< 1.5 ms` load, `~1-2 us/sentence` encode, 100% lossless roundtrip).
+
+use std::collections::HashMap;
+use std::path::Path;
+
+/// Alias for [`CombuTok`] when used as a standalone crate.
+pub type CtokTokenizer = CombuTok;
+
+pub struct CombuTok {
+    /// `1` = `CTOK-JA-v1` (script-isolated 12k), `2` = `CTOK-JA-v2` (punct-isolated 16k-JIS2),
+    /// `3` = `CTOK v1 64K` (`ver=3`, unified bilingual JA+EN+Code zero-regex FSM),
+    /// `4` = `CTOK v2 64K` (`ver=4`, 0-ghost BPE + single-vector `<UTF8_VEC>` + O(1) whole-chunk cache + semantic manifold).
+    pub version: u32,
+    pub vocab_size: usize,
+    pub pad_id: usize,
+    pub bos_id: usize,
+    pub rev_bos_id: usize,
+    pub eos_id: usize,
+    /// `CTOK v2` (`ver=4`) single-vector UTF-8 codepoint token ID (`u16::MAX` for `ver <= 3`).
+    pub utf8_vec_id: u16,
+    pub flags: u32,
+    pub byte_to_tok: [u16; 256],
+    vocab_offsets: Vec<u32>,
+    vocab_bytes: Vec<u8>,
+    ascii_to_tok: [u16; 128],
+    /// O(1) flat BMP lookup table (`U+0000..=U+FFFF`, 128 KB L2-resident, zero SipHash on all Japanese chars!)
+    bmp_to_tok: Vec<u16>,
+    /// Rare non-BMP (`>= U+10000`, e.g. `𠮷`, `𩸽`) single-char lookup table.
+    smp_to_tok: HashMap<char, u16>,
+    /// Precomputed reverse byte-fallback lookup (`u16::MAX` = not a byte fallback; avoids 128 KB stack init per `decode()`).
+    tok_to_byte: Vec<u16>,
+    merge_table: Vec<u64>,
+    merge_mask: usize,
+    merge_shift: u32,
+    /// `CTOK v2` (`ver=4`, 0-ghost invariant) O(1) whole-chunk direct lookup table:
+    /// packs `(hash32 as u64) | ((tid as u64) << 32)` with exact byte-slice verification against `vocab_bytes`.
+    chunk_table: Vec<u64>,
+    chunk_mask: usize,
+}
+
+/// Lossless `CTOK v2` encoded sequence:
+/// - Regular vocabulary tokens appear in `ids` (`!= utf8_vec_id`).
+/// - Out-of-vocabulary Unicode codepoints appear as a SINGLE `utf8_vec_id` token in `ids`,
+///   with their exact 1..4 UTF-8 bytes stored in `utf8_payloads` / `utf8_lens` (zero `mod 3` drift, 100% reversible!).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CtokV2Encoded {
+    pub ids: Vec<u16>,
+    /// Exact Unicode codepoint for each `<UTF8_VEC>` occurrence (in order of appearance in `ids`).
+    pub utf8_codepoints: Vec<u32>,
+}
+
+/// Loaded `KGLY` / `CTOK v2` 32-dim Semantic-Directional Manifold (`V x 32` FP32).
+#[derive(Clone, Debug)]
+pub struct CtokDirBasis {
+    pub vocab_size: usize,
+    pub dim: usize,
+    pub basis: Vec<f32>,
+}
+
+impl CtokDirBasis {
+    pub fn load<P: AsRef<Path>>(path: P) -> Result<Self, String> {
+        let raw = std::fs::read(path.as_ref())
+            .map_err(|e| format!("failed to read KGLY {}: {e}", path.as_ref().display()))?;
+        if raw.len() < 16 || &raw[0..4] != b"KGLY" {
+            return Err("invalid KGLY magic".into());
+        }
+        let ver = u32::from_le_bytes(raw[4..8].try_into().unwrap());
+        if ver != 1 {
+            return Err(format!("unsupported KGLY version {ver}"));
+        }
+        let vocab_size = u32::from_le_bytes(raw[8..12].try_into().unwrap()) as usize;
+        let dim = u32::from_le_bytes(raw[12..16].try_into().unwrap()) as usize;
+        let expected = 16 + vocab_size * dim * 4;
+        if raw.len() != expected {
+            return Err(format!("KGLY size mismatch: got {}, expected {expected}", raw.len()));
+        }
+        let mut basis = Vec::with_capacity(vocab_size * dim);
+        for ch in raw[16..].chunks_exact(4) {
+            basis.push(f32::from_le_bytes([ch[0], ch[1], ch[2], ch[3]]));
+        }
+        Ok(Self { vocab_size, dim, basis })
+    }
+
+    /// Returns the unified 32-dim semantic/structural direction vector for ANY discrete token OR `<UTF8_VEC>` codepoint!
+    #[inline]
+    pub fn token_dir_vec(&self, tid: u16, utf8_vec_id: u16, utf8_cp: Option<u32>) -> [f32; 32] {
+        if tid == utf8_vec_id {
+            if let Some(cp) = utf8_cp {
+                return utf8_codepoint_to_vec(cp);
+            }
+        }
+        let mut out = [0.0f32; 32];
+        let idx = tid as usize;
+        if idx < self.vocab_size && self.dim == 32 {
+            out.copy_from_slice(&self.basis[idx * 32..(idx + 1) * 32]);
+        }
+        out
+    }
+}
+
+/// Deterministic, zero-phase-drift Pixel-inspired **1-Vector UTF-8 Codepoint Encoder** (`cp -> [f32; 32]`):
+/// Maps ANY of the 1,114,112 Unicode scalar values into ONE 32-dim unit-RMS vector aligned with
+/// the exact 4 subspaces of `CTOK v2` (`Script[0..4] | Unicode-Block[4..16] | Multi-Scale Harmonics[16..26] | Fine UTF-8/Gray[26..32]`).
+#[inline]
+pub fn utf8_codepoint_to_vec(cp: u32) -> [f32; 32] {
+    let mut v = [0.0f32; 32];
+    let is_cjk = (0x4E00..=0x9FFF).contains(&cp)
+        || (0x3400..=0x4DBF).contains(&cp)
+        || (0xF900..=0xFAFF).contains(&cp)
+        || (0x20000..=0x323AF).contains(&cp)
+        || (0x2E80..=0x2FDF).contains(&cp);
+    let is_kana = (0x3040..=0x30FF).contains(&cp)
+        || (0x31F0..=0x31FF).contains(&cp)
+        || (0xFF65..=0xFF9F).contains(&cp)
+        || (0x1B000..=0x1B16F).contains(&cp);
+    let is_hangul = (0xAC00..=0xD7AF).contains(&cp)
+        || (0x1100..=0x11FF).contains(&cp)
+        || (0x3130..=0x318F).contains(&cp);
+    let is_latin = cp < 0x0250 || (0x1E00..=0x1EFF).contains(&cp);
+    let is_cyr_grk = (0x0370..=0x052F).contains(&cp);
+    let is_semitic_indic = (0x0590..=0x0EFF).contains(&cp);
+    let is_emoji = (0x1F300..=0x1FAFF).contains(&cp)
+        || (0x2600..=0x27BF).contains(&cp)
+        || (0x1F1E6..=0x1F1FF).contains(&cp)
+        || cp == 0x200D
+        || cp == 0xFE0F;
+    let is_math_tech = (0x2200..=0x23FF).contains(&cp) || (0x27C0..=0x27EF).contains(&cp);
+    let is_arrows_geom = (0x2190..=0x21FF).contains(&cp) || (0x2500..=0x25FF).contains(&cp);
+    let is_punct_curr = (0x2000..=0x20CF).contains(&cp) || (0x3000..=0x303F).contains(&cp);
+    let is_ctrl = cp < 0x20 || (0x7F..=0x9F).contains(&cp) || cp == 0x200B || cp == 0x200C || cp == 0xFEFF;
+
+    let utf8_len = if cp <= 0x7F { 1.0f32 } else if cp <= 0x7FF { 2.0 } else if cp <= 0xFFFF { 3.0 } else { 4.0 };
+
+    // Subspace A (dims 0..4): Script & UTF-8 byte-length signature (aligned with discrete vocab Subspace A)
+    v[0] = if is_cjk { 1.0 } else { -0.25 };
+    v[1] = if is_kana { 1.0 } else { -0.25 };
+    v[2] = if !is_cjk && !is_kana { 0.8 } else { -0.25 };
+    v[3] = (utf8_len - 1.0) / 3.0;
+
+    // Subspace B (dims 4..16): 12-dim Semantic Unicode Block Direction (immediate zero-shot semantic direction!)
+    v[4] = if is_cjk { 2.2 } else { 0.0 };
+    v[5] = if is_kana { 2.2 } else { 0.0 };
+    v[6] = if is_hangul { 2.2 } else { 0.0 };
+    v[7] = if is_latin { 2.0 } else { 0.0 };
+    v[8] = if is_cyr_grk { 2.1 } else { 0.0 };
+    v[9] = if is_semitic_indic { 2.1 } else { 0.0 };
+    v[10] = if is_emoji { 2.2 } else { 0.0 };
+    v[11] = if is_math_tech { 2.1 } else { 0.0 };
+    v[12] = if is_arrows_geom { 2.0 } else { 0.0 };
+    v[13] = if is_punct_curr { 2.0 } else { 0.0 };
+    v[14] = if is_ctrl { 2.0 } else { 0.0 };
+    v[15] = ((cp >> 16) as f32) * 0.45; // Plane indicator (BMP=0, SMP=0.45, SIP/JIS-4=0.90, TIP=1.35)
+
+    // Subspace C (dims 16..26): 5-octave multi-scale Fourier harmonics over exact 21-bit codepoint
+    // Includes period=4 (low-nibble quadrature!) so adjacent codepoints `cp` vs `cp+1` separate cleanly (`cos < 0.94`),
+    // while coarser octaves (16, 256, 4096, 65536) preserve smooth Unicode-block local similarity!
+    const TAU: f32 = std::f32::consts::TAU;
+    let periods = [4.0f32, 16.0, 256.0, 4096.0, 65536.0];
+    let cpf = cp as f32;
+    for (k, &per) in periods.iter().enumerate() {
+        let ang = TAU * (cpf / per);
+        v[16 + 2 * k] = ang.cos() * 0.50;
+        v[16 + 2 * k + 1] = ang.sin() * 0.50;
+    }
+
+    // Subspace D (dims 26..32): Exact UTF-8 byte-lane & low-bit orthogonal fingerprint (zero collision across all 1.1M chars)
+    let mut b = [0u8; 4];
+    let ch = char::from_u32(cp).unwrap_or('\u{FFFD}');
+    let blen = ch.encode_utf8(&mut b).len();
+    for i in 0..4 {
+        v[26 + i] = if i < blen { ((b[i] as f32 / 127.5) - 1.0) * 0.6 } else { 0.0 };
+    }
+    // Exact bit-0 and bit-1 bipolar flags (guarantee immediate angular separation between consecutive codepoints!)
+    v[30] = if (cp & 1) != 0 { 0.55 } else { -0.55 };
+    v[31] = if (cp & 2) != 0 { 0.55 } else { -0.55 };
+
+    // Normalize to unit RMS (exact scale match with `KGLY` basis!)
+    let ms = v.iter().map(|&x| x * x).sum::<f32>() / 32.0;
+    let inv_rms = 1.0 / (ms.sqrt() + 1e-8);
+    for x in &mut v {
+        *x *= inv_rms;
+    }
+    v
+}
+
+#[inline(always)]
+fn hash_chunk_bytes(bytes: &[u8]) -> u32 {
+    // Fast deterministic FNV-1a + Murmur finalizer (zero SipHash overhead)
+    let mut h: u32 = 0x811C_9DC5;
+    for &b in bytes {
+        h ^= b as u32;
+        h = h.wrapping_mul(0x0100_0193);
+    }
+    h ^= h >> 16;
+    h = h.wrapping_mul(0x7FEB_352D);
+    h ^= h >> 15;
+    h = h.wrapping_mul(0x846C_A68B);
+    h ^ (h >> 16)
+}
+
+/// Reusable zero-allocation scratch buffer for repeated `CombuTok::encode_with_scratch` calls.
+#[derive(Default)]
+pub struct CtokScratch {
+    tmp: Vec<u16>,
+}
+
+impl CtokScratch {
+    pub fn new() -> Self {
+        Self { tmp: Vec::with_capacity(64) }
+    }
+}
+
+#[inline(always)]
+fn is_digit(c: char) -> bool {
+    matches!(c, '0'..='9' | '０'..='９')
+}
+
+#[inline(always)]
+fn is_hira_core(c: char) -> bool {
+    (0x3041..=0x3096).contains(&(c as u32))
+}
+
+#[inline(always)]
+fn is_kata_core(c: char) -> bool {
+    (0x30A1..=0x30FA).contains(&(c as u32))
+}
+
+#[inline(always)]
+fn is_kanji_core(c: char) -> bool {
+    (0x4E00..=0x9FFF).contains(&(c as u32))
+}
+
+#[inline(always)]
+fn is_hira_or_bar(c: char) -> bool {
+    is_hira_core(c) || c == 'ー'
+}
+
+#[inline(always)]
+fn is_kata_or_bar(c: char) -> bool {
+    is_kata_core(c) || c == 'ー'
+}
+
+#[inline(always)]
+fn is_kanji_ext(c: char) -> bool {
+    is_kanji_core(c) || (0xF900..=0xFAFF).contains(&(c as u32)) || matches!(c, '々' | '〆' | 'ヵ' | 'ヶ')
+}
+
+#[inline(always)]
+fn is_other_non_ws(c: char) -> bool {
+    !c.is_whitespace()
+        && !is_digit(c)
+        && !is_hira_core(c)
+        && !is_kata_core(c)
+        && !is_kanji_core(c)
+        && !c.is_ascii_alphabetic()
+}
+
+#[inline(always)]
+fn is_v2_punct(c: char) -> bool {
+    matches!(
+        c,
+        '、' | '。' | '，' | '．' | '！' | '？' | '「' | '」' | '『' | '』'
+            | '（' | '）' | '(' | ')' | '[' | ']' | '【' | '】' | '〈' | '〉'
+            | '《' | '》' | '・' | '…' | '―' | '〜' | '～' | '：' | '；'
+            | '"' | '\'' | '`' | '/' | '\\' | '|' | '@' | '#' | '$' | '%'
+            | '^' | '&' | '*' | '+' | '=' | '<' | '>' | '~' | ',' | '.' | '!' | '?' | ':' | ';'
+    )
+}
+
+#[inline(always)]
+fn is_v2_content(c: char) -> bool {
+    !c.is_whitespace() && !is_digit(c) && !is_v2_punct(c)
+}
+
+#[inline(always)]
+fn is_v3_ja_content(c: char) -> bool {
+    !c.is_ascii() && !c.is_whitespace() && !is_digit(c) && !is_v2_punct(c)
+}
+
+#[inline(always)]
+fn is_v4_punct_or_symbol(c: char) -> bool {
+    is_v2_punct(c)
+        || matches!(
+            c,
+            '￥' | '％' | '＋' | '－' | '＝' | '／' | '＠' | '＃' | '＄' | '※' | '〒'
+                | '→' | '←' | '↑' | '↓' | '×' | '÷' | '±' | '≒' | '≠' | '≦' | '≧' | '∞' | '℃'
+                | '‘' | '’' | '“' | '”' | '○' | '●' | '△' | '▲' | '□' | '■' | '◎' | '★' | '☆' | '♪'
+        )
+}
+
+/// True Japanese content character for `CTOK v2` (`ver=4`):
+/// Kanji (CJK Unified / Ext A / Compat / Ext B-G) + Hiragana + Katakana + `ー々〆ヵヶ`.
+/// Foreign scripts (Hangul/Cyrillic/Arabic) and Emojis are intentionally excluded so they NEVER glue
+/// onto Japanese words and instead route cleanly to 1-codepoint discrete or `<UTF8_VEC>` tokens!
+#[inline(always)]
+fn is_v4_ja_script(c: char) -> bool {
+    let cp = c as u32;
+    (0x3041..=0x3096).contains(&cp)       // Hiragana
+        || (0x30A1..=0x30FA).contains(&cp) // Katakana
+        || (0x4E00..=0x9FFF).contains(&cp) // CJK Unified Ideographs
+        || (0x3400..=0x4DBF).contains(&cp) // CJK Ext A (JIS-3)
+        || (0xF900..=0xFAFF).contains(&cp) // CJK Compatibility Ideographs
+        || (0x20000..=0x323AF).contains(&cp) // CJK Ext B..G (JIS-3/4)
+        || (0xFF66..=0xFF9F).contains(&cp) // Halfwidth Katakana
+        || matches!(c, 'ー' | '々' | '〆' | 'ヵ' | 'ヶ' | 'ヽ' | 'ヾ' | 'ゝ' | 'ゞ')
+}
+
+/// Unified `CTOK v2` (`ver=4`) branchless pretokenizer step:
+/// Fixes `v3`'s non-ASCII glue-bomb (isolates Emojis, Hangul, Cyrillic, and fullwidth math/currency cleanly!)
+/// while preserving 100% of Japanese cross-script SuperBPE (`日本の`, `ている`) and zero-duplication EN+Code!
+#[inline]
+pub fn pretokenize_v4_next(text: &str, pos: usize, at_line_start: bool) -> (usize, bool) {
+    let bytes = text.as_bytes();
+    let b0 = bytes[pos];
+    if b0 < 128 {
+        return pretokenize_v3_next(text, pos, at_line_start);
+    }
+    let rest = &text[pos..];
+    let c0 = rest.chars().next().unwrap();
+    if is_digit(c0) || is_v4_punct_or_symbol(c0) {
+        return (c0.len_utf8(), false);
+    }
+    if c0.is_whitespace() {
+        let len: usize = rest
+            .chars()
+            .take(8)
+            .take_while(|&c| !c.is_ascii() && c.is_whitespace())
+            .map(|c| c.len_utf8())
+            .sum();
+        return (len.max(c0.len_utf8()), false);
+    }
+    if is_v4_ja_script(c0) {
+        let len: usize = rest
+            .chars()
+            .take(32)
+            .take_while(|&c| is_v4_ja_script(c))
+            .map(|c| c.len_utf8())
+            .sum();
+        return (len.max(c0.len_utf8()), false);
+    }
+    // Non-Japanese Unicode (Emoji, Hangul, Cyrillic, Arabic, rare symbols): clean 1-codepoint chunk -> 1 discrete or 1 <UTF8_VEC>!
+    (c0.len_utf8(), false)
+}
+
+/// Split UTF-8 text into exact `CTOK v2` (`ver=4`) pretokenizer chunks.
+pub fn pretokenize_v4(text: &str) -> Vec<&str> {
+    let mut chunks = Vec::new();
+    let mut pos = 0usize;
+    let mut at_line_start = true;
+    while pos < text.len() {
+        let (len, next_ls) = pretokenize_v4_next(text, pos, at_line_start);
+        chunks.push(&text[pos..pos + len]);
+        pos += len;
+        at_line_start = next_ls;
+    }
+    chunks
+}
+
+/// Unified `CTOK v3` branchless pretokenizer step (JA + EN + Code, zero regex, strictly O(N)).
+/// Returns `(chunk_byte_len, next_at_line_start)`.
+#[inline]
+pub fn pretokenize_v3_next(text: &str, pos: usize, at_line_start: bool) -> (usize, bool) {
+    let bytes = text.as_bytes();
+    let n = bytes.len();
+    let b0 = bytes[pos];
+
+    // 1. Line-start indentation preservation (`2/4/8/16` spaces or `\t` runs)
+    if at_line_start && (b0 == b' ' || b0 == b'\t') {
+        let cap = if b0 == b' ' { 16 } else { 8 };
+        let mut end = pos + 1;
+        while end < n && (end - pos) < cap && bytes[end] == b0 {
+            end += 1;
+        }
+        return (end - pos, false);
+    }
+
+    // 2. Newlines (`\r\n`, `\n{1,4}`, `\r`)
+    if b0 == b'\r' {
+        let len = if pos + 1 < n && bytes[pos + 1] == b'\n' { 2 } else { 1 };
+        return (len, true);
+    }
+    if b0 == b'\n' {
+        let mut end = pos + 1;
+        while end < n && (end - pos) < 4 && bytes[end] == b'\n' {
+            end += 1;
+        }
+        return (end - pos, true);
+    }
+
+    // 3. English contractions (`'s | 't | 'm | 'd | 're | 've | 'll`, ASCII-letter preceded -> Rust lifetime safe!)
+    if b0 == b'\'' && pos > 0 && bytes[pos - 1].is_ascii_alphabetic() {
+        let rem = n - pos;
+        if rem >= 3 {
+            let b1 = bytes[pos + 1].to_ascii_lowercase();
+            let b2 = bytes[pos + 2].to_ascii_lowercase();
+            let after_alpha = rem > 3 && bytes[pos + 3].is_ascii_alphabetic();
+            if !after_alpha && matches!((b1, b2), (b'r', b'e') | (b'v', b'e') | (b'l', b'l')) {
+                return (3, false);
+            }
+        }
+        if rem >= 2 {
+            let b1 = bytes[pos + 1].to_ascii_lowercase();
+            let after_alpha = rem > 2 && bytes[pos + 2].is_ascii_alphabetic();
+            if !after_alpha && matches!(b1, b's' | b't' | b'm' | b'd') {
+                return (2, false);
+            }
+        }
+    }
+
+    // 4. Conditional leading-space English word attachment (`' ' + [A-Za-z]+`, zero kanji space duplication!)
+    if b0 == b' ' && pos + 1 < n && bytes[pos + 1].is_ascii_alphabetic() {
+        let mut end = pos + 2;
+        while end < n && (end - pos) < 32 && bytes[end].is_ascii_alphabetic() {
+            end += 1;
+        }
+        return (end - pos, false);
+    }
+
+    // 5. Mid-line horizontal whitespace (leave 1 trailing space before an ASCII letter if run > 1)
+    if b0 == b' ' || b0 == b'\t' {
+        let mut end = pos + 1;
+        while end < n && (end - pos) < 16 && (bytes[end] == b' ' || bytes[end] == b'\t') {
+            end += 1;
+        }
+        if end - pos > 1 && bytes[end - 1] == b' ' && end < n && bytes[end].is_ascii_alphabetic() {
+            end -= 1;
+        }
+        return (end - pos, false);
+    }
+
+    // 6. Bare ASCII alphabetic word / identifier chunk
+    if b0.is_ascii_alphabetic() {
+        let mut end = pos + 1;
+        while end < n && (end - pos) < 32 && bytes[end].is_ascii_alphabetic() {
+            end += 1;
+        }
+        return (end - pos, false);
+    }
+
+    // 7. Single ASCII digit (IME edit-stable)
+    if b0.is_ascii_digit() {
+        return (1, false);
+    }
+
+    // 8. Multi-char code operators (`... ..= == != <= >= -> => :: && || += -= *= /= // /* */ ** << >> ?? ?.`)
+    if b0 < 128 {
+        let rem = n - pos;
+        if rem >= 3 {
+            let s3 = &bytes[pos..pos + 3];
+            if s3 == b"..." || s3 == b"..=" {
+                return (3, false);
+            }
+        }
+        if rem >= 2 {
+            let s2 = &bytes[pos..pos + 2];
+            if matches!(
+                s2,
+                b"==" | b"!=" | b"<=" | b">=" | b"->" | b"=>" | b"::" | b"&&" | b"||"
+                    | b"+=" | b"-=" | b"*=" | b"/=" | b"//" | b"/*" | b"*/" | b"**"
+                    | b"<<" | b">>" | b"??" | b"?."
+            ) {
+                return (2, false);
+            }
+        }
+        return (1, false);
+    }
+
+    // 9. Non-ASCII UTF-8: fullwidth digits, Japanese punct, or bounded Japanese/Unicode content span
+    let rest = &text[pos..];
+    let c0 = rest.chars().next().unwrap();
+    if is_digit(c0) || is_v2_punct(c0) {
+        return (c0.len_utf8(), false);
+    }
+    if c0.is_whitespace() {
+        let len: usize = rest
+            .chars()
+            .take(8)
+            .take_while(|&c| !c.is_ascii() && c.is_whitespace())
+            .map(|c| c.len_utf8())
+            .sum();
+        return (len.max(c0.len_utf8()), false);
+    }
+    let len: usize = rest
+        .chars()
+        .take(32)
+        .take_while(|&c| is_v3_ja_content(c))
+        .map(|c| c.len_utf8())
+        .sum();
+    (len.max(c0.len_utf8()), false)
+}
+
+/// Split UTF-8 text into exact `CTOK v3` pretokenizer chunks (useful for trainer parity & tests).
+pub fn pretokenize_v3(text: &str) -> Vec<&str> {
+    let mut chunks = Vec::new();
+    let mut pos = 0usize;
+    let mut at_line_start = true;
+    while pos < text.len() {
+        let (len, next_ls) = pretokenize_v3_next(text, pos, at_line_start);
+        chunks.push(&text[pos..pos + len]);
+        pos += len;
+        at_line_start = next_ls;
+    }
+    chunks
+}
+
+fn read_u32(data: &[u8], off: &mut usize) -> Result<u32, String> {
+    if *off + 4 > data.len() {
+        return Err("unexpected EOF in CTOK".into());
+    }
+    let v = u32::from_le_bytes([data[*off], data[*off + 1], data[*off + 2], data[*off + 3]]);
+    *off += 4;
+    Ok(v)
+}
+
+fn read_u16(data: &[u8], off: &mut usize) -> Result<u16, String> {
+    if *off + 2 > data.len() {
+        return Err("unexpected EOF in CTOK".into());
+    }
+    let v = u16::from_le_bytes([data[*off], data[*off + 1]]);
+    *off += 2;
+    Ok(v)
+}
+
+impl CombuTok {
+    pub fn load<P: AsRef<Path>>(path: P) -> Result<Self, String> {
+        let data = std::fs::read(path.as_ref())
+            .map_err(|e| format!("failed to read CTOK {}: {e}", path.as_ref().display()))?;
+        Self::from_bytes(&data)
+    }
+
+    pub fn from_bytes(data: &[u8]) -> Result<Self, String> {
+        if data.len() < 28 || &data[0..4] != b"CTOK" {
+            return Err("invalid CTOK magic".into());
+        }
+        let mut off = 4usize;
+        let ver = read_u32(data, &mut off)?;
+        if ver != 1 && ver != 2 && ver != 3 && ver != 4 {
+            return Err(format!("unsupported CTOK version: {ver}"));
+        }
+        let vocab_size = read_u32(data, &mut off)? as usize;
+        if vocab_size == 0 || vocab_size > 65_536 {
+            return Err(format!("CTOK vocab_size out of u16 range (1..=65536): {vocab_size}"));
+        }
+        let pad_id = read_u32(data, &mut off)? as usize;
+        let bos_id = read_u32(data, &mut off)? as usize;
+        let rev_bos_id = read_u32(data, &mut off)? as usize;
+        let eos_id = read_u32(data, &mut off)? as usize;
+
+        let mut byte_to_tok = [0u16; 256];
+        let mut utf8_vec_id = u16::MAX;
+        let mut flags = 0u32;
+        if ver == 4 {
+            let uv = read_u32(data, &mut off)?;
+            if uv as usize >= vocab_size {
+                return Err(format!("CTOK v4 utf8_vec_id out of range: {uv}"));
+            }
+            utf8_vec_id = uv as u16;
+            flags = read_u32(data, &mut off)?;
+        } else {
+            for slot in &mut byte_to_tok {
+                *slot = read_u16(data, &mut off)?;
+            }
+        }
+
+        let mut vocab_offsets = Vec::with_capacity(vocab_size + 1);
+        for _ in 0..=vocab_size {
+            vocab_offsets.push(read_u32(data, &mut off)?);
+        }
+        let v_bytes_len = read_u32(data, &mut off)? as usize;
+        if off + v_bytes_len > data.len() {
+            return Err("truncated CTOK vocab_bytes".into());
+        }
+        let vocab_bytes = data[off..off + v_bytes_len].to_vec();
+        off += v_bytes_len;
+
+        // Build O(1) flat BMP lookup (128 KB, zero SipHash for all Japanese!) + SMP fallback + precomputed tok_to_byte
+        let mut tok_to_byte = vec![u16::MAX; vocab_size];
+        if ver != 4 {
+            for (b, &bt) in byte_to_tok.iter().enumerate() {
+                if (bt as usize) < vocab_size {
+                    tok_to_byte[bt as usize] = b as u16;
+                }
+            }
+        }
+        let mut ascii_to_tok = [u16::MAX; 128];
+        let mut bmp_to_tok = vec![u16::MAX; 65_536];
+        let mut smp_to_tok = HashMap::with_capacity(256);
+        for tid in 0..vocab_size {
+            if tid == pad_id
+                || tid == bos_id
+                || tid == rev_bos_id
+                || tid == eos_id
+                || (ver == 4 && tid == utf8_vec_id as usize)
+                || tok_to_byte[tid] != u16::MAX
+            {
+                continue;
+            }
+            let s = vocab_offsets[tid] as usize;
+            let e = vocab_offsets[tid + 1] as usize;
+            if let Ok(piece) = std::str::from_utf8(&vocab_bytes[s..e]) {
+                let mut it = piece.chars();
+                if let (Some(ch), None) = (it.next(), it.next()) {
+                    let cp = ch as u32;
+                    if cp < 128 {
+                        ascii_to_tok[cp as usize] = tid as u16;
+                        bmp_to_tok[cp as usize] = tid as u16;
+                    } else if cp < 65_536 {
+                        bmp_to_tok[cp as usize] = tid as u16;
+                    } else {
+                        smp_to_tok.insert(ch, tid as u16);
+                    }
+                }
+            }
+        }
+
+        let n_merges = read_u32(data, &mut off)? as usize;
+        if n_merges >= u16::MAX as usize {
+            return Err(format!("CTOK n_merges ({n_merges}) exceeds u16::MAX-1 sentinel limit"));
+        }
+        let (merge_table, merge_mask, merge_shift) = if n_merges == 0 {
+            (Vec::new(), 0usize, 0u32)
+        } else {
+            let cap = (n_merges * 4).next_power_of_two().max(64);
+            let mask = cap - 1;
+            let shift = 32 - cap.trailing_zeros();
+            let mut tbl = vec![u64::MAX; cap];
+            for rank in 0..n_merges {
+                let a = read_u16(data, &mut off)?;
+                let b = read_u16(data, &mut off)?;
+                let ab = read_u16(data, &mut off)?;
+                let key = ((a as u32) << 16) | (b as u32);
+                let mut idx = (key.wrapping_mul(0x9E37_79B1) >> shift) as usize & mask;
+                loop {
+                    let cur = tbl[idx];
+                    if cur == u64::MAX {
+                        tbl[idx] = (key as u64) | ((rank as u64) << 32) | ((ab as u64) << 48);
+                        break;
+                    }
+                    if (cur as u32) == key {
+                        break;
+                    }
+                    idx = (idx + 1) & mask;
+                }
+            }
+            (tbl, mask, shift)
+        };
+
+        // Build O(1) whole-chunk direct lookup table for `CTOK v2` (`ver=4`) when 0-ghost BPE invariant is certified!
+        let (chunk_table, chunk_mask) = if ver == 4 && (flags & 1) != 0 {
+            let cap = (vocab_size * 2).next_power_of_two().max(64);
+            let mask = cap - 1;
+            let mut tbl = vec![u64::MAX; cap];
+            for tid in 0..vocab_size {
+                if tid == pad_id
+                    || tid == bos_id
+                    || tid == rev_bos_id
+                    || tid == eos_id
+                    || tid == utf8_vec_id as usize
+                {
+                    continue;
+                }
+                let s = vocab_offsets[tid] as usize;
+                let e = vocab_offsets[tid + 1] as usize;
+                if e <= s {
+                    continue;
+                }
+                let h = hash_chunk_bytes(&vocab_bytes[s..e]);
+                let mut idx = (h as usize) & mask;
+                loop {
+                    if tbl[idx] == u64::MAX {
+                        tbl[idx] = (h as u64) | ((tid as u64) << 32);
+                        break;
+                    }
+                    idx = (idx + 1) & mask;
+                }
+            }
+            (tbl, mask)
+        } else {
+            (Vec::new(), 0usize)
+        };
+
+        Ok(Self {
+            version: ver,
+            vocab_size,
+            pad_id,
+            bos_id,
+            rev_bos_id,
+            eos_id,
+            utf8_vec_id,
+            flags,
+            byte_to_tok,
+            vocab_offsets,
+            vocab_bytes,
+            ascii_to_tok,
+            bmp_to_tok,
+            smp_to_tok,
+            tok_to_byte,
+            merge_table,
+            merge_mask,
+            merge_shift,
+            chunk_table,
+            chunk_mask,
+        })
+    }
+
+    /// O(1) whole-chunk direct lookup for `CTOK v2` (`ver=4`, 0-ghost BPE invariant):
+    /// resolves >65% of real-world pretokenized chunks in a single hash probe (~5 ns)!
+    #[inline(always)]
+    pub fn lookup_whole_chunk(&self, chunk: &[u8]) -> Option<u16> {
+        if self.chunk_table.is_empty() || chunk.is_empty() {
+            return None;
+        }
+        let h = hash_chunk_bytes(chunk);
+        let mask = self.chunk_mask;
+        let mut idx = (h as usize) & mask;
+        loop {
+            let entry = unsafe { *self.chunk_table.get_unchecked(idx) };
+            if entry == u64::MAX {
+                return None;
+            }
+            if (entry as u32) == h {
+                let tid = (entry >> 32) as usize;
+                let s = unsafe { *self.vocab_offsets.get_unchecked(tid) } as usize;
+                let e = unsafe { *self.vocab_offsets.get_unchecked(tid + 1) } as usize;
+                if &self.vocab_bytes[s..e] == chunk {
+                    return Some(tid as u16);
+                }
+            }
+            idx = (idx + 1) & mask;
+        }
+    }
+
+    #[inline(always)]
+    pub fn lookup_merge(&self, a: u16, b: u16) -> (u16, u16) {
+        if self.merge_table.is_empty() {
+            return (u16::MAX, 0);
+        }
+        let key = ((a as u32) << 16) | (b as u32);
+        let mask = self.merge_mask;
+        let mut idx = (key.wrapping_mul(0x9E37_79B1) >> self.merge_shift) as usize & mask;
+        loop {
+            let entry = unsafe { *self.merge_table.get_unchecked(idx) };
+            if entry == u64::MAX {
+                return (u16::MAX, 0);
+            }
+            if (entry as u32) == key {
+                return ((entry >> 32) as u16, (entry >> 48) as u16);
+            }
+            idx = (idx + 1) & mask;
+        }
+    }
+
+    #[inline(always)]
+    pub fn lookup_char(&self, ch: char) -> Option<u16> {
+        let code = ch as u32;
+        if code < 65_536 {
+            let tid = unsafe { *self.bmp_to_tok.get_unchecked(code as usize) };
+            return if tid != u16::MAX { Some(tid) } else { None };
+        }
+        self.smp_to_tok.get(&ch).copied()
+    }
+
+    #[inline(always)]
+    pub fn piece_str(&self, tid: usize) -> &str {
+        if tid >= self.vocab_size {
+            return "";
+        }
+        let s = self.vocab_offsets[tid] as usize;
+        let e = self.vocab_offsets[tid + 1] as usize;
+        std::str::from_utf8(&self.vocab_bytes[s..e]).unwrap_or("")
+    }
+
+    #[inline(always)]
+    pub fn is_v2_content_piece(&self, tid: usize) -> bool {
+        if tid <= 3 || tid >= self.vocab_size {
+            return false;
+        }
+        let p = self.piece_str(tid);
+        if p.is_empty() || (p.starts_with("<0x") && p.ends_with('>')) {
+            return false;
+        }
+        p.chars().all(is_v2_content)
+    }
+
+    #[inline]
+    fn run_bpe_on_tmp(&self, tmp: &mut Vec<u16>) {
+        let n0 = tmp.len();
+        if n0 <= 1 {
+            return;
+        }
+        // Fast incremental-neighbor BPE merge loop (exact bit-for-bit parity with HF `models.BPE`!):
+        // Caches pair `(rank, ab)` on stack for chunks <= 65 tokens, re-probing ONLY the 2 newly-formed neighbor pairs!
+        if n0 <= 65 {
+            let mut ranks = [u16::MAX; 64];
+            let mut merged = [0u16; 64];
+            let mut cur_pairs = n0 - 1;
+            for i in 0..cur_pairs {
+                let (rk, ab) = self.lookup_merge(tmp[i], tmp[i + 1]);
+                ranks[i] = rk;
+                merged[i] = ab;
+            }
+            while cur_pairs > 0 {
+                let mut best_rank = u16::MAX;
+                let mut best_pair = (0u16, 0u16);
+                let mut best_ab = 0u16;
+                for i in 0..cur_pairs {
+                    let rk = ranks[i];
+                    if rk < best_rank {
+                        best_rank = rk;
+                        best_ab = merged[i];
+                        best_pair = (tmp[i], tmp[i + 1]);
+                    }
+                }
+                if best_rank == u16::MAX {
+                    break;
+                }
+                let mut w = 0usize;
+                let mut i = 0usize;
+                let n = cur_pairs + 1;
+                let mut single_pos = usize::MAX;
+                let mut count_hits = 0usize;
+                while i < n {
+                    if i + 1 < n && tmp[i] == best_pair.0 && tmp[i + 1] == best_pair.1 {
+                        tmp[w] = best_ab;
+                        if count_hits == 0 {
+                            single_pos = w;
+                        }
+                        count_hits += 1;
+                        w += 1;
+                        i += 2;
+                    } else {
+                        tmp[w] = tmp[i];
+                        w += 1;
+                        i += 1;
+                    }
+                }
+                tmp.truncate(w);
+                let new_pairs = w.saturating_sub(1);
+                if count_hits == 1 && single_pos <= new_pairs {
+                    if single_pos < new_pairs {
+                        ranks.copy_within((single_pos + 1)..cur_pairs, single_pos);
+                        merged.copy_within((single_pos + 1)..cur_pairs, single_pos);
+                    }
+                    if single_pos > 0 {
+                        let (rk, ab) = self.lookup_merge(tmp[single_pos - 1], tmp[single_pos]);
+                        ranks[single_pos - 1] = rk;
+                        merged[single_pos - 1] = ab;
+                    }
+                    if single_pos < new_pairs {
+                        let (rk, ab) = self.lookup_merge(tmp[single_pos], tmp[single_pos + 1]);
+                        ranks[single_pos] = rk;
+                        merged[single_pos] = ab;
+                    }
+                } else {
+                    for j in 0..new_pairs {
+                        let (rk, ab) = self.lookup_merge(tmp[j], tmp[j + 1]);
+                        ranks[j] = rk;
+                        merged[j] = ab;
+                    }
+                }
+                cur_pairs = new_pairs;
+            }
+        } else {
+            while tmp.len() >= 2 {
+                let mut best_rank = u16::MAX;
+                let mut best_ab = 0u16;
+                let mut best_pair = (0u16, 0u16);
+                for i in 0..tmp.len() - 1 {
+                    let (rank, ab) = self.lookup_merge(tmp[i], tmp[i + 1]);
+                    if rank < best_rank {
+                        best_rank = rank;
+                        best_ab = ab;
+                        best_pair = (tmp[i], tmp[i + 1]);
+                    }
+                }
+                if best_rank == u16::MAX {
+                    break;
+                }
+                let mut w = 0usize;
+                let mut i = 0usize;
+                let n = tmp.len();
+                while i < n {
+                    if i + 1 < n && tmp[i] == best_pair.0 && tmp[i + 1] == best_pair.1 {
+                        tmp[w] = best_ab;
+                        w += 1;
+                        i += 2;
+                    } else {
+                        tmp[w] = tmp[i];
+                        w += 1;
+                        i += 1;
+                    }
+                }
+                tmp.truncate(w);
+            }
+        }
+    }
+
+    #[inline]
+    fn encode_chunk(&self, chunk: &str, tmp: &mut Vec<u16>, out: &mut Vec<usize>) {
+        if let Some(tid) = self.lookup_whole_chunk(chunk.as_bytes()) {
+            out.push(tid as usize);
+            return;
+        }
+        tmp.clear();
+        let mut utf8_buf = [0u8; 4];
+        for ch in chunk.chars() {
+            let code = ch as u32;
+            if code < 128 {
+                let tid = unsafe { *self.ascii_to_tok.get_unchecked(code as usize) };
+                if tid != u16::MAX {
+                    tmp.push(tid);
+                } else if self.version == 4 {
+                    tmp.push(self.utf8_vec_id);
+                } else {
+                    tmp.push(self.byte_to_tok[code as usize]);
+                }
+            } else if code < 65_536 {
+                let tid = unsafe { *self.bmp_to_tok.get_unchecked(code as usize) };
+                if tid != u16::MAX {
+                    tmp.push(tid);
+                } else if self.version == 4 {
+                    tmp.push(self.utf8_vec_id);
+                } else {
+                    for &b in ch.encode_utf8(&mut utf8_buf).as_bytes() {
+                        tmp.push(self.byte_to_tok[b as usize]);
+                    }
+                }
+            } else if let Some(&tid) = self.smp_to_tok.get(&ch) {
+                tmp.push(tid);
+            } else if self.version == 4 {
+                tmp.push(self.utf8_vec_id);
+            } else {
+                for &b in ch.encode_utf8(&mut utf8_buf).as_bytes() {
+                    tmp.push(self.byte_to_tok[b as usize]);
+                }
+            }
+        }
+        self.run_bpe_on_tmp(tmp);
+        for &id in tmp.iter() {
+            out.push(id as usize);
+        }
+    }
+
+    #[inline]
+    fn encode_chunk_v2(&self, chunk: &str, tmp: &mut Vec<u16>, out: &mut CtokV2Encoded) {
+        if let Some(tid) = self.lookup_whole_chunk(chunk.as_bytes()) {
+            out.ids.push(tid);
+            return;
+        }
+        tmp.clear();
+        for ch in chunk.chars() {
+            let code = ch as u32;
+            if code < 128 {
+                let tid = unsafe { *self.ascii_to_tok.get_unchecked(code as usize) };
+                if tid != u16::MAX {
+                    tmp.push(tid);
+                } else {
+                    tmp.push(self.utf8_vec_id);
+                    out.utf8_codepoints.push(code);
+                }
+            } else if code < 65_536 {
+                let tid = unsafe { *self.bmp_to_tok.get_unchecked(code as usize) };
+                if tid != u16::MAX {
+                    tmp.push(tid);
+                } else {
+                    tmp.push(self.utf8_vec_id);
+                    out.utf8_codepoints.push(code);
+                }
+            } else if let Some(&tid) = self.smp_to_tok.get(&ch) {
+                tmp.push(tid);
+            } else {
+                tmp.push(self.utf8_vec_id);
+                out.utf8_codepoints.push(code);
+            }
+        }
+        self.run_bpe_on_tmp(tmp);
+        out.ids.extend_from_slice(tmp);
+    }
+
+    /// Encode UTF-8 string into `CombuTok` token IDs (no special tokens added).
+    /// Supports `CTOK-JA-v1` (`ver=1`), `CTOK-JA-v2` (`ver=2`), and unified bilingual `CTOK v3` (`ver=3`).
+    pub fn encode(&self, text: &str, out: &mut Vec<usize>) {
+        let mut scratch = CtokScratch::new();
+        self.encode_with_scratch(text, &mut scratch, out);
+    }
+
+    /// Zero-allocation variant of `encode` reusing `scratch` across sentences.
+    pub fn encode_with_scratch(&self, text: &str, scratch: &mut CtokScratch, out: &mut Vec<usize>) {
+        if text.is_empty() {
+            return;
+        }
+        let tmp = &mut scratch.tmp;
+        let bytes = text.as_bytes();
+        let mut pos = 0usize;
+        if self.version == 4 {
+            let mut at_line_start = true;
+            while pos < bytes.len() {
+                let (chunk_len, next_ls) = pretokenize_v4_next(text, pos, at_line_start);
+                self.encode_chunk(&text[pos..pos + chunk_len], tmp, out);
+                pos += chunk_len;
+                at_line_start = next_ls;
+            }
+            return;
+        }
+        if self.version == 3 {
+            let mut at_line_start = true;
+            while pos < bytes.len() {
+                let (chunk_len, next_ls) = pretokenize_v3_next(text, pos, at_line_start);
+                self.encode_chunk(&text[pos..pos + chunk_len], tmp, out);
+                pos += chunk_len;
+                at_line_start = next_ls;
+            }
+            return;
+        }
+        if self.version == 2 {
+            while pos < bytes.len() {
+                let rest = &text[pos..];
+                let c0 = rest.chars().next().unwrap();
+                let chunk_len = if is_digit(c0) {
+                    c0.len_utf8()
+                } else if c0.is_whitespace() {
+                    rest.chars().take_while(|&c| c.is_whitespace()).map(|c| c.len_utf8()).sum()
+                } else if is_v2_punct(c0) {
+                    rest.chars().take_while(|&c| is_v2_punct(c)).map(|c| c.len_utf8()).sum()
+                } else {
+                    rest.chars().take_while(|&c| is_v2_content(c)).map(|c| c.len_utf8()).sum()
+                };
+                let chunk = &text[pos..pos + chunk_len];
+                self.encode_chunk(chunk, tmp, out);
+                pos += chunk_len;
+            }
+            return;
+        }
+        while pos < bytes.len() {
+            let rest = &text[pos..];
+            let c0 = rest.chars().next().unwrap();
+            let chunk_len = if is_digit(c0) {
+                c0.len_utf8()
+            } else if is_hira_or_bar(c0) {
+                rest.chars().take_while(|&c| is_hira_or_bar(c)).map(|c| c.len_utf8()).sum()
+            } else if is_kata_or_bar(c0) {
+                rest.chars().take_while(|&c| is_kata_or_bar(c)).map(|c| c.len_utf8()).sum()
+            } else if is_kanji_ext(c0) {
+                rest.chars().take_while(|&c| is_kanji_ext(c)).map(|c| c.len_utf8()).sum()
+            } else if c0.is_ascii_alphabetic() {
+                rest.chars().take_while(|&c| c.is_ascii_alphabetic()).map(|c| c.len_utf8()).sum()
+            } else if is_other_non_ws(c0) {
+                rest.chars().take_while(|&c| is_other_non_ws(c)).map(|c| c.len_utf8()).sum()
+            } else {
+                rest.chars().take_while(|&c| c.is_whitespace()).map(|c| c.len_utf8()).sum()
+            };
+            let chunk = &text[pos..pos + chunk_len];
+            self.encode_chunk(chunk, tmp, out);
+            pos += chunk_len;
+        }
+    }
+
+    pub fn encode_vec(&self, text: &str) -> Vec<usize> {
+        let mut out = Vec::with_capacity(text.len() / 2 + 4);
+        self.encode(text, &mut out);
+        out
+    }
+
+    /// Lossless `CTOK v2` (`ver=4`) encode returning discrete token IDs + single-vector `<UTF8_VEC>` codepoints!
+    pub fn encode_v2_with_scratch(&self, text: &str, scratch: &mut CtokScratch, out: &mut CtokV2Encoded) {
+        out.ids.clear();
+        out.utf8_codepoints.clear();
+        if text.is_empty() {
+            return;
+        }
+        let tmp = &mut scratch.tmp;
+        let bytes = text.as_bytes();
+        let mut pos = 0usize;
+        let mut at_line_start = true;
+        while pos < bytes.len() {
+            let (chunk_len, next_ls) = pretokenize_v4_next(text, pos, at_line_start);
+            self.encode_chunk_v2(&text[pos..pos + chunk_len], tmp, out);
+            pos += chunk_len;
+            at_line_start = next_ls;
+        }
+    }
+
+    pub fn encode_v2(&self, text: &str) -> CtokV2Encoded {
+        let mut scratch = CtokScratch::new();
+        let mut out = CtokV2Encoded {
+            ids: Vec::with_capacity(text.len() / 2 + 4),
+            utf8_codepoints: Vec::new(),
+        };
+        self.encode_v2_with_scratch(text, &mut scratch, &mut out);
+        out
+    }
+
+    /// 100% lossless decode for `CTOK v2` (`ver=4`) reconstructing both discrete pieces AND `<UTF8_VEC>` codepoints!
+    pub fn decode_v2(&self, enc: &CtokV2Encoded) -> String {
+        let mut out = String::with_capacity(enc.ids.len() * 4);
+        let mut cp_idx = 0usize;
+        for &id16 in &enc.ids {
+            let id = id16 as usize;
+            if id == self.pad_id || id == self.bos_id || id == self.rev_bos_id || id == self.eos_id || id >= self.vocab_size {
+                continue;
+            }
+            if id16 == self.utf8_vec_id {
+                if let Some(&cp) = enc.utf8_codepoints.get(cp_idx) {
+                    if let Some(ch) = char::from_u32(cp) {
+                        out.push(ch);
+                    }
+                    cp_idx += 1;
+                }
+            } else {
+                let s = self.vocab_offsets[id] as usize;
+                let e = self.vocab_offsets[id + 1] as usize;
+                if let Ok(piece) = std::str::from_utf8(&self.vocab_bytes[s..e]) {
+                    out.push_str(piece);
+                }
+            }
+        }
+        out
+    }
+
+    /// Lossless decode (`ByteFallback + Fuse`), skipping the 4 special tokens (zero stack array init!).
+    pub fn decode(&self, ids: &[usize]) -> String {
+        let mut raw = Vec::with_capacity(ids.len() * 4);
+        for &id in ids {
+            if id == self.pad_id || id == self.bos_id || id == self.rev_bos_id || id == self.eos_id || id >= self.vocab_size {
+                continue;
+            }
+            let b = unsafe { *self.tok_to_byte.get_unchecked(id) };
+            if b != u16::MAX {
+                raw.push(b as u8);
+            } else {
+                let s = self.vocab_offsets[id] as usize;
+                let e = self.vocab_offsets[id + 1] as usize;
+                raw.extend_from_slice(&self.vocab_bytes[s..e]);
+            }
+        }
+        String::from_utf8_lossy(&raw).into_owned()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_combutok_real_file_and_edge_cases() {
+        let p = r"D:\works\pnp\llm-ime\.build\combu_v4\combu_tokenizer_12k\combutok_12k.ctok";
+        if !Path::new(p).exists() {
+            return;
+        }
+        let tok = CombuTok::load(p).expect("load CTOK");
+        assert_eq!(tok.vocab_size, 12288);
+        assert_eq!((tok.pad_id, tok.bos_id, tok.rev_bos_id, tok.eos_id), (0, 1, 2, 3));
+        let cases = [
+            "2026年12月8日 12:34:56",
+            "令和8年度予算案は115兆円です。",
+            "DeltaStream v2 (Combu v4) は0.73msで動作する🚀✨",
+            "𠮷野家・𩸽・髙橋・﨑山・鷗外",
+            "全角１２３と半角123、ｶﾀｶﾅとカタカナ。",
+            "コーヒーとラーメン、時々「ー」と々。",
+        ];
+        for s in cases {
+            let ids = tok.encode_vec(s);
+            assert!(!ids.is_empty());
+            assert_eq!(tok.decode(&ids), s, "roundtrip failed on {s}");
+        }
+    }
+
+    #[test]
+    fn test_combutok_16k_jis2_zero_missing_kanji_and_variants() {
+        let p = r"D:\works\pnp\llm-ime\.build\combu_v4\combu_jis2_16k\combu_jis2_16k.ctok";
+        if !Path::new(p).exists() {
+            return;
+        }
+        let tok = CombuTok::load(p).expect("load 16k-JIS2 CTOK");
+        assert_eq!(tok.version, 2, "16k-JIS2 must be CTOK v2 (punct-isolated SuperBPE)");
+        assert_eq!(tok.vocab_size, 16384);
+        // Hard gate 1: JIS-1 previously missing, JIS-2, Kanken Pre-1st, and CJK Compatibility variants MUST encode to 1 token!
+        let must_be_single = "娃穐鯵袷鰯欝蔚姥閏盈穎頴掩鴛鴬竃糾曖昧鬱齟齬凜熙髙﨑邊邉齋齊澤濱廣櫻國學龍劍鷗醬蠟壺剝頰";
+        for ch in must_be_single.chars() {
+            let s = ch.to_string();
+            let ids = tok.encode_vec(&s);
+            assert_eq!(ids.len(), 1, "JIS-1/JIS-2/Variant '{ch}' fragmented into {ids:?}!");
+            assert_eq!(tok.decode(&ids), s);
+        }
+        // Hard gate 2: CTOK v2 cross-script Combu-SuperBPE Kanji+Okurigana/Particle merges MUST fire as 1 token!
+        for superword in ["日本の", "年に", "的な", "の中", "取り", "その後", "多い", "高い", "同じ", "従来の"] {
+            let ids = tok.encode_vec(superword);
+            assert_eq!(ids.len(), 1, "CTOK v2 SuperBPE merge '{superword}' did not fire: {ids:?}");
+            assert_eq!(tok.decode(&ids), superword);
+        }
+        // Hard gate 3: Punctuation NEVER glues across clause boundaries!
+        let clause = "日本の文化、素晴らしい。";
+        let c_ids = tok.encode_vec(clause);
+        assert_eq!(tok.decode(&c_ids), clause);
+    }
+
+    #[test]
+    fn test_ctok_v3_unified_bilingual_pretokenizer_and_roundtrip() {
+        // 1. Mixed JA+EN IME sentence: English words attach leading space, Kanji NEVER attach leading space!
+        assert_eq!(
+            pretokenize_v3("今日 meeting の schedule を共有"),
+            vec!["今日", " meeting", " ", "の", " schedule", " ", "を共有"]
+        );
+        // 2. Intra-clause code-switching without spaces
+        assert_eq!(
+            pretokenize_v3("TypeScriptのinterfaceを修正してPRを出します"),
+            vec!["TypeScript", "の", "interface", "を修正して", "PR", "を出します"]
+        );
+        // 3. Code indentation preservation + Rust lifetime safety + multi-char operators
+        assert_eq!(
+            pretokenize_v3("    fn foo<'a>(x: &'static str) -> bool {\n        x == \"ok\"\n    }"),
+            vec![
+                "    ", "fn", " foo", "<", "'", "a", ">", "(", "x", ":", " ", "&", "'", "static",
+                " str", ")", " ", "->", " bool", " ", "{", "\n", "        ", "x", " ", "==",
+                " ", "\"", "ok", "\"", "\n", "    ", "}"
+            ]
+        );
+        // 4. English contractions + single-digit IME stability
+        assert_eq!(
+            pretokenize_v3("I don't think 2026年 is far."),
+            vec!["I", " don", "'t", " think", " ", "2", "0", "2", "6", "年", " is", " far", "."]
+        );
+        // 5. Exact lossless concatenation invariant across adversarial inputs
+        let samples = [
+            "    def run(a, b):\r\n        return a != b and x >= 10\n",
+            "𠮷野家・髙橋・﨑山👨‍👩‍👧‍👦 TypeScript's `foo_bar` == true!?",
+            "   hello  world\t\t日本語 １２３",
+        ];
+        for s in samples {
+            let joined: String = pretokenize_v3(s).concat();
+            assert_eq!(joined, s, "CTOK v3 pretokenizer lost bytes on {s:?}");
+        }
+    }
+
+    #[test]
+    fn test_ctok_v3_exact_64k_capacity_no_u16_sentinel_collision() {
+        // Construct a minimal valid in-memory CTOK v3 binary with exact V = 65,536 (IDs 0..=65,535)
+        // including a merge producing tid = 65,535 to prove zero u16::MAX sentinel collision!
+        let v: usize = 65_536;
+        let mut buf: Vec<u8> = Vec::with_capacity(600_000);
+        buf.extend_from_slice(b"CTOK");
+        buf.extend_from_slice(&3u32.to_le_bytes()); // version = 3 (CTOK v3)
+        buf.extend_from_slice(&(v as u32).to_le_bytes());
+        for sp in 0u32..4 {
+            buf.extend_from_slice(&sp.to_le_bytes());
+        }
+        // byte_to_tok[0..256] -> IDs 4..260
+        for b in 0u16..256 {
+            buf.extend_from_slice(&(4 + b).to_le_bytes());
+        }
+        // Build vocab strings: specials (0..4), byte fallbacks (4..260), 'a'=260, 'b'=261, ..., last=65535 ("ab")
+        let mut vbytes: Vec<u8> = Vec::with_capacity(300_000);
+        let mut offsets: Vec<u32> = Vec::with_capacity(v + 1);
+        offsets.push(0);
+        for tid in 0..v {
+            match tid {
+                0 => vbytes.extend_from_slice(b"<pad>"),
+                1 => vbytes.extend_from_slice(b"<bos>"),
+                2 => vbytes.extend_from_slice(b"<rev_bos>"),
+                3 => vbytes.extend_from_slice(b"<eos>"),
+                4..=259 => vbytes.extend_from_slice(format!("<0x{:02X}>", tid - 4).as_bytes()),
+                260 => vbytes.push(b'a'),
+                261 => vbytes.push(b'b'),
+                65_535 => vbytes.extend_from_slice(b"ab"),
+                _ => {}
+            }
+            offsets.push(vbytes.len() as u32);
+        }
+        for o in &offsets {
+            buf.extend_from_slice(&o.to_le_bytes());
+        }
+        buf.extend_from_slice(&(vbytes.len() as u32).to_le_bytes());
+        buf.extend_from_slice(&vbytes);
+        // 1 merge: (260='a', 261='b') -> 65535="ab"
+        buf.extend_from_slice(&1u32.to_le_bytes());
+        buf.extend_from_slice(&260u16.to_le_bytes());
+        buf.extend_from_slice(&261u16.to_le_bytes());
+        buf.extend_from_slice(&65_535u16.to_le_bytes());
+
+        let tok = CombuTok::from_bytes(&buf).expect("load exact 64K CTOK v3");
+        assert_eq!(tok.version, 3);
+        assert_eq!(tok.vocab_size, 65_536);
+        let ids = tok.encode_vec("ab");
+        assert_eq!(ids, vec![65_535], "ID 65535 merge must resolve cleanly without sentinel collision");
+        assert_eq!(tok.decode(&ids), "ab");
+    }
+
+    #[test]
+    fn test_ctok_v4_pixel_utf8_vec_and_pretokenizer_invariants() {
+        // 1. Pretokenizer v4 isolates Emojis, Hangul, Cyrillic, and fullwidth symbols cleanly without gluing to JA!
+        assert_eq!(
+            pretokenize_v4("ありがとう🎉東京Москва￥100"),
+            vec!["ありがとう", "🎉", "東京", "М", "о", "с", "к", "в", "а", "￥", "1", "0", "0"]
+        );
+        // Japanese cross-script SuperBPE stays intact!
+        assert_eq!(
+            pretokenize_v4("日本のmeetingで取り扱う"),
+            vec!["日本の", "meeting", "で取り扱う"]
+        );
+
+        // 2. Pixel-philosophy 1-Vector UTF-8 codepoint encoder:
+        //    Same Unicode block -> high cosine similarity; different scripts -> low similarity; adjacent codepoints distinct!
+        let dot = |a: &[f32; 32], b: &[f32; 32]| -> f32 { a.iter().zip(b).map(|(x, y)| x * y).sum::<f32>() / 32.0 };
+        let v_crab = utf8_codepoint_to_vec('🦀' as u32);
+        let v_rocket = utf8_codepoint_to_vec('🚀' as u32);
+        let v_jis4_a = utf8_codepoint_to_vec('𩸽' as u32);
+        let v_jis4_b = utf8_codepoint_to_vec('𠮷' as u32);
+        let v_hangul = utf8_codepoint_to_vec('한' as u32);
+        let sim_emoji = dot(&v_crab, &v_rocket);
+        let sim_jis4 = dot(&v_jis4_a, &v_jis4_b);
+        let sim_cross = dot(&v_crab, &v_jis4_a);
+        let sim_adj = dot(&v_crab, &utf8_codepoint_to_vec(('🦀' as u32) + 1));
+        assert!(sim_emoji > 0.55, "Emojis should share semantic direction: {sim_emoji}");
+        assert!(sim_jis4 > 0.55, "JIS-4 kanji should share semantic direction: {sim_jis4}");
+        assert!(sim_cross < 0.35, "Emoji vs JIS-4 kanji should separate cleanly: {sim_cross}");
+        assert!(sim_adj < 0.995, "Adjacent codepoints must remain distinguishable: {sim_adj}");
+        assert!(dot(&v_hangul, &v_jis4_a) < 0.35);
+
+        // 3. Construct minimal in-memory CTOK v4 (ver=4, utf8_vec_id=4, flags=1) and test 100% lossless roundtrip!
+        let v: usize = 8;
+        let mut buf: Vec<u8> = Vec::new();
+        buf.extend_from_slice(b"CTOK");
+        buf.extend_from_slice(&4u32.to_le_bytes()); // version = 4 (CTOK v2)
+        buf.extend_from_slice(&(v as u32).to_le_bytes());
+        for sp in 0u32..4 {
+            buf.extend_from_slice(&sp.to_le_bytes());
+        }
+        buf.extend_from_slice(&4u32.to_le_bytes()); // utf8_vec_id = 4
+        buf.extend_from_slice(&1u32.to_le_bytes()); // flags = 1 (0-ghost direct chunk cache valid)
+        let pieces = ["[PAD]", "[BOS]", "[REV_BOS]", "[EOS]", "<UTF8_VEC>", "東", "京", "東京"];
+        let mut vbytes = Vec::new();
+        let mut offsets = vec![0u32];
+        for p in pieces {
+            vbytes.extend_from_slice(p.as_bytes());
+            offsets.push(vbytes.len() as u32);
+        }
+        for o in &offsets {
+            buf.extend_from_slice(&o.to_le_bytes());
+        }
+        buf.extend_from_slice(&(vbytes.len() as u32).to_le_bytes());
+        buf.extend_from_slice(&vbytes);
+        buf.extend_from_slice(&1u32.to_le_bytes());
+        buf.extend_from_slice(&5u16.to_le_bytes());
+        buf.extend_from_slice(&6u16.to_le_bytes());
+        buf.extend_from_slice(&7u16.to_le_bytes());
+
+        let tok = CombuTok::from_bytes(&buf).expect("load CTOK v4");
+        assert_eq!(tok.version, 4);
+        assert_eq!(tok.utf8_vec_id, 4);
+        let sample = "東京🦀𩸽한글Москва";
+        let enc = tok.encode_v2(sample);
+        // "東京" -> 1 token (7); 🦀, 𩸽, 한, 글, М, о, с, к, в, а -> 10 single <UTF8_VEC> tokens (NOT 30+ bytes!)
+        assert_eq!(enc.ids.len(), 11, "Expected 11 tokens (1 discrete + 10 1-vec UTF8), got {:?}", enc.ids);
+        assert_eq!(enc.ids[0], 7);
+        assert_eq!(enc.utf8_codepoints.len(), 10);
+        assert_eq!(tok.decode_v2(&enc), sample);
+    }
+
+    #[test]
+    fn test_bundled_ctok_v1_and_v2_64k_models() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let v1_path = root.join("models/ctok_v1_64k/ctok_v1_64k.ctok");
+        let v2_path = root.join("models/ctok_v2_64k/ctok_v2_64k.ctok");
+        let v2_glyph_path = root.join("models/ctok_v2_64k/ctok_v2_64k.glyph");
+        if !v1_path.exists() || !v2_path.exists() {
+            return;
+        }
+
+        let tok1 = CombuTok::load(&v1_path).expect("load bundled CTOK v1 64K");
+        assert_eq!(tok1.version, 3);
+        assert_eq!(tok1.vocab_size, 65_536);
+
+        let tok2 = CombuTok::load(&v2_path).expect("load bundled CTOK v2 64K");
+        assert_eq!(tok2.version, 4);
+        assert_eq!(tok2.vocab_size, 65_536);
+        assert_eq!(tok2.utf8_vec_id, 4);
+        assert_ne!(tok2.flags & 1, 0, "CTOK v2 64K must have 0-ghost direct chunk cache enabled");
+
+        let samples = [
+            "2026年12月9日の会議で令和8年度予算案について詳細を確認しました。",
+            "髙橋さんと﨑山さんは鷗外の小説について議論し、曖昧な表現を修正した。",
+            "今日 meeting の schedule を共有して PR を review してもらいます。",
+            "    fn foo<'a>(x: &'static str) -> bool {\n        x == \"ok\"\n    }",
+            "ありがとう🎉🚀🦀✨ 𠮷野家で𩸽定食を食べた後に한국어とМоскваを入力。",
+        ];
+        for s in samples {
+            let ids1 = tok1.encode_vec(s);
+            assert_eq!(tok1.decode(&ids1), s, "v1 64K roundtrip failed on {s}");
+            let enc2 = tok2.encode_v2(s);
+            assert_eq!(tok2.decode_v2(&enc2), s, "v2 64K roundtrip failed on {s}");
+        }
+
+        if v2_glyph_path.exists() {
+            let dir = CtokDirBasis::load(&v2_glyph_path).expect("load bundled CTOK v2 KGLY");
+            assert_eq!(dir.vocab_size, 65_536);
+            assert_eq!(dir.dim, 32);
+            let enc = tok2.encode_v2("東京🦀");
+            let mut cp_i = 0usize;
+            for &tid in &enc.ids {
+                let cp = if tid == tok2.utf8_vec_id {
+                    let c = enc.utf8_codepoints[cp_i];
+                    cp_i += 1;
+                    Some(c)
+                } else {
+                    None
+                };
+                let v = dir.token_dir_vec(tid, tok2.utf8_vec_id, cp);
+                let rms = (v.iter().map(|x| x * x).sum::<f32>() / 32.0).sqrt();
+                assert!(rms.is_finite() && rms > 0.1, "invalid direction vector rms={rms}");
+            }
+        }
+    }
+}

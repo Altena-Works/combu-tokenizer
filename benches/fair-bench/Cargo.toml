@@ -1,0 +1,19 @@
+[package]
+name = "ctok-fair-bench"
+version = "0.1.0"
+edition = "2021"
+description = "Adversarial peer-review fair benchmark comparing Pure-Rust ctok (CTOK v1/v2) vs native Rust HuggingFace tokenizers crate under identical conditions"
+
+[workspace]
+
+[dependencies]
+ctok = { path = "../../crates/ctok" }
+tokenizers = { version = "0.21", default-features = false, features = ["fancy-regex"] }
+rayon = "1.10"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1

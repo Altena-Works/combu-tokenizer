@@ -1,0 +1,8 @@
+[package]
+name = "ctok"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Zero-dependency Pure-Rust BPE tokenizer (CTOK v1/v2 64K + JA prototypes) with zero-regex FSM pretokenization, <UTF8_VEC> single-vector fallback, and 32-dim semantic-directional basis (KGLY)"
+
+[dependencies]

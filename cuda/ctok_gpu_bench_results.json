@@ -1,0 +1,32 @@
+{
+  "gpu": "NVIDIA GeForce RTX 5070 Ti (sm_120, 70 SMs, 48.0 MB L2)",
+  "date": "2026-12-08",
+  "ptxas_audit": {
+    "cuox_ctok_bpe_warp_kernel": {"stack_bytes": 0, "spill_stores": 0, "spill_loads": 0, "registers": 40, "smem_bytes": 1024},
+    "cuox_ctok_pretok_kernel": {"stack_bytes": 0, "spill_stores": 0, "spill_loads": 0, "registers": 19, "smem_bytes": 0}
+  },
+  "parity_verified": {
+    "ctok_12k_ja_5000lines": {"tokens": 155106, "diffs": 0, "exact_match_pct": 100.0},
+    "ctok_16k_jis2_ja_5000lines": {"tokens": 147141, "diffs": 0, "exact_match_pct": 100.0},
+    "ctok_16k_jis2_en_2249lines": {"tokens": 518169, "diffs": 0, "exact_match_pct": 100.0}
+  },
+  "gpu_vs_gpu": [
+    {"engine": "CTOK-CUDA (12k Warp-BPE)", "corpus": "JA Wiki 100k (12.68 MB)", "gpu_resident_gb_s": 6.62, "pcie_e2e_gb_s": 3.95, "mtok_s": 1440.4},
+    {"engine": "CTOK-CUDA (12k Warp-BPE)", "corpus": "JA Wiki 400k (50.72 MB)", "gpu_resident_gb_s": 6.78, "pcie_e2e_gb_s": 4.28, "mtok_s": 1476.6},
+    {"engine": "CTOK-CUDA (16k-JIS2 Warp-BPE)", "corpus": "JA Wiki 100k (12.68 MB)", "gpu_resident_gb_s": 4.24, "pcie_e2e_gb_s": 3.23, "mtok_s": 880.0},
+    {"engine": "CTOK-CUDA (16k-JIS2 Warp-BPE)", "corpus": "JA Wiki 400k (50.72 MB)", "gpu_resident_gb_s": 4.69, "pcie_e2e_gb_s": 3.66, "mtok_s": 973.6},
+    {"engine": "CTOK-CUDA (16k-JIS2 Warp-BPE)", "corpus": "EN Prose 14MB (13.52 MB)", "gpu_resident_gb_s": 2.14, "pcie_e2e_gb_s": 1.60, "mtok_s": 1565.0},
+    {"engine": "NVIDIA RAPIDS 26.10 nvtext::wordpiece_tokenize (16k)", "corpus": "JA Wiki 100k (12.68 MB)", "gpu_resident_gb_s": 1.40, "pcie_e2e_gb_s": null, "mtok_s": null},
+    {"engine": "NVIDIA RAPIDS 26.10 nvtext::wordpiece_tokenize (16k)", "corpus": "JA Wiki 400k (50.72 MB)", "gpu_resident_gb_s": 1.92, "pcie_e2e_gb_s": null, "mtok_s": null},
+    {"engine": "NVIDIA RAPIDS 26.10 nvtext::wordpiece_tokenize (16k)", "corpus": "EN Prose 14MB (13.52 MB)", "gpu_resident_gb_s": 1.75, "pcie_e2e_gb_s": null, "mtok_s": null},
+    {"engine": "BlockBPE ICML 2025 (GPT-2 50k, chunk=128)", "corpus": "JA Wiki 100k (12.87 MB)", "gpu_resident_gb_s": 1.40, "pcie_e2e_gb_s": null, "mtok_s": 721.6},
+    {"engine": "BlockBPE ICML 2025 (GPT-2 50k, chunk=512)", "corpus": "JA Wiki 100k (12.87 MB)", "gpu_resident_gb_s": 0.45, "pcie_e2e_gb_s": null, "mtok_s": 229.9},
+    {"engine": "BlockBPE ICML 2025 (GPT-2 50k, chunk=128)", "corpus": "EN Prose 14MB (13.61 MB)", "gpu_resident_gb_s": 0.97, "pcie_e2e_gb_s": null, "mtok_s": 235.0},
+    {"engine": "BlockBPE ICML 2025 (GPT-2 50k, chunk=512)", "corpus": "EN Prose 14MB (13.61 MB)", "gpu_resident_gb_s": 0.33, "pcie_e2e_gb_s": null, "mtok_s": 78.0},
+    {"engine": "BlockBPE ICML 2025 (GPT-2 50k, chunk=2048)", "corpus": "EN Prose 14MB (13.61 MB)", "gpu_resident_gb_s": 0.06, "pcie_e2e_gb_s": null, "mtok_s": 15.1},
+    {"engine": "NVIDIA RAPIDS 26.10 nvtext::byte_pair_encoding (Same-V 16k-JIS2)", "corpus": "JA Wiki 100k (12.68 MB)", "gpu_resident_gb_s": 0.24, "pcie_e2e_gb_s": 0.18, "mtok_s": null},
+    {"engine": "NVIDIA RAPIDS 26.10 nvtext::byte_pair_encoding (Same-V 16k-JIS2)", "corpus": "JA Wiki 400k (50.72 MB)", "gpu_resident_gb_s": 0.25, "pcie_e2e_gb_s": 0.19, "mtok_s": null},
+    {"engine": "NVIDIA RAPIDS 26.10 nvtext::byte_pair_encoding (GPT-2 50k)", "corpus": "JA Wiki 100k (12.68 MB)", "gpu_resident_gb_s": 0.19, "pcie_e2e_gb_s": 0.16, "mtok_s": null},
+    {"engine": "NVIDIA RAPIDS 26.10 nvtext::byte_pair_encoding (GPT-2 50k)", "corpus": "EN Prose 14MB (13.52 MB)", "gpu_resident_gb_s": 0.13, "pcie_e2e_gb_s": 0.11, "mtok_s": null}
+  ]
+}

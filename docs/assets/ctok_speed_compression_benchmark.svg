@@ -1,0 +1,274 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1080" viewBox="0 0 1600 1080">
+<defs>
+  <style>
+    .sans { font-family: "Inter", "Segoe UI", "Hiragino Sans", "Yu Gothic UI", "Meiryo", system-ui, sans-serif; }
+    .mono { font-family: "JetBrains Mono", "Cascadia Code", "Consolas", monospace; }
+  </style>
+</defs>
+<rect width="1600" height="1080" fill="#FFFFFF"/>
+<rect x="28" y="28" width="1544" height="1024" fill="#FFFFFF" stroke="#9CA3AF" stroke-width="1.2"/>
+<line x1="28" y1="108" x2="1572" y2="108" stroke="#9CA3AF" stroke-width="1.2"/>
+<text x="56" y="76" class="sans" font-size="22" font-weight="700" fill="#0F172A">CTOK-JA: Pure-Rust Fair Benchmark vs. Native Rust HF tokenizers</text>
+<text x="995.0" y="65" text-anchor="middle" class="mono" font-size="14" font-weight="700" fill="#0F172A">687 MB/s (16T)</text>
+<text x="995.0" y="84" text-anchor="middle" class="sans" font-size="10.5" font-weight="500" fill="#475569">CTOK-JA-v2 · 18.9× vs Qwen3.5</text>
+<line x1="1074" y1="48" x2="1074" y2="88" stroke="#C8CDD5" stroke-width="1"/>
+<text x="1153.0" y="65" text-anchor="middle" class="mono" font-size="14" font-weight="700" fill="#0F172A">2.10 µs p50</text>
+<text x="1153.0" y="84" text-anchor="middle" class="sans" font-size="10.5" font-weight="500" fill="#475569">CTOK-JA-v2 · 11.6× 単文 IME</text>
+<line x1="1232" y1="48" x2="1232" y2="88" stroke="#C8CDD5" stroke-width="1"/>
+<text x="1311.0" y="65" text-anchor="middle" class="mono" font-size="14" font-weight="700" fill="#0F172A">222 ± 6 MB/s</text>
+<text x="1311.0" y="84" text-anchor="middle" class="sans" font-size="10.5" font-weight="500" fill="#475569">100万文 140MB 実測 E2E</text>
+<line x1="1390" y1="48" x2="1390" y2="88" stroke="#C8CDD5" stroke-width="1"/>
+<text x="1469.0" y="65" text-anchor="middle" class="mono" font-size="14" font-weight="700" fill="#0F172A">0.33 ms · 211 KB</text>
+<text x="1469.0" y="84" text-anchor="middle" class="sans" font-size="10.5" font-weight="500" fill="#475569">1,012× 実測ロード速度</text>
+<line x1="800" y1="108" x2="800" y2="1008" stroke="#C8CDD5" stroke-width="1.1"/>
+<line x1="28" y1="558" x2="1572" y2="558" stroke="#C8CDD5" stroke-width="1.1"/>
+<line x1="28" y1="1008" x2="1572" y2="1008" stroke="#9CA3AF" stroke-width="1.2"/>
+<text x="56" y="144" class="mono" font-size="14" font-weight="700" fill="#475569">01</text>
+<text x="84" y="144" class="sans" font-size="16.5" font-weight="700" fill="#0F172A">Pure-Rust 同一条件 Encode-Only 速度（1T / 16T）</text>
+<text x="772" y="142" text-anchor="end" class="sans" font-size="11.5" font-weight="500" fill="#475569">In-Memory · UTF-8 MB/s</text>
+<rect x="534" y="162" width="11" height="11" fill="#C8DDF8" stroke="#2B62BE" stroke-width="1.2"/>
+<text x="550" y="172" class="mono" font-size="10.8" fill="#334155">16T (Rayon)</text>
+<rect x="654" y="162" width="11" height="11" fill="#F2F4F7" stroke="#9CA3AF" stroke-width="1.2"/>
+<text x="670" y="172" class="mono" font-size="10.8" fill="#334155">1T (Single)</text>
+<line x1="206.0" y1="182" x2="206.0" y2="440" stroke="#9CA3AF" stroke-width="1.2"/>
+<text x="206.0" y="456" text-anchor="middle" class="mono" font-size="10.5" fill="#475569">0</text>
+<line x1="307.8" y1="182" x2="307.8" y2="440" stroke="#E5E7EB" stroke-width="1"/>
+<text x="307.8" y="456" text-anchor="middle" class="mono" font-size="10.5" fill="#475569">400</text>
+<line x1="409.6" y1="182" x2="409.6" y2="440" stroke="#E5E7EB" stroke-width="1"/>
+<text x="409.6" y="456" text-anchor="middle" class="mono" font-size="10.5" fill="#475569">800</text>
+<line x1="511.5" y1="182" x2="511.5" y2="440" stroke="#E5E7EB" stroke-width="1"/>
+<text x="511.5" y="456" text-anchor="middle" class="mono" font-size="10.5" fill="#475569">1200</text>
+<line x1="613.3" y1="182" x2="613.3" y2="440" stroke="#E5E7EB" stroke-width="1"/>
+<text x="613.3" y="456" text-anchor="middle" class="mono" font-size="10.5" fill="#475569">1600</text>
+<line x1="206" y1="440" x2="626" y2="440" stroke="#9CA3AF" stroke-width="1.2"/>
+<text x="416.0" y="474" text-anchor="middle" class="mono" font-size="10.8" fill="#334155">UTF-8 Encode Throughput (MB/s · Linear)</text>
+<text x="194" y="208" text-anchor="end" class="sans" font-size="12" font-weight="700" fill="#0F172A">CTOK-JA-v1 (12k)</text>
+<rect x="206" y="191" width="406.2" height="14" fill="#C4E4D5" stroke="#2B7A57" stroke-width="1.5"/>
+<text x="619.2" y="202" class="mono" font-size="10.8" font-weight="700" fill="#1A593D">1596 MB/s (16T)</text>
+<rect x="206" y="207" width="37.8" height="11" fill="#F2F4F7" stroke="#2B7A57" stroke-width="1"/>
+<text x="250.8" y="216.5" class="mono" font-size="10" fill="#475569">148.3 MB/s (1T)</text>
+<text x="194" y="249" text-anchor="end" class="sans" font-size="12" font-weight="700" fill="#0F172A">CTOK-JA-v2 (16k-JIS2)</text>
+<rect x="206" y="232" width="174.9" height="14" fill="#C8DDF8" stroke="#2B62BE" stroke-width="1.5"/>
+<text x="387.9" y="243" class="mono" font-size="10.8" font-weight="700" fill="#1B4690">687 MB/s (16T)</text>
+<rect x="206" y="248" width="15.8" height="11" fill="#F2F4F7" stroke="#2B62BE" stroke-width="1"/>
+<text x="228.8" y="257.5" class="mono" font-size="10" fill="#475569">62.0 MB/s (1T)</text>
+<text x="194" y="290" text-anchor="end" class="sans" font-size="12" font-weight="500" fill="#334155">Qwen3.5-4B (Rust HF)</text>
+<rect x="206" y="273" width="9.3" height="14" fill="#F8D5BC" stroke="#C7601D" stroke-width="1.1"/>
+<text x="222.3" y="284" class="mono" font-size="10.8" font-weight="500" fill="#94420E">36 MB/s (16T)</text>
+<rect x="206" y="289" width="2.5" height="11" fill="#F2F4F7" stroke="#C7601D" stroke-width="1"/>
+<text x="215.5" y="298.5" class="mono" font-size="10" fill="#475569">5.2 MB/s (1T)</text>
+<text x="194" y="331" text-anchor="end" class="sans" font-size="12" font-weight="500" fill="#334155">zenz-v3.2 (Rust HF)</text>
+<rect x="206" y="314" width="9.2" height="14" fill="#E2E6EC" stroke="#7C8798" stroke-width="1.1"/>
+<text x="222.2" y="325" class="mono" font-size="10.8" font-weight="500" fill="#334155">36 MB/s (16T)</text>
+<rect x="206" y="330" width="2.5" height="11" fill="#F2F4F7" stroke="#7C8798" stroke-width="1"/>
+<text x="215.5" y="339.5" class="mono" font-size="10" fill="#475569">5.8 MB/s (1T)</text>
+<text x="194" y="372" text-anchor="end" class="sans" font-size="12" font-weight="500" fill="#334155">Qwen2.5-3B (Rust HF)</text>
+<rect x="206" y="355" width="8.8" height="14" fill="#DAD1F4" stroke="#5F49AE" stroke-width="1.1"/>
+<text x="221.8" y="366" class="mono" font-size="10.8" font-weight="500" fill="#443286">35 MB/s (16T)</text>
+<rect x="206" y="371" width="2.5" height="11" fill="#F2F4F7" stroke="#5F49AE" stroke-width="1"/>
+<text x="215.5" y="380.5" class="mono" font-size="10" fill="#475569">5.2 MB/s (1T)</text>
+<text x="194" y="413" text-anchor="end" class="sans" font-size="12" font-weight="500" fill="#334155">kototok-8k (Rust HF)</text>
+<rect x="206" y="396" width="8.8" height="14" fill="#E2E6EC" stroke="#7C8798" stroke-width="1.1"/>
+<text x="221.8" y="407" class="mono" font-size="10.8" font-weight="500" fill="#334155">35 MB/s (16T)</text>
+<rect x="206" y="412" width="2.5" height="11" fill="#F2F4F7" stroke="#7C8798" stroke-width="1"/>
+<text x="215.5" y="421.5" class="mono" font-size="10" fill="#475569">5.0 MB/s (1T)</text>
+<rect x="56" y="490" width="716" height="40" fill="#F2F4F7" stroke="#71717A" stroke-width="1.1" stroke-dasharray="4 3"/>
+<text x="68" y="506" class="mono" font-size="10.2" font-weight="700" fill="#334155">LARGE-SCALE 1M LINES (139.7 MB JSONL · 5 RUNS · 95% CI · SAME RUST PIPELINE 16T)</text>
+<text x="68" y="523" class="mono" font-size="10.6" fill="#0F172A">CTOK-JA-v1: <tspan fill="#1A593D" font-weight="700">263.7±9.8 MB/s</tspan> · CTOK-JA-v2: <tspan fill="#1B4690" font-weight="700">221.9±6.4 MB/s</tspan> · Qwen3.5: <tspan fill="#94420E" font-weight="700">32.6±2.1 MB/s</tspan></text>
+<text x="828" y="144" class="mono" font-size="14" font-weight="700" fill="#475569">02</text>
+<text x="856" y="144" class="sans" font-size="16.5" font-weight="700" fill="#0F172A">単文 IME エンコード遅延分布（1T · p50 / p99）</text>
+<text x="1544" y="142" text-anchor="end" class="sans" font-size="11.5" font-weight="500" fill="#475569">Single-Sentence · µs (Lower = Faster)</text>
+<rect x="1306" y="162" width="11" height="11" fill="#C8DDF8" stroke="#2B62BE" stroke-width="1.2"/>
+<text x="1322" y="172" class="mono" font-size="10.8" fill="#334155">p50 (µs)</text>
+<rect x="1406" y="162" width="11" height="11" fill="#F2F4F7" stroke="#9CA3AF" stroke-width="1.2"/>
+<text x="1422" y="172" class="mono" font-size="10.8" fill="#334155">p99 (µs)</text>
+<line x1="978.0" y1="182" x2="978.0" y2="440" stroke="#E5E7EB" stroke-width="1"/>
+<text x="978.0" y="456" text-anchor="middle" class="mono" font-size="10.5" fill="#475569">0</text>
+<line x1="1080.4" y1="182" x2="1080.4" y2="440" stroke="#E5E7EB" stroke-width="1"/>
+<text x="1080.4" y="456" text-anchor="middle" class="mono" font-size="10.5" fill="#475569">20</text>
+<line x1="1182.7" y1="182" x2="1182.7" y2="440" stroke="#E5E7EB" stroke-width="1"/>
+<text x="1182.7" y="456" text-anchor="middle" class="mono" font-size="10.5" fill="#475569">40</text>
+<line x1="1285.1" y1="182" x2="1285.1" y2="440" stroke="#E5E7EB" stroke-width="1"/>
+<text x="1285.1" y="456" text-anchor="middle" class="mono" font-size="10.5" fill="#475569">60</text>
+<line x1="1387.4" y1="182" x2="1387.4" y2="440" stroke="#E5E7EB" stroke-width="1"/>
+<text x="1387.4" y="456" text-anchor="middle" class="mono" font-size="10.5" fill="#475569">80</text>
+<line x1="978" y1="182" x2="978" y2="440" stroke="#9CA3AF" stroke-width="1.2"/>
+<text x="1195.5" y="474" text-anchor="middle" class="mono" font-size="10.8" fill="#334155">Latency per Sentence (µs · 10,000 JA sentences · 1T · Lower is better)</text>
+<text x="966" y="208" text-anchor="end" class="sans" font-size="12" font-weight="700" fill="#0F172A">CTOK-JA-v1 (12k)</text>
+<rect x="978" y="191" width="4.6" height="14" fill="#C4E4D5" stroke="#2B7A57" stroke-width="1.5"/>
+<text x="989.6" y="202" class="mono" font-size="10.8" font-weight="700" fill="#1A593D">p50 0.90 µs</text>
+<rect x="978" y="207" width="12.8" height="11" fill="#F2F4F7" stroke="#2B7A57" stroke-width="1"/>
+<text x="997.8" y="216.5" class="mono" font-size="10" fill="#475569">p99 2.5 µs</text>
+<text x="966" y="249" text-anchor="end" class="sans" font-size="12" font-weight="700" fill="#0F172A">CTOK-JA-v2 (16k-JIS2)</text>
+<rect x="978" y="232" width="10.7" height="14" fill="#C8DDF8" stroke="#2B62BE" stroke-width="1.5"/>
+<text x="995.7" y="243" class="mono" font-size="10.8" font-weight="700" fill="#1B4690">p50 2.10 µs</text>
+<rect x="978" y="248" width="36.8" height="11" fill="#F2F4F7" stroke="#2B62BE" stroke-width="1"/>
+<text x="1021.8" y="257.5" class="mono" font-size="10" fill="#475569">p99 7.2 µs</text>
+<text x="966" y="290" text-anchor="end" class="sans" font-size="12" font-weight="500" fill="#334155">zenz-v3.2 (Rust HF)</text>
+<rect x="978" y="273" width="113.1" height="14" fill="#E2E6EC" stroke="#7C8798" stroke-width="1.1"/>
+<text x="1098.1" y="284" class="mono" font-size="10.8" font-weight="500" fill="#334155">p50 22.10 µs</text>
+<rect x="978" y="289" width="329.1" height="11" fill="#F2F4F7" stroke="#7C8798" stroke-width="1"/>
+<text x="1314.1" y="298.5" class="mono" font-size="10" fill="#475569">p99 64.3 µs</text>
+<text x="966" y="331" text-anchor="end" class="sans" font-size="12" font-weight="500" fill="#334155">Qwen3.5-4B (Rust HF)</text>
+<rect x="978" y="314" width="124.4" height="14" fill="#F8D5BC" stroke="#C7601D" stroke-width="1.1"/>
+<text x="1109.4" y="325" class="mono" font-size="10.8" font-weight="500" fill="#94420E">p50 24.30 µs</text>
+<rect x="978" y="330" width="364.9" height="11" fill="#F2F4F7" stroke="#C7601D" stroke-width="1"/>
+<text x="1349.9" y="339.5" class="mono" font-size="10" fill="#475569">p99 71.3 µs</text>
+<text x="966" y="372" text-anchor="end" class="sans" font-size="12" font-weight="500" fill="#334155">Qwen2.5-3B (Rust HF)</text>
+<rect x="978" y="355" width="124.4" height="14" fill="#DAD1F4" stroke="#5F49AE" stroke-width="1.1"/>
+<text x="1109.4" y="366" class="mono" font-size="10.8" font-weight="500" fill="#443286">p50 24.30 µs</text>
+<rect x="978" y="371" width="399.2" height="11" fill="#F2F4F7" stroke="#5F49AE" stroke-width="1"/>
+<text x="1384.2" y="380.5" class="mono" font-size="10" fill="#475569">p99 78.0 µs</text>
+<text x="966" y="413" text-anchor="end" class="sans" font-size="12" font-weight="500" fill="#334155">kototok-8k (Rust HF)</text>
+<rect x="978" y="396" width="147.4" height="14" fill="#E2E6EC" stroke="#7C8798" stroke-width="1.1"/>
+<text x="1132.4" y="407" class="mono" font-size="10.8" font-weight="500" fill="#334155">p50 28.80 µs</text>
+<rect x="978" y="412" width="389.5" height="11" fill="#F2F4F7" stroke="#7C8798" stroke-width="1"/>
+<text x="1374.5" y="421.5" class="mono" font-size="10" fill="#475569">p99 76.1 µs</text>
+<rect x="828" y="490" width="716" height="40" fill="#F2F4F7" stroke="#C8CDD5" stroke-width="1"/>
+<text x="840" y="506" class="mono" font-size="10.2" font-weight="700" fill="#334155">WORST-CASE 8,192-CHAR UNPUNCTUATED &amp; LOSSLESS ROUNDTRIP</text>
+<text x="840" y="523" class="mono" font-size="10.6" fill="#0F172A">CTOK-JA-v2: <tspan fill="#1B4690" font-weight="700">24.1 ns/ch (198 µs)</tspan> vs HF: 80.9 ns/ch (663 µs) · Roundtrip: <tspan fill="#1A593D" font-weight="700">100,000/100,000 + 8/8 PASS</tspan></text>
+<text x="56" y="594" class="mono" font-size="14" font-weight="700" fill="#475569">03</text>
+<text x="84" y="594" class="sans" font-size="16.5" font-weight="700" fill="#0F172A">多ドメイン圧縮率とトレードオフ（日本語・英語・コード）</text>
+<text x="772" y="592" text-anchor="end" class="sans" font-size="11.5" font-weight="500" fill="#475569">Compression · chars / token</text>
+<rect x="286" y="612" width="11" height="11" fill="#C8DDF8" stroke="#2B62BE" stroke-width="1.2"/>
+<text x="301" y="622" class="sans" font-size="11" font-weight="500" fill="#334155">CTOK-JA-v2</text>
+<rect x="384" y="612" width="11" height="11" fill="#C4E4D5" stroke="#2B7A57" stroke-width="1.2"/>
+<text x="399" y="622" class="sans" font-size="11" font-weight="500" fill="#334155">CTOK-JA-v1</text>
+<rect x="482" y="612" width="11" height="11" fill="#F8D5BC" stroke="#C7601D" stroke-width="1.2"/>
+<text x="497" y="622" class="sans" font-size="11" font-weight="500" fill="#334155">Qwen3.5</text>
+<rect x="568" y="612" width="11" height="11" fill="#DAD1F4" stroke="#5F49AE" stroke-width="1.2"/>
+<text x="583" y="622" class="sans" font-size="11" font-weight="500" fill="#334155">kototok</text>
+<rect x="654" y="612" width="11" height="11" fill="#E2E6EC" stroke="#7C8798" stroke-width="1.2"/>
+<text x="669" y="622" class="sans" font-size="11" font-weight="500" fill="#334155">zenz</text>
+<line x1="84" y1="892.0" x2="770" y2="892.0" stroke="#9CA3AF" stroke-width="1.2"/>
+<text x="76" y="896.0" text-anchor="end" class="mono" font-size="10.5" fill="#475569">0.0</text>
+<line x1="84" y1="851.0" x2="770" y2="851.0" stroke="#E5E7EB" stroke-width="1"/>
+<text x="76" y="855.0" text-anchor="end" class="mono" font-size="10.5" fill="#475569">0.5</text>
+<line x1="84" y1="810.0" x2="770" y2="810.0" stroke="#E5E7EB" stroke-width="1"/>
+<text x="76" y="814.0" text-anchor="end" class="mono" font-size="10.5" fill="#475569">1.0</text>
+<line x1="84" y1="769.0" x2="770" y2="769.0" stroke="#E5E7EB" stroke-width="1"/>
+<text x="76" y="773.0" text-anchor="end" class="mono" font-size="10.5" fill="#475569">1.5</text>
+<line x1="84" y1="728.0" x2="770" y2="728.0" stroke="#E5E7EB" stroke-width="1"/>
+<text x="76" y="732.0" text-anchor="end" class="mono" font-size="10.5" fill="#475569">2.0</text>
+<line x1="84" y1="687.0" x2="770" y2="687.0" stroke="#E5E7EB" stroke-width="1"/>
+<text x="76" y="691.0" text-anchor="end" class="mono" font-size="10.5" fill="#475569">2.5</text>
+<line x1="84" y1="646.0" x2="770" y2="646.0" stroke="#E5E7EB" stroke-width="1"/>
+<text x="76" y="650.0" text-anchor="end" class="mono" font-size="10.5" fill="#475569">3.0</text>
+<rect x="104.2" y="754.6" width="23" height="137.4" fill="#C8DDF8" stroke="#2B62BE" stroke-width="1.4"/>
+<text x="115.8" y="750.6" text-anchor="middle" class="mono" font-size="8.8" font-weight="700" fill="#1B4690">1.68</text>
+<rect x="131.2" y="761.0" width="23" height="131.0" fill="#C4E4D5" stroke="#2B7A57" stroke-width="1.4"/>
+<text x="142.8" y="757.0" text-anchor="middle" class="mono" font-size="8.8" font-weight="700" fill="#1A593D">1.60</text>
+<rect x="158.2" y="759.7" width="23" height="132.3" fill="#F8D5BC" stroke="#C7601D" stroke-width="1.1"/>
+<text x="169.8" y="755.7" text-anchor="middle" class="mono" font-size="8.8" font-weight="600" fill="#94420E">1.61</text>
+<rect x="185.2" y="779.8" width="23" height="112.2" fill="#DAD1F4" stroke="#5F49AE" stroke-width="1.1"/>
+<text x="196.8" y="775.8" text-anchor="middle" class="mono" font-size="8.8" font-weight="600" fill="#443286">1.37</text>
+<rect x="212.2" y="809.3" width="23" height="82.7" fill="#E2E6EC" stroke="#7C8798" stroke-width="1.1"/>
+<text x="223.8" y="805.3" text-anchor="middle" class="mono" font-size="8.8" font-weight="600" fill="#334155">1.01</text>
+<text x="169.8" y="911" text-anchor="middle" class="sans" font-size="12" font-weight="700" fill="#0F172A">JA Wikipedia</text>
+<text x="169.8" y="926" text-anchor="middle" class="mono" font-size="10.2" fill="#475569">(in-domain)</text>
+<rect x="275.8" y="758.5" width="23" height="133.5" fill="#C8DDF8" stroke="#2B62BE" stroke-width="1.4"/>
+<text x="287.2" y="754.5" text-anchor="middle" class="mono" font-size="8.8" font-weight="700" fill="#1B4690">1.63</text>
+<rect x="302.8" y="764.8" width="23" height="127.2" fill="#C4E4D5" stroke="#2B7A57" stroke-width="1.4"/>
+<text x="314.2" y="760.8" text-anchor="middle" class="mono" font-size="8.8" font-weight="700" fill="#1A593D">1.55</text>
+<rect x="329.8" y="754.0" width="23" height="138.0" fill="#F8D5BC" stroke="#C7601D" stroke-width="1.1"/>
+<text x="341.2" y="750.0" text-anchor="middle" class="mono" font-size="8.8" font-weight="600" fill="#94420E">1.68</text>
+<rect x="356.8" y="775.5" width="23" height="116.5" fill="#DAD1F4" stroke="#5F49AE" stroke-width="1.1"/>
+<text x="368.2" y="771.5" text-anchor="middle" class="mono" font-size="8.8" font-weight="600" fill="#443286">1.42</text>
+<rect x="383.8" y="809.3" width="23" height="82.7" fill="#E2E6EC" stroke="#7C8798" stroke-width="1.1"/>
+<text x="395.2" y="805.3" text-anchor="middle" class="mono" font-size="8.8" font-weight="600" fill="#334155">1.01</text>
+<text x="341.2" y="911" text-anchor="middle" class="sans" font-size="12" font-weight="700" fill="#0F172A">JA IME</text>
+<text x="341.2" y="926" text-anchor="middle" class="mono" font-size="10.2" fill="#475569">(held-out)</text>
+<rect x="447.2" y="793.0" width="23" height="99.0" fill="#C8DDF8" stroke="#2B62BE" stroke-width="1.4"/>
+<text x="458.8" y="789.0" text-anchor="middle" class="mono" font-size="8.8" font-weight="700" fill="#1B4690">1.21</text>
+<rect x="474.2" y="793.0" width="23" height="99.0" fill="#C4E4D5" stroke="#2B7A57" stroke-width="1.4"/>
+<text x="485.8" y="789.0" text-anchor="middle" class="mono" font-size="8.8" font-weight="700" fill="#1A593D">1.21</text>
+<rect x="501.2" y="682.3" width="23" height="209.7" fill="#F8D5BC" stroke="#C7601D" stroke-width="1.1"/>
+<text x="512.8" y="678.3" text-anchor="middle" class="mono" font-size="8.8" font-weight="600" fill="#94420E">2.56</text>
+<rect x="528.2" y="775.7" width="23" height="116.3" fill="#DAD1F4" stroke="#5F49AE" stroke-width="1.1"/>
+<text x="539.8" y="771.7" text-anchor="middle" class="mono" font-size="8.8" font-weight="600" fill="#443286">1.42</text>
+<rect x="555.2" y="797.0" width="23" height="95.0" fill="#E2E6EC" stroke="#7C8798" stroke-width="1.1"/>
+<text x="566.8" y="793.0" text-anchor="middle" class="mono" font-size="8.8" font-weight="600" fill="#334155">1.16</text>
+<text x="512.8" y="911" text-anchor="middle" class="sans" font-size="12" font-weight="700" fill="#0F172A">English Prose</text>
+<text x="512.8" y="926" text-anchor="middle" class="mono" font-size="10.2" fill="#475569">(out-of-domain)</text>
+<rect x="618.8" y="793.6" width="23" height="98.4" fill="#C8DDF8" stroke="#2B62BE" stroke-width="1.4"/>
+<text x="630.2" y="789.6" text-anchor="middle" class="mono" font-size="8.8" font-weight="700" fill="#1B4690">1.20</text>
+<rect x="645.8" y="794.3" width="23" height="97.7" fill="#C4E4D5" stroke="#2B7A57" stroke-width="1.4"/>
+<text x="657.2" y="790.3" text-anchor="middle" class="mono" font-size="8.8" font-weight="700" fill="#1A593D">1.19</text>
+<rect x="672.8" y="672.9" width="23" height="219.1" fill="#F8D5BC" stroke="#C7601D" stroke-width="1.1"/>
+<text x="684.2" y="668.9" text-anchor="middle" class="mono" font-size="8.8" font-weight="600" fill="#94420E">2.67</text>
+<rect x="699.8" y="784.1" width="23" height="107.9" fill="#DAD1F4" stroke="#5F49AE" stroke-width="1.1"/>
+<text x="711.2" y="780.1" text-anchor="middle" class="mono" font-size="8.8" font-weight="600" fill="#443286">1.32</text>
+<rect x="726.8" y="800.2" width="23" height="91.8" fill="#E2E6EC" stroke="#7C8798" stroke-width="1.1"/>
+<text x="738.2" y="796.2" text-anchor="middle" class="mono" font-size="8.8" font-weight="600" fill="#334155">1.12</text>
+<text x="684.2" y="911" text-anchor="middle" class="sans" font-size="12" font-weight="700" fill="#0F172A">Rust / Python</text>
+<text x="684.2" y="926" text-anchor="middle" class="mono" font-size="10.2" fill="#475569">(source code)</text>
+<rect x="56" y="948" width="716" height="32" fill="#F2F4F7" stroke="#C8CDD5" stroke-width="1"/>
+<text x="68" y="968" class="mono" font-size="10.2" fill="#334155">Tradeoff: CTOK-JA-v2 は日本語特化 (1.63–1.68 ch/t, BF 0.04–0.35%) · 英語/コードは Qwen3.5 (2.56–2.67) が高圧縮</text>
+<text x="828" y="594" class="mono" font-size="14" font-weight="700" fill="#475569">04</text>
+<text x="856" y="594" class="sans" font-size="16.5" font-weight="700" fill="#0F172A">実測コールド起動時間（20回中央値）＆ 容量</text>
+<text x="1544" y="592" text-anchor="end" class="sans" font-size="11.5" font-weight="500" fill="#475569">Real Measured Load · Size</text>
+<text x="996" y="632" class="mono" font-size="10.8" font-weight="700" fill="#334155">FILE SIZE (KB · Linear)</text>
+<text x="1306" y="632" class="mono" font-size="10.8" font-weight="700" fill="#334155">MEASURED LOAD (ms · Linear)</text>
+<line x1="996.0" y1="642" x2="996.0" y2="892" stroke="#9CA3AF" stroke-width="1.2"/>
+<line x1="996.0" y1="892" x2="996.0" y2="896" stroke="#9CA3AF" stroke-width="1"/>
+<text x="996.0" y="908" text-anchor="middle" class="mono" font-size="10" fill="#475569">0</text>
+<line x1="1060.0" y1="642" x2="1060.0" y2="892" stroke="#E5E7EB" stroke-width="1"/>
+<line x1="1060.0" y1="892" x2="1060.0" y2="896" stroke="#9CA3AF" stroke-width="1"/>
+<text x="1060.0" y="908" text-anchor="middle" class="mono" font-size="10" fill="#475569">4k</text>
+<line x1="1124.0" y1="642" x2="1124.0" y2="892" stroke="#E5E7EB" stroke-width="1"/>
+<line x1="1124.0" y1="892" x2="1124.0" y2="896" stroke="#9CA3AF" stroke-width="1"/>
+<text x="1124.0" y="908" text-anchor="middle" class="mono" font-size="10" fill="#475569">8k</text>
+<line x1="1188.0" y1="642" x2="1188.0" y2="892" stroke="#E5E7EB" stroke-width="1"/>
+<line x1="1188.0" y1="892" x2="1188.0" y2="896" stroke="#9CA3AF" stroke-width="1"/>
+<text x="1188.0" y="908" text-anchor="middle" class="mono" font-size="10" fill="#475569">12k</text>
+<line x1="996" y1="892" x2="1212" y2="892" stroke="#9CA3AF" stroke-width="1.2"/>
+<text x="1104.0" y="925" text-anchor="middle" class="mono" font-size="10.2" fill="#334155">KB (Lower is smaller)</text>
+<line x1="1306.0" y1="642" x2="1306.0" y2="892" stroke="#9CA3AF" stroke-width="1.2"/>
+<line x1="1306.0" y1="892" x2="1306.0" y2="896" stroke="#9CA3AF" stroke-width="1"/>
+<text x="1306.0" y="908" text-anchor="middle" class="mono" font-size="10" fill="#475569">0</text>
+<line x1="1355.4" y1="642" x2="1355.4" y2="892" stroke="#E5E7EB" stroke-width="1"/>
+<line x1="1355.4" y1="892" x2="1355.4" y2="896" stroke="#9CA3AF" stroke-width="1"/>
+<text x="1355.4" y="908" text-anchor="middle" class="mono" font-size="10" fill="#475569">100</text>
+<line x1="1404.9" y1="642" x2="1404.9" y2="892" stroke="#E5E7EB" stroke-width="1"/>
+<line x1="1404.9" y1="892" x2="1404.9" y2="896" stroke="#9CA3AF" stroke-width="1"/>
+<text x="1404.9" y="908" text-anchor="middle" class="mono" font-size="10" fill="#475569">200</text>
+<line x1="1454.3" y1="642" x2="1454.3" y2="892" stroke="#E5E7EB" stroke-width="1"/>
+<line x1="1454.3" y1="892" x2="1454.3" y2="896" stroke="#9CA3AF" stroke-width="1"/>
+<text x="1454.3" y="908" text-anchor="middle" class="mono" font-size="10" fill="#475569">300</text>
+<line x1="1306" y1="892" x2="1484" y2="892" stroke="#9CA3AF" stroke-width="1.2"/>
+<text x="1395.0" y="925" text-anchor="middle" class="mono" font-size="10.2" fill="#334155">ms (Lower is faster)</text>
+<text x="984" y="669" text-anchor="end" class="sans" font-size="12" font-weight="700" fill="#0F172A">CTOK-JA-v1 (12k · .ctok)</text>
+<rect x="996" y="656" width="2.8" height="18" fill="#C4E4D5" stroke="#2B7A57" stroke-width="1.5"/>
+<text x="1005.8" y="669" class="mono" font-size="10.8" font-weight="700" fill="#1A593D">176.9 KB</text>
+<rect x="1306" y="656" width="2.5" height="18" fill="#C4E4D5" stroke="#2B7A57" stroke-width="1.5"/>
+<text x="1315.5" y="669" class="mono" font-size="10.8" font-weight="700" fill="#1A593D">0.21 ms</text>
+<text x="984" y="708" text-anchor="end" class="sans" font-size="12" font-weight="700" fill="#0F172A">CTOK-JA-v2 (16k-JIS2)</text>
+<rect x="996" y="695" width="3.4" height="18" fill="#C8DDF8" stroke="#2B62BE" stroke-width="1.5"/>
+<text x="1006.4" y="708" class="mono" font-size="10.8" font-weight="700" fill="#1B4690">211.4 KB</text>
+<rect x="1306" y="695" width="2.5" height="18" fill="#C8DDF8" stroke="#2B62BE" stroke-width="1.5"/>
+<text x="1315.5" y="708" class="mono" font-size="10.8" font-weight="700" fill="#1B4690">0.33 ms</text>
+<text x="984" y="747" text-anchor="end" class="sans" font-size="12" font-weight="500" fill="#334155">zenz-v3.2 (HF json)</text>
+<rect x="996" y="734" width="6.2" height="18" fill="#E2E6EC" stroke="#7C8798" stroke-width="1.1"/>
+<text x="1009.2" y="747" class="mono" font-size="10.8" font-weight="500" fill="#334155">384.9 KB</text>
+<rect x="1306" y="734" width="2.5" height="18" fill="#E2E6EC" stroke="#7C8798" stroke-width="1.1"/>
+<text x="1315.5" y="747" class="mono" font-size="10.8" font-weight="500" fill="#334155">4.62 ms</text>
+<text x="984" y="786" text-anchor="end" class="sans" font-size="12" font-weight="500" fill="#334155">kototok-8k (HF json)</text>
+<rect x="996" y="773" width="6.0" height="18" fill="#E2E6EC" stroke="#7C8798" stroke-width="1.1"/>
+<text x="1009.0" y="786" class="mono" font-size="10.8" font-weight="500" fill="#334155">377.6 KB</text>
+<rect x="1306" y="773" width="2.9" height="18" fill="#E2E6EC" stroke="#7C8798" stroke-width="1.1"/>
+<text x="1315.9" y="786" class="mono" font-size="10.8" font-weight="500" fill="#334155">5.84 ms</text>
+<text x="984" y="825" text-anchor="end" class="sans" font-size="12" font-weight="500" fill="#334155">Qwen2.5-3B (HF json)</text>
+<rect x="996" y="812" width="109.9" height="18" fill="#DAD1F4" stroke="#5F49AE" stroke-width="1.1"/>
+<text x="1112.9" y="825" class="mono" font-size="10.8" font-weight="500" fill="#443286">6,867 KB</text>
+<rect x="1306" y="812" width="87.9" height="18" fill="#DAD1F4" stroke="#5F49AE" stroke-width="1.1"/>
+<text x="1400.9" y="825" class="mono" font-size="10.8" font-weight="500" fill="#443286">178 ms</text>
+<text x="984" y="864" text-anchor="end" class="sans" font-size="12" font-weight="500" fill="#334155">Qwen3.5-4B (HF json)</text>
+<rect x="996" y="851" width="200.1" height="18" fill="#F8D5BC" stroke="#C7601D" stroke-width="1.1"/>
+<text x="1203.1" y="864" class="mono" font-size="10.8" font-weight="500" fill="#94420E">12,508 KB</text>
+<rect x="1306" y="851" width="166.2" height="18" fill="#F8D5BC" stroke="#C7601D" stroke-width="1.1"/>
+<text x="1479.2" y="864" class="mono" font-size="10.8" font-weight="500" fill="#94420E">336 ms</text>
+<rect x="828" y="948" width="716" height="32" fill="#F2F4F7" stroke="#C8CDD5" stroke-width="1"/>
+<text x="840" y="968" class="mono" font-size="10.4" fill="#334155">Same-Vocab Rust HF (16k): 12.20 ms → <tspan fill="#1B4690" font-weight="700">CTOK-JA-v2 0.33 ms (36.7×)</tspan> · vs Qwen3.5: <tspan fill="#1A593D" font-weight="700">1,012× 実測</tspan></text>
+<text x="56" y="1035" class="mono" font-size="10.8" fill="#475569">Ryzen 9 9950X · Pure-Rust `ctok-fair-bench` (dashi::tok vs tokenizers v0.21 encode_fast) · 100k/1M JA Wiki + Held-Out IME + EN + Code</text>
+<text x="1544" y="1035" text-anchor="end" class="mono" font-size="10.8" fill="#475569">Combu Tokenizer (CTOK) · Apache-2.0</text>
+</svg>
