@@ -2,7 +2,7 @@
 
 > **Release Policy**: Internal prototypes (`CTOK-JA-v1/v2` below) are **NOT released publicly**; final release is unified **`CTOK (v1)` (`64K` JIS-1..3 + Kanken-1 + OED + Pure-Rust CPU + CUDA GPU)** — see [**`CTOK_V1_RELEASE_SPEC.md`**](CTOK_V1_RELEASE_SPEC.md).  
 > **Core Implementation**: [`crates/ctok/src/lib.rs`](../crates/ctok/src/lib.rs) · [`crates/ctok-cli/src/bin/pack_corpus_ctok.rs`](../crates/ctok-cli/src/bin/pack_corpus_ctok.rs)  
-> **Fair Pure-Rust Benchmark Harness**: [`benches/fair-bench/src/main.rs`](../benches/fair-bench/src/main.rs) · [`results/ctok_fair_results.json`](results/ctok_fair_results.json) · [`python/render_ctok_charts.py`](../python/render_ctok_charts.py)
+> **Fair Pure-Rust Benchmark Harness**: [`benches/fair-bench/src/main.rs`](../benches/fair-bench/src/main.rs) · [`results/ctok_fair_results.json`](results/ctok_fair_results.json) · [`crates/ctok-train/src/chart.rs`](../crates/ctok-train/src/chart.rs)
 
 ![CTOK-JA Peer-Review Fair Benchmark Dashboard](assets/ctok_speed_compression_benchmark.png)
 
@@ -126,6 +126,6 @@ All runs execute the **exact same Rust JSONL reader, string extractor, and 256-t
 # 1. Build & run the Pure-Rust fair benchmark binary (ctok vs Rust tokenizers v0.21)
 cargo run --release --manifest-path benches/fair-bench/Cargo.toml -- docs/results/ctok_fair_results.json
 
-# 2. Re-render the SVG dashboard directly from measured JSON
-python python/render_ctok_charts.py docs/results/ctok_fair_results.json docs/assets/ctok_speed_compression_benchmark.svg
+# 2. Re-render the SVG dashboard directly from measured JSON (Pure Rust, zero deps)
+cargo run --release --bin ctok -- chart docs/results/ctok_fair_results.json docs/assets/ctok_speed_compression_benchmark.svg
 ```

@@ -1,29 +1,181 @@
-//! `ctok` — Zero-dependency Pure-Rust CLI for inspecting, encoding, decoding, and verifying `.ctok` models.
+//! `ctok` — Zero-dependency Pure-Rust CLI for CTOK inference, training, export, KGLY building, and SVG chart rendering.
 
 use ctok::{CombuTok, CtokDirBasis};
+use ctok_train::{
+    builder::{build_ctok_v1_64k, build_ctok_v2_64k, build_glyph_from_tokenizer_json, BuildConfig},
+    chart::render_fair_dashboard_file,
+    export::export_hf_json_to_ctok,
+};
 use std::env;
+use std::path::PathBuf;
 use std::process;
 use std::time::Instant;
 
 fn usage() -> ! {
     eprintln!(
         "Usage:
-  ctok info   <model.ctok> [model.glyph]
-  ctok encode <model.ctok> <text>
-  ctok decode <model.ctok> <id1,id2,...>
-  ctok verify <model.ctok> [model.glyph]"
+  ctok info     <model.ctok> [model.glyph]
+  ctok encode   <model.ctok> <text>
+  ctok decode   <model.ctok> <id1,id2,...>
+  ctok verify   <model.ctok> [model.glyph]
+  ctok export   <tokenizer.json> <out.ctok> [--version 1|2]
+  ctok chart    <ctok_fair_results.json> <out.svg>
+  ctok glyph    <tokenizer.json> <out.glyph> [--kanji-dims 20] [--kana-dims 8] [--mozc-single-kanji <dir>]
+  ctok train-v1 [--wiki-jsonl <path>] [--wiki-lines 400000] [--mozc-dict <dir>] [--mozc-single-kanji <dir>] [--base-16k <json>] [--qwen-tok <json>] [--out-dir <dir>]
+  ctok train-v2 [--wiki-jsonl <path>] [--wiki-lines 400000] [--mozc-dict <dir>] [--mozc-single-kanji <dir>] [--base-16k <json>] [--qwen-tok <json>] [--out-dir <dir>]"
     );
     process::exit(2);
 }
 
+fn parse_build_config(args: &[String], default_out: &str) -> BuildConfig {
+    let mut cfg = BuildConfig::default_with_out(PathBuf::from(default_out));
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--wiki-jsonl" if i + 1 < args.len() => {
+                cfg.wiki_jsonl = PathBuf::from(&args[i + 1]);
+                i += 2;
+            }
+            "--wiki-lines" if i + 1 < args.len() => {
+                cfg.wiki_lines = args[i + 1].parse().unwrap_or_else(|_| usage());
+                i += 2;
+            }
+            "--mozc-dict" if i + 1 < args.len() => {
+                cfg.mozc_dict_dir = Some(PathBuf::from(&args[i + 1]));
+                i += 2;
+            }
+            "--mozc-single-kanji" if i + 1 < args.len() => {
+                cfg.mozc_single_kanji_dir = Some(PathBuf::from(&args[i + 1]));
+                i += 2;
+            }
+            "--base-16k" if i + 1 < args.len() => {
+                cfg.base_16k_json = Some(PathBuf::from(&args[i + 1]));
+                i += 2;
+            }
+            "--qwen-tok" if i + 1 < args.len() => {
+                cfg.qwen_tok_json = Some(PathBuf::from(&args[i + 1]));
+                i += 2;
+            }
+            "--out-dir" if i + 1 < args.len() => {
+                cfg.out_dir = PathBuf::from(&args[i + 1]);
+                i += 2;
+            }
+            _ => usage(),
+        }
+    }
+    cfg
+}
+
 fn main() {
     let args: Vec<String> = env::args().collect();
-    if args.len() < 3 {
+    if args.len() < 2 {
         usage();
     }
     let cmd = args[1].as_str();
-    let model_path = &args[2];
 
+    match cmd {
+        "export" => {
+            if args.len() < 4 {
+                usage();
+            }
+            let mut version = None;
+            let mut i = 4;
+            while i < args.len() {
+                if args[i] == "--version" && i + 1 < args.len() {
+                    version = Some(args[i + 1].parse::<u32>().unwrap_or_else(|_| usage()));
+                    i += 2;
+                } else {
+                    usage();
+                }
+            }
+            match export_hf_json_to_ctok(&args[2], &args[3], version) {
+                Ok((ver, v, merges, sz)) => {
+                    println!(
+                        "[CTOK v{ver} Export] OK -> {} ({:.1} KB | V={v} merges={merges})",
+                        args[3],
+                        sz as f64 / 1024.0
+                    );
+                }
+                Err(e) => {
+                    eprintln!("Error: {e}");
+                    process::exit(1);
+                }
+            }
+            return;
+        }
+        "chart" => {
+            if args.len() != 4 {
+                usage();
+            }
+            match render_fair_dashboard_file(&args[2], &args[3]) {
+                Ok(sz) => println!("Wrote Fair Peer-Review CTOK SVG -> {} ({sz} bytes)", args[3]),
+                Err(e) => {
+                    eprintln!("Error: {e}");
+                    process::exit(1);
+                }
+            }
+            return;
+        }
+        "glyph" => {
+            if args.len() < 4 {
+                usage();
+            }
+            let mut kanji_dims = 20usize;
+            let mut kana_dims = 8usize;
+            let mut mozc_sk: Option<PathBuf> = None;
+            let mut i = 4;
+            while i < args.len() {
+                match args[i].as_str() {
+                    "--kanji-dims" if i + 1 < args.len() => {
+                        kanji_dims = args[i + 1].parse().unwrap_or_else(|_| usage());
+                        i += 2;
+                    }
+                    "--kana-dims" if i + 1 < args.len() => {
+                        kana_dims = args[i + 1].parse().unwrap_or_else(|_| usage());
+                        i += 2;
+                    }
+                    "--mozc-single-kanji" if i + 1 < args.len() => {
+                        mozc_sk = Some(PathBuf::from(&args[i + 1]));
+                        i += 2;
+                    }
+                    _ => usage(),
+                }
+            }
+            if let Err(e) = build_glyph_from_tokenizer_json(
+                &args[2],
+                &args[3],
+                mozc_sk.as_deref(),
+                kanji_dims,
+                kana_dims,
+            ) {
+                eprintln!("Error: {e}");
+                process::exit(1);
+            }
+            return;
+        }
+        "train-v1" => {
+            let cfg = parse_build_config(&args[2..], "out/ctok_v1_64k");
+            if let Err(e) = build_ctok_v1_64k(&cfg) {
+                eprintln!("Error: {e}");
+                process::exit(1);
+            }
+            return;
+        }
+        "train-v2" => {
+            let cfg = parse_build_config(&args[2..], "out/ctok_v2_64k");
+            if let Err(e) = build_ctok_v2_64k(&cfg) {
+                eprintln!("Error: {e}");
+                process::exit(1);
+            }
+            return;
+        }
+        _ => {}
+    }
+
+    if args.len() < 3 {
+        usage();
+    }
+    let model_path = &args[2];
     let t0 = Instant::now();
     let tok = CombuTok::load(model_path).unwrap_or_else(|e| {
         eprintln!("Error: {e}");

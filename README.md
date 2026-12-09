@@ -20,14 +20,14 @@
 
 ```text
 combu-tokenizer/
-├── Cargo.toml                         # Zero-dependency Rust workspace (crates/ctok, crates/ctok-cli)
+├── Cargo.toml                         # Zero-dependency Rust workspace (crates/ctok, crates/ctok-train, crates/ctok-cli)
 ├── crates/
-│   ├── ctok/                          # Pure-Rust std-only core library (`CombuTok` / `CtokTokenizer`, `CtokDirBasis`)
-│   └── ctok-cli/                      # Pure-Rust CLI tools (`ctok`, `pack_corpus_ctok`, `repack_ctok_v2`, `bench_ctok_v2`)
+│   ├── ctok/                          # Pure-Rust std-only inference core (`CombuTok` / `CtokTokenizer`, `CtokDirBasis`)
+│   ├── ctok-train/                    # Pure-Rust std-only 64K BPE trainer, KGLY manifold builder, `.ctok` exporter, SVG chart renderer
+│   └── ctok-cli/                      # Pure-Rust CLI (`ctok`, `pack_corpus_ctok`, `repack_ctok_v2`, `bench_ctok_v2`)
 ├── benches/
 │   └── fair-bench/                    # Peer-review fair Pure-Rust benchmark vs HuggingFace `tokenizers`
 ├── cuda/                              # CUDA Warp-Register BPE kernels & GPU-vs-GPU baselines (RAPIDS / BlockBPE)
-├── python/                            # 64K & 16K vocabulary builders, KGLY rasterizer, `.ctok` exporter, chart renderer
 ├── models/
 │   ├── ctok_v1_64k/                   # `ctok_v1_64k.ctok` (~1.07 MB) + `ctok_v1_64k.glyph` (~8.39 MB)
 │   └── ctok_v2_64k/                   # `ctok_v2_64k.ctok` (~1.08 MB) + `ctok_v2_64k.glyph` (~8.39 MB)
@@ -77,10 +77,20 @@ cargo run --release --bin pack_corpus_ctok -- --input corpus.jsonl --ctok models
 cargo build --release --manifest-path benches/fair-bench/Cargo.toml
 ```
 
-### 5. Re-render Benchmark Charts
+### 5. Export, Train 64K Models, Build `KGLY`, and Render Charts (Zero Python)
 
 ```sh
-python python/render_ctok_charts.py docs/results/ctok_fair_results.json docs/assets/ctok_speed_compression_benchmark.svg
+# Export HF tokenizer.json -> .ctok binary
+cargo run --release --bin ctok -- export tokenizer.json out.ctok
+
+# Build standalone 32-dim KGLY glyph/radical/Gojuon basis
+cargo run --release --bin ctok -- glyph tokenizer.json out.glyph
+
+# Train CTOK v2 64K (0-ghost BPE + <UTF8_VEC> + 4-subspace KGLY)
+cargo run --release --bin ctok -- train-v2 --wiki-jsonl corpus.jsonl --out-dir out/ctok_v2_64k
+
+# Re-render the peer-review benchmark SVG dashboard directly in Rust
+cargo run --release --bin ctok -- chart docs/results/ctok_fair_results.json docs/assets/ctok_speed_compression_benchmark.svg
 ```
 
 ## Rust Library Usage

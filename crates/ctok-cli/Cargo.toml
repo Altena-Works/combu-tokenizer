@@ -3,7 +3,8 @@ name = "ctok-cli"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Zero-dependency Pure-Rust CLI tools for CTOK tokenization, corpus packing, repacking, and benchmarking"
+description = "Zero-dependency Pure-Rust CLI tools for CTOK tokenization, training, exporting, chart rendering, corpus packing, and benchmarking"
 
 [dependencies]
 ctok = { path = "../ctok" }
+ctok-train = { path = "../ctok-train" }

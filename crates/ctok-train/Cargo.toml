@@ -1,0 +1,9 @@
+[package]
+name = "ctok-train"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Zero-dependency Pure-Rust BPE trainer, 64K vocabulary builder, KGLY semantic-directional manifold builder, .ctok exporter, and SVG benchmark chart renderer"
+
+[dependencies]
+ctok = { path = "../ctok" }
