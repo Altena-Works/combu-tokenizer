@@ -52,8 +52,18 @@ Full tables, setup and caveats: **[docs/BENCHMARKS.md](docs/BENCHMARKS.md)**.
 | HumanEval Py (ch/tok) | 2.13 | 2.46 | 2.69 | 2.88 | **3.05** | 3.02 | 3.22 | 3.31 |
 | Rényi Efficiency $E_{2.5}$ (ACL 2023) | **0.622** | **0.593** | **0.572** | **0.548** | **0.516** | 0.429 | 0.430 | 0.392 |
 | 1-Digit / UTF-8 1-Tok Integrity | **100% / 100%** | **100% / 100%** | **100% / 100%** | **100% / 100%** | **100% / 100%** | 100% / 58.8% | 29.4% / 44.3% | 100% / 64.9% |
+| Invalid UTF-8 vocab tokens | **0 (0.00%)** | **0 (0.00%)** | **0 (0.00%)** | **0 (0.00%)** | **0 (0.00%)** | 1,040 (1.60%) | 129 (0.13%) | 944 (0.38%) |
+| Adversarial 1 MiB JA / ASCII (ms, 1T) | **13.5 / 17.0** | **14.7 / 19.5** | **15.3 / 21.7** | **15.8 / 22.8** | **16.0 / 25.8** | 277.7 / 672.8 | 211.9 / 362.0 | 299.7 / 471.0 |
+| Unicode stress (6.6 KB toks · lossless) | **2,944 · PASS** | **2,934 · PASS** | **2,934 · PASS** | **2,874 · PASS** | **2,819 · PASS** | 3,100 · FAIL | 3,208 · PASS | 3,293 · FAIL |
+| Sudachi Boundary F1 / Okurigana % | 0.682 / 21.5% | 0.682 / 28.9% | 0.675 / 49.2% | 0.668 / 59.2% | 0.666 / **66.7%** | 0.699 / 52.7% | **0.793** / 59.5% | 0.733 / 33.8% |
+| Trigram-LM proxy (`bits/byte`, JSQuAD) | **1.938** | 1.951 | 1.965 | 1.980 | 1.978 | 1.990 | **1.911** | 1.938 |
 | CUDA RTX 4080, ordered E2E incl. PCIe (GB/s, ×1) | 2.93 | 2.87 | 3.01 | 2.97 | 2.94 | — | — | — |
 | CUDA RTX 4080, ordered GPU-resident (GB/s, ×4) | **6.79** | 6.50 | 6.18 | 5.88 | 5.67 | — | — | — |
+
+Full multi-axis tables — including direct comparisons against `kototok` (`8k / 200k / 264k`),
+Sudachi + UniDic morphological boundary cross-validation, Kneser-Ney trigram-LM `bits/byte`,
+adversarial 1 MiB latency, Unicode stress tests, and data-leakage audit — are in
+**[docs/BENCHMARKS.md](docs/BENCHMARKS.md)**.
 
 The HF rows use different vocabularies and pipelines (normalizer + regex pre-tokenizer), so speed
 ratios mix engine efficiency with tokenizer design. CTOK prioritizes Japanese efficiency, Rényi

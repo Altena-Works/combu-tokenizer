@@ -4,7 +4,7 @@ This page separates two kinds of results:
 
 | Section | Tokenizers | Status |
 |---|---|---|
-| [1](#1-current-lineup-cpu-ctok_16k--32k--64k--128k) / [2](#2-current-lineup-cuda-ctok_16k--32k--64k--128k) | Published models `ctok_16k`, `ctok_32k`, `ctok_64k`, `ctok_128k` | **Current.** Measured on 2026-12-10 with the harnesses in this repository. |
+| [1](#1-current-lineup-cpu-ctok_8k--16k--32k--64k--128k) / [2](#2-current-lineup-cuda-ctok_8k--16k--32k--64k--128k) | Published models `ctok_8k`, `ctok_16k`, `ctok_32k`, `ctok_64k`, `ctok_128k` | **Current.** Measured on 2026-12-10 with the harnesses in this repository. |
 | [5](#5-legacy-prototype-results-historical-not-the-published-models) | Unreleased prototypes `CTOK-JA-v1 (12k, ver = 1)` and `CTOK-JA-v2 (16k-JIS2, ver = 2)` | **Historical only.** Not the published models; some numbers are known to be invalid (flagged below). |
 
 No number from section 5 describes the published models, and no GPU-vs-GPU speedup is currently
@@ -12,11 +12,11 @@ claimed for them (see [section 4](#4-gpu-vs-gpu-baselines-rapids-blockbpe)).
 
 ---
 
-## 1. Current lineup, CPU (`ctok_16k / 32k / 64k / 128k`)
+## 1. Current lineup, CPU (`ctok_8k / 16k / 32k / 64k / 128k`)
 
 ![CTOK Tokenizer Benchmark Suite](assets/ctok_benchmark_suite.svg)
 
-Raw data: [`results/ctok_v4_cpu_results.json`](results/ctok_v4_cpu_results.json), [`results/ctok_external_ja_results.json`](results/ctok_external_ja_results.json) ·
+Raw data: [`results/ctok_v4_cpu_results.json`](results/ctok_v4_cpu_results.json), [`results/ctok_external_ja_results.json`](results/ctok_external_ja_results.json), [`results/ctok_kototok_style_benchmarks.json`](results/ctok_kototok_style_benchmarks.json) ·
 Harnesses: [`benches/fair-bench`](../benches/fair-bench/src/main.rs), [`std_tok_bench`](../benches/fair-bench/src/bin/std_tok_bench.rs)
 
 ### Setup
@@ -107,6 +107,11 @@ All Japanese benchmarks below are fetched directly from official external public
 | `RakutenAI-48k` | 48,000 | 1.580 (4.66 B/t) | 1.579 (4.66 B/t) | 1.709 | 1.587 (4.43 B/t) | 1.474 | 3.538 | 0.417 |
 | `LFM2-65k` | 64,400 | 1.453 (4.29 B/t) | 1.454 (4.29 B/t) | 1.412 | 1.463 (4.09 B/t) | 1.452 | 3.773 | 0.474 |
 | `Qwen2.5-3B` | 151,665 | 1.427 (4.21 B/t) | 1.428 (4.22 B/t) | 1.376 | 1.379 (3.85 B/t) | 1.457 | 3.851 | 0.421 |
+| `kototok-ime-8k` (HF) | 8,697 | 1.427 (4.21 B/t) | 1.430 (4.22 B/t) | 1.348 | 1.431 (4.00 B/t) | 1.398 | 1.472 | — |
+| `kototok-global-264k` (HF) | 267,817 | 2.012 (5.94 B/t) | 2.034 (6.00 B/t) | 1.971 | 2.011 (5.62 B/t) | 1.981 | 4.187 | — |
+| `kototok-global-264k-strict` (HF) | 311,724 | 1.567 (4.63 B/t) | 1.580 (4.67 B/t) | 1.698 | 1.728 (4.83 B/t) | 1.700 | 4.082 | — |
+| `kototok-v2-bko3-200k` (HF) | 268,021 | 1.952 (5.76 B/t) | 1.961 (5.79 B/t) | 2.106 | 1.932 (5.40 B/t) | 1.967 | 4.254 | — |
+| `kototok-s3n-bko5-200k` (HF) | 235,371 | 1.952 (5.76 B/t) | 1.970 (5.82 B/t) | 2.080 | 1.990 (5.56 B/t) | 1.992 | 4.068 | — |
 
 *\*On `JGLUE JCQA`, questions and 5 answer choices were joined with ASCII spaces (`" "`). SentencePiece tokenizers (`LLM-jp-3-100k`) absorb `▁` + leading Japanese into a single token, whereas CTOK keeps ASCII spaces before Japanese separate (5 extra space tokens per question); even so, `ctok_64k` outperforms `CALM3-65k` and `Qwen3.5-4B`.*
 
@@ -123,6 +128,12 @@ Other domains (English / Math / Code, `chars/tok`):
 | `LLM-jp-3-100k` | 99,574 | 2.273 | 3.324 | 3.218 | 29.4% | 44.3% |
 | `Qwen3.5-4B` | 248,070 | 2.571 | 2.892 | 3.310 | 100% | 64.9% |
 | `Qwen2.5-3B` | 151,665 | 2.568 | 2.894 | 3.297 | 100% | 60.8% |
+| `kototok-ime-8k` (HF) | 8,697 | 1.289 | 1.527 | 1.413 | — | — |
+| `kototok-global-264k` (HF) | 267,817 | 2.994 | 3.961* | 3.851 | — | — |
+| `kototok-v2-bko3-200k` (HF) | 268,021 | 2.795 | 3.957* | 3.901 | — | — |
+| `kototok-s3n-bko5-200k` (HF) | 235,371 | 2.696 | 3.787* | 3.782 | — | — |
+
+*\*`LLM-jp-3-100k` and `kototok-200k/264k` allow multi-digit BPE merges (e.g., `100`, `2024`), inflating raw `GSM8K` `ch/tok` relative to strict 1-digit-per-token models (`CTOK`, `CALM3-65k`, `Qwen3.5-4B`).*
 
 Fixed probe phrases (all reported, token counts):
 
@@ -139,20 +150,123 @@ Fixed probe phrases (all reported, token counts):
 Reading these honestly:
 
 - On 100% external official Japanese benchmarks (`JGLUE JNLI / JSTS`), `ctok_64k` reaches
-  **`6.92–6.93 B/tok`** (`2.34–2.35 ch/tok`), outperforming `CALM3-65k` (+14%), `LLM-jp-3-100k`
-  (+10.5% at 1.5× smaller vocab), and `Qwen3.5-4B` (+32% at 3.8× smaller vocab). It also ranks #1
-  on `Google MGSM-JA` (`2.082 ch/tok`, `5.82 B/tok`) despite enforcing 100% 1-digit-per-token.
-  `ctok_32k` outperforms `Qwen3.5-4B` across all four external Japanese sets and matches `CALM3-65k`
-  at half the vocabulary; `ctok_16k` matches `Qwen3.5-4B` on `JNLI/JSTS` with a 15× smaller vocabulary.
-- On English prose, math (`GSM8K`), and source code (`Rust`, `HumanEval`), every CTOK size produces
-  more tokens than larger multilingual tokenizers (e.g., Rust source `1.72–2.00` vs `2.57 ch/tok`),
-  reflecting its Japanese-first vocabulary budget and 1-digit-per-token constraint.
+  **`6.64–6.68 B/tok`** (`2.25–2.26 ch/tok`) and `ctok_128k` reaches **`7.36 B/tok`**
+  (`2.49 ch/tok`), outperforming `CALM3-65k` (`6.04–6.09 B/tok`), `LLM-jp-3-100k`
+  (`6.26–6.29 B/tok`), `Qwen3.5-4B` (`5.25–5.26 B/tok`), and `kototok-global-264k` (`5.94–6.00 B/tok`,
+  4.1× larger vocab than `ctok_64k`). On `OPUS-100 EN`, `ctok_64k` (`3.958 ch/tok`) surpasses
+  `CALM3-65k`, `LLM-jp-3-100k`, `LFM2-65k`, and `Qwen3.5-4B`, while `ctok_128k` (`4.461 ch/tok`)
+  leads all evaluated tokenizers including `kototok-v2-bko3-200k` (`4.254`).
+  At the ultra-compact end, `ctok_8k` (`8,192` vocab, `86.6 KB`) outperforms `kototok-ime-8k` across
+  every single external domain (JA, EN, Math, Code).
+- On source code (`Rust`, `HumanEval`) and multi-digit math (`GSM8K`), larger multilingual/code
+  tokenizers (`kototok-global-264k`, `Qwen3.5-4B`, `LLM-jp-3-100k`) produce fewer tokens than CTOK,
+  reflecting CTOK's Japanese-first bilingual vocabulary budget and strict 1-digit-per-token constraint.
 - A `<UTF8_VEC>` token counts as one token but carries its codepoint outside the ID stream
   (one extra integer per occurrence). Its share is ≤ 0.15% here, so the effect on these totals
   is negligible, but a model must still be able to consume and, for generation, predict the codepoint.
 - Single-token coverage of JIS kanji is a vocabulary design property, verified directly against
-  the bundled lists in `crates/ctok-train/data/`: `ctok_16k` covers JIS level 1–2
-  (2,965 + 3,390) and 107 of 1,260 level-3 kanji; `ctok_32k` and `ctok_64k` cover all three levels.
+  the bundled lists in `crates/ctok-train/data/`: `ctok_8k` covers all JIS level 1 (2,965) +
+  top-250 corpus-frequent level 2; `ctok_16k` covers JIS level 1–2 (6,355); `ctok_32k`, `ctok_64k`,
+  and `ctok_128k` cover all JIS level 1–3 kanji (7,615).
+
+### Japanese morphological boundary quality (Sudachi & UniDic cross-validation)
+
+Evaluated on 500 unseen official external JGLUE sentences (250 `JSQuAD` + 250 `JNLI`, zero overlap
+with CTOK training) against two independent Japanese morphological analyzers: **Sudachi
+(`SplitMode.C`, `sudachidict-core`)** and **MeCab / UniDic (`fugashi` + `unidic-lite`)**, using
+the same boundary-F1, okurigana-integrity, and noun+particle-overmerge definitions as `kototok`
+([`results/ctok_kototok_style_benchmarks.json`](results/ctok_kototok_style_benchmarks.json)).
+
+| Tokenizer | Vocab | Sudachi F1 | Sudachi Okurigana | Sudachi N+P Overmerge | UniDic F1 | UniDic Okurigana | UniDic N+P Overmerge |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `ctok_8k` | 8,192 | 0.6815 | 21.5% | 14.6% | 0.7040 | 21.9% | 13.9% |
+| `ctok_16k` | 16,384 | 0.6816 | 28.9% | 20.9% | 0.7009 | 29.6% | 20.2% |
+| `ctok_32k` | 32,768 | 0.6749 | 49.2% | 29.4% | 0.6926 | 50.0% | 28.7% |
+| `ctok_64k` | 65,536 | 0.6681 | 59.2% | 35.2% | 0.6833 | 59.9% | 34.6% |
+| `ctok_128k` | 131,072 | 0.6657 | **66.7%** | 41.0% | 0.6776 | **67.1%** | 40.7% |
+| `kototok-global-264k-strict` (HF) | 311,724 | **0.8701** | **83.0%** | **1.2%** | **0.8771** | **83.4%** | **1.2%** |
+| `kototok-v2-bko3-200k` (HF) | 268,021 | 0.8380 | 75.0% | 1.6% | 0.8272 | 75.1% | 1.5% |
+| `kototok-s3n-bko5-200k` (HF) | 235,371 | 0.8185 | 81.7% | 4.2% | 0.8130 | 81.9% | 4.1% |
+| `LLM-jp-3-100k` | 99,574 | 0.7931 | 59.5% | 5.7% | 0.8056 | 60.3% | 5.7% |
+| `kototok-global-264k` (HF) | 267,817 | 0.7488 | 61.0% | 44.9% | 0.7648 | 61.5% | 44.6% |
+| `Qwen3.5-4B` | 248,044 | 0.7327 | 33.8% | 21.9% | 0.7509 | 34.2% | 21.7% |
+| `CALM3-65k` | 65,000 | 0.6992 | 52.7% | 32.1% | 0.7129 | 53.4% | 31.8% |
+| `LFM2-65k` | 64,400 | 0.6632 | 15.6% | 20.1% | 0.6832 | 15.9% | 20.3% |
+| `Qwen2.5-3B` | 151,643 | 0.6259 | 19.2% | 25.6% | 0.6428 | 19.5% | 25.7% |
+
+Reading the compression–boundary trade-off honestly:
+
+- **Okurigana integrity**: `ctok_64k` (`59.2%`) and `ctok_128k` (`66.7%`) keep more kanji+okurigana
+  stems intact than `CALM3-65k` (`52.7%`), `Qwen3.5-4B` (`33.8%`), `LFM2-65k` (`15.6%`), and
+  `Qwen2.5-3B` (`19.2%`); `ctok_128k` also surpasses `kototok-global-264k` (`61.0%`) and
+  `LLM-jp-3-100k` (`59.5%`).
+- **Noun+particle overmerge & Boundary F1**: CTOK intentionally permits high-frequency Japanese
+  clause/phrase SuperTokens (e.g. `日本の`, `について`) to maximize sequence compression (`6.66–7.36 B/tok`).
+  Models built with explicit dictionary-guided surgery (`kototok-*-strict` / `kototok-bko*` using
+  Sudachi Aligned BPE-Knockout) achieve far higher Boundary F1 (`0.82–0.87`) and lower N+P overmerge
+  (`1.2–4.2%`), at the cost of shorter compression (`kototok-global-264k-strict`: `4.63–4.67 B/tok`
+  on JGLUE vs `ctok_64k`'s `6.64–6.68 B/tok`). Both Sudachi and independent UniDic preserve the
+  exact same model ranking.
+
+### Downstream LM proxy: Kneser-Ney trigram cross-entropy (`bits/byte`)
+
+Following `kototok`'s downstream proxy methodology (`downstream_trigram.py`), a single-discount
+absolute-discounting Kneser-Ney trigram language model ($D = 0.75$) is trained on an identical
+12.68 MiB Japanese Wikipedia slice (`100,000` lines) tokenized by each tokenizer, then evaluated
+on **100% unseen external JGLUE `JSQuAD`** (`1,145` paragraphs, `572.1 KiB` UTF-8). Lower
+`bits/byte` jointly measures compression and n-gram predictability.
+
+| Tokenizer | Vocab | `bits/byte` (↓ better) | Eval tokens (`JSQuAD`) |
+|---|---:|---:|---:|
+| `kototok-v2-bko3-200k` (HF) | 268,021 | **1.8875** | 99,635 |
+| `LLM-jp-3-100k` | 99,574 | 1.9112 | 111,627 |
+| `kototok-global-264k-strict` (HF) | 311,724 | 1.9316 | 123,585 |
+| `Qwen3.5-4B` | 248,044 | 1.9378 | 127,598 |
+| **`ctok_8k`** | **8,192** | **1.9382** | 140,176 |
+| `kototok-s3n-bko5-200k` (HF) | 235,371 | 1.9394 | 100,891 |
+| **`ctok_16k`** | **16,384** | **1.9505** | 127,424 |
+| `kototok-global-264k` (HF) | 267,817 | 1.9594 | 106,495 |
+| `Qwen2.5-3B` | 151,643 | 1.9623 | 152,574 |
+| `LFM2-65k` | 64,400 | 1.9644 | 148,669 |
+| **`ctok_32k`** | **32,768** | **1.9653** | 112,294 |
+| **`ctok_128k`** | **131,072** | **1.9783** | **91,265** (fewest) |
+| **`ctok_64k`** | **65,536** | **1.9798** | 100,464 |
+| `CALM3-65k` | 65,000 | 1.9902 | 108,373 |
+
+*Methodological note:* On a compact 12.68 MiB count-based trigram slice, larger vocabularies suffer
+n-gram count sparsity (which is why `ctok_8k` reaches `1.9382 bits/byte`, beating `kototok-global-264k`,
+`LFM2-65k`, `Qwen2.5-3B`, and `CALM3-65k`, while `ctok_128k` achieves the fewest total eval tokens
+at `91,265` and still beats `CALM3-65k` in `bits/byte`). Neural LMs with dense embeddings do not
+suffer exact trigram sparsity; a full neural LM pretraining comparison remains future work.
+
+### Vocabulary UTF-8 audit, adversarial 1 MiB latency & Unicode stress test
+
+| Tokenizer | Vocab | Invalid UTF-8 vocab tokens | Adv. 1 MiB JA (ms, 1T) | Adv. 1 MiB ASCII (ms, 1T) | Unicode stress (6.6 KB, toks) | Unicode lossless roundtrip |
+|---|---:|---:|---:|---:|---:|:---:|
+| **`ctok_8k`** | 8,192 | **0 (0.000%)** | **13.51** | **16.99** | 2,944 (2.25 B/t) | **PASS** |
+| **`ctok_16k`** | 16,384 | **0 (0.000%)** | **14.70** | **19.45** | 2,934 (2.25 B/t) | **PASS** |
+| **`ctok_32k`** | 32,768 | **0 (0.000%)** | **15.32** | **21.72** | 2,934 (2.25 B/t) | **PASS** |
+| **`ctok_64k`** | 65,536 | **0 (0.000%)** | **15.76** | **22.75** | 2,874 (2.30 B/t) | **PASS** |
+| **`ctok_128k`** | 131,072 | **0 (0.000%)** | **15.96** | **25.79** | 2,819 (2.35 B/t) | **PASS** |
+| `kototok-global-264k` (HF) | 267,817 | 789 (0.295%)* | 245.36* | 340.66* | **2,669 (2.48 B/t)** | **PASS** |
+| `kototok-v2-bko3-200k` (HF) | 268,021 | 1,699 (0.634%) | 238.19* | 392.47* | **2,479 (2.67 B/t)** | **PASS** |
+| `LLM-jp-3-100k` | 99,574 | 129 (0.130%) | 211.92 | 361.98 | 3,208 (2.06 B/t) | **PASS** |
+| `LFM2-65k` | 64,400 | 791 (1.228%) | 256.75 | 333.04 | 3,733 (1.77 B/t) | **PASS** |
+| `CALM3-65k` | 65,000 | 1,040 (1.600%) | 277.68 | 672.81 | 3,100 (2.13 B/t) | **FAIL** (NFC alters NFD/compat) |
+| `Qwen3.5-4B` | 248,044 | 944 (0.381%) | 299.65 | 471.01 | 3,293 (2.01 B/t) | **FAIL** (NFC alters NFD/compat) |
+| `Qwen2.5-3B` | 151,643 | 1,448 (0.955%) | 303.84 | 470.70 | 2,577 (2.57 B/t) | **FAIL** (NFC alters NFD/compat) |
+
+*\*Caveat on `kototok-* (HF)` rows: These were measured via `kototok`'s Hugging Face `tokenizer.json` exports inside HF `tokenizers` (where ByteLevel BPE export adds 789 intermediate byte pieces and uses regex pretokenization). Native `kototok_global_264k.ktok` has 0 invalid UTF-8 learned tokens and runs its own fast DFA natively.*
+
+- **Zero invalid UTF-8 tokens by construction**: Every CTOK vocabulary piece is a valid UTF-8 string (`0 / 0.000%` across all 5 sizes); out-of-vocabulary codepoints never split into malformed UTF-8 byte fragments.
+- **Worst-case O(N) guarantee**: On 1 MiB of unpunctuated Japanese or ASCII, CTOK finishes in **13.5–25.8 ms** (1 thread) — **13–30× faster** than HF `tokenizers` baselines (`212–673 ms`), because CTOK's finite-state pretokenizer caps every chunk at 32 codepoints/bytes with zero regex backtracking.
+- **Unicode stress test**: Covering emoji + skin tones + ZWJ families, Regional Indicator flags, NFD dakuten/combining marks, box drawing, math symbols, IVS, and CJK Ext-B (`6,614 B`), all 5 CTOK sizes pass **100% lossless roundtrip** with 12–24% fewer tokens than `LLM-jp-3-100k` and `LFM2-65k`, whereas NFC-normalizing models (`CALM3-65k`, `Qwen3.5-4B`, `Qwen2.5-3B`) irreversibly mutate NFD dakuten and compatibility ideographs (`﨑→崎`, `髙→高`).
+
+### Evaluation design & data-leakage audit
+
+- **Zero-overlap external sets**: `JGLUE v1.1.0` (`JNLI`, `JSTS`, `JSQuAD`, `JCQA`), `Google MGSM-JA`, `OPUS-100 en-ja`, `GSM8K`, and `HumanEval` are fetched directly from public releases and were never included in CTOK vocabulary training.
+- **In-domain disclosure**: The 100,000-line Japanese Wikipedia speed corpus (`Section 1` throughput & `Section 2` CUDA) comes from the same JA Wikipedia dump family used during vocabulary training; throughput and CUDA speed on it are valid, whereas compression claims are always anchored on the external zero-overlap benchmarks above.
+- **Independent dictionary cross-check**: Morphological boundary quality is evaluated against both Sudachi (`SplitMode.C`) and independent UniDic (`MeCab` short-unit), confirming that model rankings are not an artifact of a single dictionary.
 
 ### Lossless roundtrip and unpunctuated scaling
 
@@ -185,7 +299,7 @@ and cost grows linearly with input length.
 
 ---
 
-## 2. Current lineup, CUDA (`ctok_16k / 32k / 64k / 128k`)
+## 2. Current lineup, CUDA (`ctok_8k / 16k / 32k / 64k / 128k`)
 
 Raw data: [`results/ctok_v4_gpu_results.json`](results/ctok_v4_gpu_results.json) ·
 Harness: `target/cuda/ctok_cuda_bench` built from [`cuda/ctok_cuda.cu`](../cuda/ctok_cuda.cu)

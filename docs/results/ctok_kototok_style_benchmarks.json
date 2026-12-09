@@ -1,0 +1,627 @@
+{
+  "meta": {
+    "boundary_corpus": "JGLUE v1.1.0 unseen 500 lines (250 JSQuAD + 250 JNLI)",
+    "sudachi_gold_rows": 500,
+    "unidic_gold_rows": 500,
+    "trigram_train_lines": 100000,
+    "trigram_train_mib": 12.68,
+    "trigram_eval_corpus": "JGLUE v1.1.0 JSQuAD validation (unseen)",
+    "trigram_eval_bytes": 585803,
+    "adversarial_ja_bytes": 1048575,
+    "adversarial_ascii_bytes": 1048576,
+    "unicode_stress_bytes": 6614
+  },
+  "models": [
+    {
+      "name": "ctok_8k",
+      "kind": "ctok",
+      "vocab_size": 8192,
+      "utf8_audit": {
+        "vocab_size": 8192,
+        "invalid_utf8_tokens": 0,
+        "invalid_utf8_pct": 0.0
+      },
+      "boundary_sudachi": {
+        "precision": 0.6457,
+        "recall": 0.7214,
+        "f1": 0.6815,
+        "okurigana_pct": 21.49,
+        "noun_particle_overmerge_pct": 14.6,
+        "oku_total": 1959,
+        "np_total": 6214
+      },
+      "boundary_unidic": {
+        "precision": 0.6809,
+        "recall": 0.7287,
+        "f1": 0.704,
+        "okurigana_pct": 21.93,
+        "noun_particle_overmerge_pct": 13.9,
+        "oku_total": 1956,
+        "np_total": 5915
+      },
+      "adversarial_1mib": {
+        "ja_median_ms": 13.51,
+        "ja_tokens": 320081,
+        "ascii_median_ms": 16.99,
+        "ascii_tokens": 908766
+      },
+      "unicode_stress": {
+        "tokens": 2944,
+        "bytes_per_token": 2.247,
+        "lossless_roundtrip": true
+      },
+      "trigram_lm": {
+        "bits_per_byte": 1.9382,
+        "eval_tokens": 140176
+      }
+    },
+    {
+      "name": "ctok_16k",
+      "kind": "ctok",
+      "vocab_size": 16384,
+      "utf8_audit": {
+        "vocab_size": 16384,
+        "invalid_utf8_tokens": 0,
+        "invalid_utf8_pct": 0.0
+      },
+      "boundary_sudachi": {
+        "precision": 0.6743,
+        "recall": 0.6891,
+        "f1": 0.6816,
+        "okurigana_pct": 28.89,
+        "noun_particle_overmerge_pct": 20.89,
+        "oku_total": 1959,
+        "np_total": 6214
+      },
+      "boundary_unidic": {
+        "precision": 0.7084,
+        "recall": 0.6935,
+        "f1": 0.7009,
+        "okurigana_pct": 29.55,
+        "noun_particle_overmerge_pct": 20.2,
+        "oku_total": 1956,
+        "np_total": 5915
+      },
+      "adversarial_1mib": {
+        "ja_median_ms": 14.7,
+        "ja_tokens": 312482,
+        "ascii_median_ms": 19.45,
+        "ascii_tokens": 838860
+      },
+      "unicode_stress": {
+        "tokens": 2934,
+        "bytes_per_token": 2.254,
+        "lossless_roundtrip": true
+      },
+      "trigram_lm": {
+        "bits_per_byte": 1.9505,
+        "eval_tokens": 127424
+      }
+    },
+    {
+      "name": "ctok_32k",
+      "kind": "ctok",
+      "vocab_size": 32768,
+      "utf8_audit": {
+        "vocab_size": 32768,
+        "invalid_utf8_tokens": 0,
+        "invalid_utf8_pct": 0.0
+      },
+      "boundary_sudachi": {
+        "precision": 0.714,
+        "recall": 0.6399,
+        "f1": 0.6749,
+        "okurigana_pct": 49.21,
+        "noun_particle_overmerge_pct": 29.42,
+        "oku_total": 1959,
+        "np_total": 6214
+      },
+      "boundary_unidic": {
+        "precision": 0.7497,
+        "recall": 0.6436,
+        "f1": 0.6926,
+        "okurigana_pct": 49.95,
+        "noun_particle_overmerge_pct": 28.74,
+        "oku_total": 1956,
+        "np_total": 5915
+      },
+      "adversarial_1mib": {
+        "ja_median_ms": 15.32,
+        "ja_tokens": 312007,
+        "ascii_median_ms": 21.72,
+        "ascii_tokens": 838860
+      },
+      "unicode_stress": {
+        "tokens": 2934,
+        "bytes_per_token": 2.254,
+        "lossless_roundtrip": true
+      },
+      "trigram_lm": {
+        "bits_per_byte": 1.9653,
+        "eval_tokens": 112294
+      }
+    },
+    {
+      "name": "ctok_64k",
+      "kind": "ctok",
+      "vocab_size": 65536,
+      "utf8_audit": {
+        "vocab_size": 65536,
+        "invalid_utf8_tokens": 0,
+        "invalid_utf8_pct": 0.0
+      },
+      "boundary_sudachi": {
+        "precision": 0.7532,
+        "recall": 0.6002,
+        "f1": 0.6681,
+        "okurigana_pct": 59.16,
+        "noun_particle_overmerge_pct": 35.16,
+        "oku_total": 1959,
+        "np_total": 6214
+      },
+      "boundary_unidic": {
+        "precision": 0.7891,
+        "recall": 0.6025,
+        "f1": 0.6833,
+        "okurigana_pct": 59.92,
+        "noun_particle_overmerge_pct": 34.61,
+        "oku_total": 1956,
+        "np_total": 5915
+      },
+      "adversarial_1mib": {
+        "ja_median_ms": 15.76,
+        "ja_tokens": 289211,
+        "ascii_median_ms": 22.75,
+        "ascii_tokens": 768955
+      },
+      "unicode_stress": {
+        "tokens": 2874,
+        "bytes_per_token": 2.301,
+        "lossless_roundtrip": true
+      },
+      "trigram_lm": {
+        "bits_per_byte": 1.9798,
+        "eval_tokens": 100464
+      }
+    },
+    {
+      "name": "ctok_128k",
+      "kind": "ctok",
+      "vocab_size": 131072,
+      "utf8_audit": {
+        "vocab_size": 131072,
+        "invalid_utf8_tokens": 0,
+        "invalid_utf8_pct": 0.0
+      },
+      "boundary_sudachi": {
+        "precision": 0.7958,
+        "recall": 0.5722,
+        "f1": 0.6657,
+        "okurigana_pct": 66.72,
+        "noun_particle_overmerge_pct": 41.0,
+        "oku_total": 1959,
+        "np_total": 6214
+      },
+      "boundary_unidic": {
+        "precision": 0.8306,
+        "recall": 0.5721,
+        "f1": 0.6776,
+        "okurigana_pct": 67.08,
+        "noun_particle_overmerge_pct": 40.71,
+        "oku_total": 1956,
+        "np_total": 5915
+      },
+      "adversarial_1mib": {
+        "ja_median_ms": 15.96,
+        "ja_tokens": 274489,
+        "ascii_median_ms": 25.79,
+        "ascii_tokens": 664098
+      },
+      "unicode_stress": {
+        "tokens": 2819,
+        "bytes_per_token": 2.346,
+        "lossless_roundtrip": true
+      },
+      "trigram_lm": {
+        "bits_per_byte": 1.9783,
+        "eval_tokens": 91265
+      }
+    },
+    {
+      "name": "kototok-global-264k",
+      "kind": "hf",
+      "vocab_size": 267817,
+      "utf8_audit": {
+        "vocab_size": 267817,
+        "invalid_utf8_tokens": 789,
+        "invalid_utf8_pct": 0.295,
+        "decoder_type": "ByteLevel"
+      },
+      "boundary_sudachi": {
+        "precision": 0.8122,
+        "recall": 0.6945,
+        "f1": 0.7488,
+        "okurigana_pct": 61.05,
+        "noun_particle_overmerge_pct": 44.87,
+        "oku_total": 1959,
+        "np_total": 6214
+      },
+      "boundary_unidic": {
+        "precision": 0.8492,
+        "recall": 0.6956,
+        "f1": 0.7648,
+        "okurigana_pct": 61.55,
+        "noun_particle_overmerge_pct": 44.56,
+        "oku_total": 1956,
+        "np_total": 5915
+      },
+      "adversarial_1mib": {
+        "ja_median_ms": 245.36,
+        "ja_tokens": 288737,
+        "ascii_median_ms": 340.66,
+        "ascii_tokens": 419431
+      },
+      "unicode_stress": {
+        "tokens": 2669,
+        "bytes_per_token": 2.478,
+        "lossless_roundtrip": true
+      },
+      "trigram_lm": {
+        "bits_per_byte": 1.9594,
+        "eval_tokens": 106495
+      }
+    },
+    {
+      "name": "kototok-global-264k-strict",
+      "kind": "hf",
+      "vocab_size": 311724,
+      "utf8_audit": {
+        "vocab_size": 311724,
+        "invalid_utf8_tokens": 789,
+        "invalid_utf8_pct": 0.253,
+        "decoder_type": "ByteLevel"
+      },
+      "boundary_sudachi": {
+        "precision": 0.8619,
+        "recall": 0.8784,
+        "f1": 0.8701,
+        "okurigana_pct": 83.05,
+        "noun_particle_overmerge_pct": 1.21,
+        "oku_total": 1959,
+        "np_total": 6214
+      },
+      "boundary_unidic": {
+        "precision": 0.8878,
+        "recall": 0.8667,
+        "f1": 0.8771,
+        "okurigana_pct": 83.38,
+        "noun_particle_overmerge_pct": 1.2,
+        "oku_total": 1956,
+        "np_total": 5915
+      },
+      "adversarial_1mib": {
+        "ja_median_ms": 248.07,
+        "ja_tokens": 281137,
+        "ascii_median_ms": 347.81,
+        "ascii_tokens": 419431
+      },
+      "unicode_stress": {
+        "tokens": 2694,
+        "bytes_per_token": 2.455,
+        "lossless_roundtrip": true
+      },
+      "trigram_lm": {
+        "bits_per_byte": 1.9316,
+        "eval_tokens": 123585
+      }
+    },
+    {
+      "name": "kototok-v2-bko3-200k",
+      "kind": "hf",
+      "vocab_size": 268021,
+      "utf8_audit": {
+        "vocab_size": 268021,
+        "invalid_utf8_tokens": 1699,
+        "invalid_utf8_pct": 0.634,
+        "decoder_type": "ByteLevel"
+      },
+      "boundary_sudachi": {
+        "precision": 0.9373,
+        "recall": 0.7576,
+        "f1": 0.838,
+        "okurigana_pct": 75.04,
+        "noun_particle_overmerge_pct": 1.64,
+        "oku_total": 1959,
+        "np_total": 6214
+      },
+      "boundary_unidic": {
+        "precision": 0.9477,
+        "recall": 0.7338,
+        "f1": 0.8272,
+        "okurigana_pct": 75.1,
+        "noun_particle_overmerge_pct": 1.49,
+        "oku_total": 1956,
+        "np_total": 5915
+      },
+      "adversarial_1mib": {
+        "ja_median_ms": 238.19,
+        "ja_tokens": 258344,
+        "ascii_median_ms": 392.47,
+        "ascii_tokens": 384478
+      },
+      "unicode_stress": {
+        "tokens": 2479,
+        "bytes_per_token": 2.668,
+        "lossless_roundtrip": true
+      },
+      "trigram_lm": {
+        "bits_per_byte": 1.8875,
+        "eval_tokens": 99635
+      }
+    },
+    {
+      "name": "kototok-s3n-bko5-200k",
+      "kind": "hf",
+      "vocab_size": 235371,
+      "utf8_audit": {
+        "vocab_size": 235371,
+        "invalid_utf8_tokens": 2243,
+        "invalid_utf8_pct": 0.953,
+        "decoder_type": "ByteLevel"
+      },
+      "boundary_sudachi": {
+        "precision": 0.9109,
+        "recall": 0.7432,
+        "f1": 0.8185,
+        "okurigana_pct": 81.67,
+        "noun_particle_overmerge_pct": 4.25,
+        "oku_total": 1959,
+        "np_total": 6214
+      },
+      "boundary_unidic": {
+        "precision": 0.9266,
+        "recall": 0.7241,
+        "f1": 0.813,
+        "okurigana_pct": 81.9,
+        "noun_particle_overmerge_pct": 4.14,
+        "oku_total": 1956,
+        "np_total": 5915
+      },
+      "adversarial_1mib": {
+        "ja_median_ms": 248.75,
+        "ja_tokens": 265942,
+        "ascii_median_ms": 320.5,
+        "ascii_tokens": 454383
+      },
+      "unicode_stress": {
+        "tokens": 2529,
+        "bytes_per_token": 2.615,
+        "lossless_roundtrip": true
+      },
+      "trigram_lm": {
+        "bits_per_byte": 1.9394,
+        "eval_tokens": 100891
+      }
+    },
+    {
+      "name": "CALM3-65k",
+      "kind": "hf",
+      "vocab_size": 65003,
+      "utf8_audit": {
+        "vocab_size": 65000,
+        "invalid_utf8_tokens": 1040,
+        "invalid_utf8_pct": 1.6,
+        "decoder_type": "ByteLevel"
+      },
+      "boundary_sudachi": {
+        "precision": 0.7568,
+        "recall": 0.6498,
+        "f1": 0.6992,
+        "okurigana_pct": 52.73,
+        "noun_particle_overmerge_pct": 32.06,
+        "oku_total": 1959,
+        "np_total": 6214
+      },
+      "boundary_unidic": {
+        "precision": 0.7899,
+        "recall": 0.6496,
+        "f1": 0.7129,
+        "okurigana_pct": 53.37,
+        "noun_particle_overmerge_pct": 31.83,
+        "oku_total": 1956,
+        "np_total": 5915
+      },
+      "adversarial_1mib": {
+        "ja_median_ms": 277.68,
+        "ja_tokens": 281139,
+        "ascii_median_ms": 672.81,
+        "ascii_tokens": 699051
+      },
+      "unicode_stress": {
+        "tokens": 3100,
+        "bytes_per_token": 2.134,
+        "lossless_roundtrip": false
+      },
+      "trigram_lm": {
+        "bits_per_byte": 1.9902,
+        "eval_tokens": 108373
+      }
+    },
+    {
+      "name": "LLM-jp-3-100k",
+      "kind": "hf",
+      "vocab_size": 99574,
+      "utf8_audit": {
+        "vocab_size": 99574,
+        "invalid_utf8_tokens": 129,
+        "invalid_utf8_pct": 0.13,
+        "decoder_type": "Sequence"
+      },
+      "boundary_sudachi": {
+        "precision": 0.8469,
+        "recall": 0.7458,
+        "f1": 0.7931,
+        "okurigana_pct": 59.52,
+        "noun_particle_overmerge_pct": 5.71,
+        "oku_total": 1959,
+        "np_total": 6214
+      },
+      "boundary_unidic": {
+        "precision": 0.8803,
+        "recall": 0.7426,
+        "f1": 0.8056,
+        "okurigana_pct": 60.28,
+        "noun_particle_overmerge_pct": 5.71,
+        "oku_total": 1956,
+        "np_total": 5915
+      },
+      "adversarial_1mib": {
+        "ja_median_ms": 211.92,
+        "ja_tokens": 265941,
+        "ascii_median_ms": 361.98,
+        "ascii_tokens": 524287
+      },
+      "unicode_stress": {
+        "tokens": 3208,
+        "bytes_per_token": 2.062,
+        "lossless_roundtrip": true
+      },
+      "trigram_lm": {
+        "bits_per_byte": 1.9112,
+        "eval_tokens": 111627
+      }
+    },
+    {
+      "name": "LFM2-65k",
+      "kind": "hf",
+      "vocab_size": 64400,
+      "utf8_audit": {
+        "vocab_size": 64400,
+        "invalid_utf8_tokens": 791,
+        "invalid_utf8_pct": 1.228,
+        "decoder_type": "ByteLevel"
+      },
+      "boundary_sudachi": {
+        "precision": 0.6124,
+        "recall": 0.7233,
+        "f1": 0.6632,
+        "okurigana_pct": 15.62,
+        "noun_particle_overmerge_pct": 20.13,
+        "oku_total": 1959,
+        "np_total": 6214
+      },
+      "boundary_unidic": {
+        "precision": 0.6435,
+        "recall": 0.7281,
+        "f1": 0.6832,
+        "okurigana_pct": 15.95,
+        "noun_particle_overmerge_pct": 20.29,
+        "oku_total": 1956,
+        "np_total": 5915
+      },
+      "adversarial_1mib": {
+        "ja_median_ms": 256.75,
+        "ja_tokens": 319131,
+        "ascii_median_ms": 333.04,
+        "ascii_tokens": 489334
+      },
+      "unicode_stress": {
+        "tokens": 3733,
+        "bytes_per_token": 1.772,
+        "lossless_roundtrip": true
+      },
+      "trigram_lm": {
+        "bits_per_byte": 1.9644,
+        "eval_tokens": 148669
+      }
+    },
+    {
+      "name": "Qwen3.5-4B",
+      "kind": "hf",
+      "vocab_size": 248070,
+      "utf8_audit": {
+        "vocab_size": 248044,
+        "invalid_utf8_tokens": 944,
+        "invalid_utf8_pct": 0.381,
+        "decoder_type": "ByteLevel"
+      },
+      "boundary_sudachi": {
+        "precision": 0.7286,
+        "recall": 0.7369,
+        "f1": 0.7327,
+        "okurigana_pct": 33.79,
+        "noun_particle_overmerge_pct": 21.92,
+        "oku_total": 1959,
+        "np_total": 6214
+      },
+      "boundary_unidic": {
+        "precision": 0.763,
+        "recall": 0.7392,
+        "f1": 0.7509,
+        "okurigana_pct": 34.25,
+        "noun_particle_overmerge_pct": 21.74,
+        "oku_total": 1956,
+        "np_total": 5915
+      },
+      "adversarial_1mib": {
+        "ja_median_ms": 299.65,
+        "ja_tokens": 311532,
+        "ascii_median_ms": 471.01,
+        "ascii_tokens": 524288
+      },
+      "unicode_stress": {
+        "tokens": 3293,
+        "bytes_per_token": 2.009,
+        "lossless_roundtrip": false
+      },
+      "trigram_lm": {
+        "bits_per_byte": 1.9378,
+        "eval_tokens": 127598
+      }
+    },
+    {
+      "name": "Qwen2.5-3B",
+      "kind": "hf",
+      "vocab_size": 151665,
+      "utf8_audit": {
+        "vocab_size": 151643,
+        "invalid_utf8_tokens": 1448,
+        "invalid_utf8_pct": 0.955,
+        "decoder_type": "ByteLevel"
+      },
+      "boundary_sudachi": {
+        "precision": 0.5776,
+        "recall": 0.683,
+        "f1": 0.6259,
+        "okurigana_pct": 19.24,
+        "noun_particle_overmerge_pct": 25.56,
+        "oku_total": 1959,
+        "np_total": 6214
+      },
+      "boundary_unidic": {
+        "precision": 0.6051,
+        "recall": 0.6854,
+        "f1": 0.6428,
+        "okurigana_pct": 19.48,
+        "noun_particle_overmerge_pct": 25.66,
+        "oku_total": 1956,
+        "np_total": 5915
+      },
+      "adversarial_1mib": {
+        "ja_median_ms": 303.84,
+        "ja_tokens": 311532,
+        "ascii_median_ms": 470.7,
+        "ascii_tokens": 524288
+      },
+      "unicode_stress": {
+        "tokens": 2577,
+        "bytes_per_token": 2.567,
+        "lossless_roundtrip": false
+      },
+      "trigram_lm": {
+        "bits_per_byte": 1.9623,
+        "eval_tokens": 152574
+      }
+    }
+  ]
+}
