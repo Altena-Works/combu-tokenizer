@@ -68,5 +68,5 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install --upgrade pip maturin pytest
-      - run: maturin develop --release --manifest-path python/Cargo.toml
+      - run: python -m pip install ./python --no-build-isolation
       - run: pytest -v python/tests/test_ctok.py
