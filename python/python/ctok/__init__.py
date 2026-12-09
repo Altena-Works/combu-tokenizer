@@ -22,6 +22,9 @@ __all__ = [
 ]
 
 _LINEUP_ALIASES = {
+    "8k": "ctok_8k",
+    "ctok_8k": "ctok_8k",
+    "ctok-8k": "ctok_8k",
     "16k": "ctok_16k",
     "ctok_16k": "ctok_16k",
     "ctok-16k": "ctok_16k",

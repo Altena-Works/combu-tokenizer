@@ -3,7 +3,7 @@
 The source code in this repository is licensed under the **Apache License 2.0**
 (see [`../LICENSE`](../LICENSE)).
 
-The prebuilt vocabulary and glyph files in `models/ctok_{16k,32k,64k,128k}/` (`*.ctok`, `*.glyph`)
+The prebuilt vocabulary and glyph files in `models/ctok_{8k,16k,32k,64k,128k}/` (`*.ctok`, `*.glyph`)
 were constructed using publicly available third-party linguistic resources. If you redistribute
 these model files, please review and comply with the upstream terms below:
 

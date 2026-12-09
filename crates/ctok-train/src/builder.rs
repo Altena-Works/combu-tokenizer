@@ -15,9 +15,10 @@ use crate::jis::{
 };
 use crate::json::JsonValue;
 
-/// Supported CTOK vocabulary size lineup (`16k`, `32k`, `64k`, `128k`).
+/// Supported CTOK vocabulary size lineup (`8k`, `16k`, `32k`, `64k`, `128k`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CtokSize {
+    K8,
     K16,
     K32,
     K64,
@@ -27,18 +28,20 @@ pub enum CtokSize {
 impl CtokSize {
     pub fn parse(s: &str) -> Result<Self, String> {
         match s.to_ascii_lowercase().as_str() {
+            "8k" | "8192" => Ok(Self::K8),
             "16k" | "16384" => Ok(Self::K16),
             "32k" | "32768" => Ok(Self::K32),
             "64k" | "65536" => Ok(Self::K64),
             "128k" | "131072" => Ok(Self::K128),
             _ => Err(format!(
-                "unsupported CTOK size '{s}' (supported: 16k, 32k, 64k, 128k)"
+                "unsupported CTOK size '{s}' (supported: 8k, 16k, 32k, 64k, 128k)"
             )),
         }
     }
 
     pub fn name(self) -> &'static str {
         match self {
+            Self::K8 => "8k",
             Self::K16 => "16k",
             Self::K32 => "32k",
             Self::K64 => "64k",
@@ -48,11 +51,16 @@ impl CtokSize {
 
     pub fn vocab_size(self) -> usize {
         match self {
+            Self::K8 => 8_192,
             Self::K16 => 16_384,
             Self::K32 => 32_768,
             Self::K64 => 65_536,
             Self::K128 => 131_072,
         }
+    }
+
+    fn include_all_jis2(self) -> bool {
+        !matches!(self, Self::K8)
     }
 
     fn include_jis3(self) -> bool {
@@ -61,6 +69,7 @@ impl CtokSize {
 
     fn ja_bpe_merges(self) -> usize {
         match self {
+            Self::K8 => 3_550,
             Self::K16 => 7_000,
             Self::K32 => 17_800,
             Self::K64 => 40_000,
@@ -70,6 +79,7 @@ impl CtokSize {
 
     fn ja_top_k_chunks(self) -> usize {
         match self {
+            Self::K8 => 300_000,
             Self::K16 => 350_000,
             Self::K32 => 450_000,
             Self::K64 => 550_000,
@@ -79,6 +89,7 @@ impl CtokSize {
 
     fn kanken_budget_add(self) -> usize {
         match self {
+            Self::K8 => 0,
             Self::K16 => 100,
             Self::K32 => 400,
             Self::K64 => 800,
@@ -88,6 +99,7 @@ impl CtokSize {
 
     fn en_reserve(self) -> usize {
         match self {
+            Self::K8 => 950,
             Self::K16 => 2_200,
             Self::K32 => 6_300,
             Self::K64 => 16_400,
@@ -98,6 +110,7 @@ impl CtokSize {
     fn en_supertoken_budgets(self) -> (usize, usize) {
         // (max_2word_bigrams, max_word_punct)
         match self {
+            Self::K8 => (40, 20),
             Self::K16 => (120, 60),
             Self::K32 => (500, 200),
             Self::K64 => (2_200, 700),
@@ -107,6 +120,7 @@ impl CtokSize {
 
     fn tier0_end(self) -> usize {
         match self {
+            Self::K8 => 2_048,
             Self::K16 => 4_096,
             Self::K32 | Self::K64 => 8_192,
             Self::K128 => 16_384,
@@ -115,6 +129,7 @@ impl CtokSize {
 
     fn tier0_en_quota(self) -> usize {
         match self {
+            Self::K8 => 250,
             Self::K16 => 500,
             Self::K32 => 1_000,
             Self::K64 => 1_400,
@@ -124,6 +139,7 @@ impl CtokSize {
 
     fn tier1_en_quota(self) -> usize {
         match self {
+            Self::K8 => 400,
             Self::K16 => 800,
             Self::K32 => 1_600,
             Self::K64 => 2_400,
@@ -551,11 +567,43 @@ pub fn harvest_kanken1_and_mozc_compounds(
         .collect()
 }
 
+fn harvest_top_jis2_from_corpus(wiki_jsonl: &Path, jis2: &[char], top_k: usize) -> Vec<char> {
+    let jis2_set: HashSet<char> = jis2.iter().copied().collect();
+    let Ok(f) = File::open(wiki_jsonl) else {
+        return jis2.iter().take(top_k).copied().collect();
+    };
+    let mut counts: HashMap<char, u64> = HashMap::with_capacity(jis2.len());
+    for (li, line_res) in BufReader::with_capacity(1 << 20, f).lines().enumerate() {
+        if li >= 300_000 {
+            break;
+        }
+        let Ok(raw) = line_res else {
+            break;
+        };
+        let text = if raw.as_bytes().first() == Some(&b'{') {
+            crate::json::extract_json_string_field(&raw, "\"ex\"")
+                .or_else(|| crate::json::extract_json_string_field(&raw, "\"text\""))
+                .unwrap_or(raw)
+        } else {
+            raw
+        };
+        for ch in text.chars() {
+            if jis2_set.contains(&ch) {
+                *counts.entry(ch).or_insert(0) += 1;
+            }
+        }
+    }
+    let mut scored: Vec<(char, u64)> = counts.into_iter().collect();
+    scored.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    scored.into_iter().take(top_k).map(|(c, _)| c).collect()
+}
+
 fn collect_base_chars(
     jis1: &[char],
     jis2: &[char],
     jis3: &[char],
-    include_jis3: bool,
+    size: CtokSize,
+    extra_jis2: &[char],
     variant_pairs: &HashMap<char, char>,
     base_16k_json: Option<&Path>,
 ) -> HashSet<char> {
@@ -593,42 +641,64 @@ fn collect_base_chars(
             }
         }
     }
-    for &c in jis1.iter().chain(jis2) {
+    for &c in jis1 {
         base_set.insert(c);
     }
-    if include_jis3 {
+    if size.include_all_jis2() {
+        for &c in jis2 {
+            base_set.insert(c);
+        }
+    } else {
+        for &c in extra_jis2 {
+            base_set.insert(c);
+        }
+    }
+    if size.include_jis3() {
         for &c in jis3 {
             base_set.insert(c);
         }
     }
-    for (&k, &v) in variant_pairs {
-        base_set.insert(k);
-        base_set.insert(v);
+    if size.include_all_jis2() {
+        for (&k, &v) in variant_pairs {
+            base_set.insert(k);
+            base_set.insert(v);
+        }
     }
     base_set
 }
 
-/// Build a unified `CTOK` (`ver = 4`, 0-ghost BPE + `<UTF8_VEC>` + 4-subspace `KGLY`)
-/// for `16k` (`16,384`), `32k` (`32,768`), or `64k` (`65,536`).
+/// Build a unified `CTOK` (`ver = 5`, Picky-SuperToken + Minimum-Token DP + `<UTF8_VEC>` + `KGLY`)
+/// for `8k`, `16k`, `32k`, `64k`, or `128k`.
 pub fn build_ctok(size: CtokSize, cfg: &BuildConfig) -> Result<(), String> {
     let t0 = Instant::now();
     let target_v = size.vocab_size();
 
     let (jis1, jis2, jis3) = enumerate_jis123();
     let variant_pairs = load_variant_pairs(cfg.mozc_single_kanji_dir.as_deref());
+    let top_jis2 = if size.include_all_jis2() {
+        Vec::new()
+    } else {
+        harvest_top_jis2_from_corpus(&cfg.wiki_jsonl, &jis2, 250)
+    };
     let base_set = collect_base_chars(
         &jis1,
         &jis2,
         &jis3,
-        size.include_jis3(),
+        size,
+        &top_jis2,
         &variant_pairs,
         cfg.base_16k_json.as_deref(),
     );
 
     println!(
-        "[CTOK {}] Target V={target_v} | base_chars={} (JIS1-2=100%, JIS3={})",
+        "[CTOK {}] Target V={target_v} | base_chars={} (JIS1=100%, JIS2={}, JIS3={})",
         size.name(),
         base_set.len(),
+        if size.include_all_jis2() {
+            "100%".to_string()
+        } else {
+            format!("top-{}", top_jis2.len())
+        },
         if size.include_jis3() {
             "100%"
         } else {
@@ -949,6 +1019,7 @@ mod tests {
 
     #[test]
     fn test_size_lineup_parse() {
+        assert_eq!(CtokSize::parse("8k").unwrap().vocab_size(), 8_192);
         assert_eq!(CtokSize::parse("16k").unwrap().vocab_size(), 16_384);
         assert_eq!(CtokSize::parse("32k").unwrap().vocab_size(), 32_768);
         assert_eq!(CtokSize::parse("64k").unwrap().vocab_size(), 65_536);

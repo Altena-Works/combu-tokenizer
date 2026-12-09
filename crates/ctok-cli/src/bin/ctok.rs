@@ -27,7 +27,7 @@ fn usage() -> ! {
   ctok export     <tokenizer.json> <out.ctok> [--version 1|2]
   ctok chart      <ctok_fair_results.json> <out.svg>
   ctok glyph      <tokenizer.json> <out.glyph> [--kanji-dims 20] [--kana-dims 8] [--mozc-single-kanji <dir>]
-  ctok train      --size 16k|32k|64k|128k --wiki-jsonl <path> [--wiki-lines 400000] [--extra-ja-jsonl <path>] [--extra-ja-lines 250000] [--en-jsonl <path>] [--en-lines 50000] [--mozc-dict <dir>] [--mozc-single-kanji <dir>] [--base-16k <json>] [--qwen-tok <json>] [--out-dir <dir>]"
+  ctok train      --size 8k|16k|32k|64k|128k --wiki-jsonl <path> [--wiki-lines 400000] [--extra-ja-jsonl <path>] [--extra-ja-lines 250000] [--en-jsonl <path>] [--en-lines 50000] [--mozc-dict <dir>] [--mozc-single-kanji <dir>] [--base-16k <json>] [--qwen-tok <json>] [--out-dir <dir>]"
     );
     process::exit(2);
 }

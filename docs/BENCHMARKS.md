@@ -47,6 +47,7 @@ Harnesses: [`benches/fair-bench`](../benches/fair-bench/src/main.rs), [`std_tok_
 
 | Tokenizer | Vocab | 1T (MiB/s) | 4T (MiB/s) | 16T (MiB/s) | 16T (M tok/s) |
 |---|---:|---:|---:|---:|---:|
+| `ctok_8k` | 8,192 | 42.2 | 151.3 | 537.4 | 127.2 |
 | `ctok_16k` | 16,384 | 33.3 | 115.5 | 431.6 | 93.7 |
 | `ctok_32k` | 32,768 | 29.3 | 101.1 | 371.6 | 70.5 |
 | `ctok_64k` | 65,536 | 25.1 | 87.3 | 321.6 | 54.3 |
@@ -60,6 +61,7 @@ Harnesses: [`benches/fair-bench`](../benches/fair-bench/src/main.rs), [`std_tok_
 
 | Tokenizer | p50 (µs) | p95 (µs) | p99 (µs) | File size (KB) | `from_file` median (ms) |
 |---|---:|---:|---:|---:|---:|
+| `ctok_8k` | 3.10 | 7.10 | 8.80 | 86.6 | 0.231 |
 | `ctok_16k` | 4.20 | 9.50 | 11.20 | 178.0 | 0.500 |
 | `ctok_32k` | 4.70 | 10.60 | 12.50 | 394.9 | 1.182 |
 | `ctok_64k` | 5.50 | 12.60 | 14.80 | 852.4 | 3.096 |
@@ -94,6 +96,7 @@ All Japanese benchmarks below are fetched directly from official external public
 
 | Tokenizer | Vocab | JGLUE JNLI | JGLUE JSTS | JGLUE JSQuAD | Google MGSM-JA | OPUS-100 JA | OPUS-100 EN | Rényi $E_{2.5}$ |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `ctok_8k` | 8,192 | 1.606 (4.74 B/t) | 1.595 (4.71 B/t) | 1.497 | 1.519 (4.24 B/t) | 1.435 | 2.396 | **0.622** |
 | `ctok_16k` | 16,384 | 1.743 (5.15 B/t) | 1.740 (5.14 B/t) | 1.647 | 1.635 (4.57 B/t) | 1.553 | 2.891 | **0.593** |
 | `ctok_32k` | 32,768 | 2.001 (5.91 B/t) | 2.007 (5.93 B/t) | 1.869 | 1.847 (5.16 B/t) | 1.775 | 3.455 | **0.572** |
 | `ctok_64k` | 65,536 | 2.250 (6.64 B/t) | 2.263 (6.68 B/t) | 2.089 | 2.028 (5.67 B/t) | 1.962 | 3.958 | **0.548** |
@@ -111,6 +114,7 @@ Other domains (English / Math / Code, `chars/tok`):
 
 | Tokenizer | Vocab | Rust source | GSM8K Math | HumanEval Py | 1-Digit / Tok | UTF-8 1-Tok |
 |---|---:|---:|---:|---:|---:|---:|
+| `ctok_8k` | 8,192 | 1.535 | 2.010 | 2.133 | **100%** | **100.0%** |
 | `ctok_16k` | 16,384 | 1.706 | 2.324 | 2.455 | **100%** | **100.0%** |
 | `ctok_32k` | 32,768 | 1.873 | 2.593 | 2.685 | **100%** | **100.0%** |
 | `ctok_64k` | 65,536 | 2.026 | 2.812 | 2.876 | **100%** | **100.0%** |
@@ -208,6 +212,8 @@ GB/s = 10^9 UTF-8 input bytes per second. Corpus: the JA Wikipedia file from sec
 
 | GPU | Model | Corpus | ordered E2E (GB/s) | ordered E2E (M tok/s) | ordered GPU-resident (GB/s) | unordered kernels (GB/s) |
 |---|---|---|---:|---:|---:|---:|
+| RTX 4080 | `ctok_8k` | ×1 | 2.93 | 661 | 5.15 | 5.76 |
+| RTX 4080 | `ctok_8k` | ×4 | 2.20 | 496 | 6.79 | 7.40 |
 | RTX 4080 | `ctok_16k` | ×1 | 2.87 | 595 | 4.91 | 5.39 |
 | RTX 4080 | `ctok_16k` | ×4 | 3.36 | 696 | 6.50 | 6.95 |
 | RTX 4080 | `ctok_32k` | ×1 | 3.01 | 544 | 5.10 | 5.61 |

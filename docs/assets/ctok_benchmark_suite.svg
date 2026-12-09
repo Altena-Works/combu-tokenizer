@@ -1,14 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1480" height="940" viewBox="0 0 1480 940">
 <rect x="0" y="0" width="1480" height="940" fill="#FFFFFF" rx="0"/>
-<text x="36" y="48" font-family="'Segoe UI Light', 'Segoe UI', 'Noto Sans JP', sans-serif" font-size="28" font-weight="300" fill="#1A1A1A" letter-spacing="-0.3">CTOK Tokenizer Benchmark Suite (19 Tokenizers)</text>
-<text x="36" y="68" font-family="'Segoe UI', 'Meiryo UI', 'Noto Sans JP', sans-serif" font-size="11.5" font-weight="400" fill="#636363">Ryzen 9 9950X · RTX 4080 · 16k / 32k / 64k / 128k vs 15 rivals · identical Rust harness</text>
+<text x="36" y="48" font-family="'Segoe UI Light', 'Segoe UI', 'Noto Sans JP', sans-serif" font-size="28" font-weight="300" fill="#1A1A1A" letter-spacing="-0.3">CTOK Tokenizer Benchmark Suite (20 Tokenizers)</text>
+<text x="36" y="68" font-family="'Segoe UI', 'Meiryo UI', 'Noto Sans JP', sans-serif" font-size="11.5" font-weight="400" fill="#636363">Ryzen 9 9950X · RTX 4080 · 8k / 16k / 32k / 64k / 128k vs 15 rivals · identical Rust harness</text>
 <text x="850" y="46" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="18.5" font-weight="600" fill="#2F5FA8">7.36 B/tok</text>
 <text x="850" y="64" font-family="'Segoe UI', 'Meiryo UI', 'Noto Sans JP', sans-serif" font-size="10.5" fill="#636363">JGLUE JNLI/JSTS #1</text>
 <line x1="984" y1="26" x2="984" y2="66" stroke="#DCDCDC" stroke-width="1"/>
 <text x="1000" y="46" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="18.5" font-weight="600" fill="#1A1A1A">4.46 ch/tok</text>
 <text x="1000" y="64" font-family="'Segoe UI', 'Meiryo UI', 'Noto Sans JP', sans-serif" font-size="10.5" fill="#636363">OPUS-100 EN #1</text>
 <line x1="1134" y1="26" x2="1134" y2="66" stroke="#DCDCDC" stroke-width="1"/>
-<text x="1150" y="46" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="18.5" font-weight="600" fill="#2F5FA8">6.50 GB/s</text>
+<text x="1150" y="46" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="18.5" font-weight="600" fill="#2F5FA8">6.79 GB/s</text>
 <text x="1150" y="64" font-family="'Segoe UI', 'Meiryo UI', 'Noto Sans JP', sans-serif" font-size="10.5" fill="#636363">RTX 4080 · GPU-res</text>
 <line x1="1284" y1="26" x2="1284" y2="66" stroke="#DCDCDC" stroke-width="1"/>
 <text x="1300" y="46" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="18.5" font-weight="600" fill="#1A1A1A">100%</text>
@@ -40,38 +40,38 @@
 <text x="551.2" y="495" text-anchor="middle" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.5" fill="#9A9A9A">500</text>
 <line x1="600.5" y1="174" x2="600.5" y2="480" stroke="#ECECEC" stroke-width="1"/>
 <text x="600.5" y="495" text-anchor="middle" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.5" fill="#9A9A9A">1000</text>
-<text x="150" y="190.5" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.2" font-weight="600" fill="#1A1A1A">ctok_16k</text>
-<rect x="158" y="179.0" width="382.7" height="8.5" fill="#4A7FD4" rx="0"/>
-<rect x="158" y="188.5" width="200.3" height="6.5" fill="#8AB0E8" rx="0"/>
-<text x="546.7" y="189.5" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="600" fill="#1A1A1A">432 / 33.3</text>
-<text x="150" y="215.3" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.2" font-weight="600" fill="#1A1A1A">ctok_32k</text>
-<rect x="158" y="203.8" width="372.0" height="8.5" fill="#4A7FD4" rx="0"/>
-<rect x="158" y="213.3" width="191.2" height="6.5" fill="#8AB0E8" rx="0"/>
-<text x="536.0" y="214.3" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="600" fill="#1A1A1A">372 / 29.3</text>
-<text x="150" y="240.1" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.2" font-weight="600" fill="#1A1A1A">ctok_64k</text>
-<rect x="158" y="228.6" width="361.7" height="8.5" fill="#4A7FD4" rx="0"/>
-<rect x="158" y="238.1" width="180.1" height="6.5" fill="#8AB0E8" rx="0"/>
-<text x="525.7" y="239.1" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="600" fill="#1A1A1A">322 / 25.1</text>
-<text x="150" y="264.9" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.2" font-weight="600" fill="#1A1A1A">ctok_128k</text>
-<rect x="158" y="253.4" width="352.3" height="8.5" fill="#4A7FD4" rx="0"/>
-<rect x="158" y="262.9" width="174.8" height="6.5" fill="#8AB0E8" rx="0"/>
-<text x="516.3" y="263.9" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="600" fill="#1A1A1A">282 / 23.3</text>
-<text x="150" y="289.7" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.2" font-weight="400" fill="#636363">RakutenAI-48k</text>
-<rect x="158" y="278.2" width="264.1" height="8.5" fill="#B8B8B8" rx="0"/>
-<rect x="158" y="287.7" width="149.8" height="6.5" fill="#D8D8D8" rx="0"/>
-<text x="428.1" y="288.7" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="400" fill="#636363">82 / 16.4</text>
-<text x="150" y="314.5" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.2" font-weight="400" fill="#636363">Phi3-32k</text>
-<rect x="158" y="303.0" width="263.8" height="8.5" fill="#B8B8B8" rx="0"/>
-<rect x="158" y="312.5" width="148.1" height="6.5" fill="#D8D8D8" rx="0"/>
-<text x="427.8" y="313.5" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="400" fill="#636363">81 / 16.0</text>
-<text x="150" y="339.3" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.2" font-weight="400" fill="#636363">LLM-jp-3-100k</text>
-<rect x="158" y="327.8" width="242.7" height="8.5" fill="#B8B8B8" rx="0"/>
-<rect x="158" y="337.3" width="87.1" height="6.5" fill="#D8D8D8" rx="0"/>
-<text x="406.7" y="338.3" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="400" fill="#636363">60 / 6.8</text>
-<text x="150" y="364.1" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.2" font-weight="400" fill="#636363">BGE-M3-XLMR</text>
-<rect x="158" y="352.6" width="221.2" height="8.5" fill="#B8B8B8" rx="0"/>
-<rect x="158" y="362.1" width="94.1" height="6.5" fill="#D8D8D8" rx="0"/>
-<text x="385.2" y="363.1" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="400" fill="#636363">45 / 7.5</text>
+<text x="150" y="190.5" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.2" font-weight="600" fill="#1A1A1A">ctok_8k</text>
+<rect x="158" y="179.0" width="398.3" height="8.5" fill="#4A7FD4" rx="0"/>
+<rect x="158" y="188.5" width="217.1" height="6.5" fill="#8AB0E8" rx="0"/>
+<text x="562.3" y="189.5" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="600" fill="#1A1A1A">537 / 42.2</text>
+<text x="150" y="215.3" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.2" font-weight="600" fill="#1A1A1A">ctok_16k</text>
+<rect x="158" y="203.8" width="382.7" height="8.5" fill="#4A7FD4" rx="0"/>
+<rect x="158" y="213.3" width="200.3" height="6.5" fill="#8AB0E8" rx="0"/>
+<text x="546.7" y="214.3" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="600" fill="#1A1A1A">432 / 33.3</text>
+<text x="150" y="240.1" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.2" font-weight="600" fill="#1A1A1A">ctok_32k</text>
+<rect x="158" y="228.6" width="372.0" height="8.5" fill="#4A7FD4" rx="0"/>
+<rect x="158" y="238.1" width="191.2" height="6.5" fill="#8AB0E8" rx="0"/>
+<text x="536.0" y="239.1" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="600" fill="#1A1A1A">372 / 29.3</text>
+<text x="150" y="264.9" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.2" font-weight="600" fill="#1A1A1A">ctok_64k</text>
+<rect x="158" y="253.4" width="361.7" height="8.5" fill="#4A7FD4" rx="0"/>
+<rect x="158" y="262.9" width="180.1" height="6.5" fill="#8AB0E8" rx="0"/>
+<text x="525.7" y="263.9" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="600" fill="#1A1A1A">322 / 25.1</text>
+<text x="150" y="289.7" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.2" font-weight="600" fill="#1A1A1A">ctok_128k</text>
+<rect x="158" y="278.2" width="352.3" height="8.5" fill="#4A7FD4" rx="0"/>
+<rect x="158" y="287.7" width="174.8" height="6.5" fill="#8AB0E8" rx="0"/>
+<text x="516.3" y="288.7" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="600" fill="#1A1A1A">282 / 23.3</text>
+<text x="150" y="314.5" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.2" font-weight="400" fill="#636363">RakutenAI-48k</text>
+<rect x="158" y="303.0" width="264.1" height="8.5" fill="#B8B8B8" rx="0"/>
+<rect x="158" y="312.5" width="149.8" height="6.5" fill="#D8D8D8" rx="0"/>
+<text x="428.1" y="313.5" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="400" fill="#636363">82 / 16.4</text>
+<text x="150" y="339.3" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.2" font-weight="400" fill="#636363">Phi3-32k</text>
+<rect x="158" y="327.8" width="263.8" height="8.5" fill="#B8B8B8" rx="0"/>
+<rect x="158" y="337.3" width="148.1" height="6.5" fill="#D8D8D8" rx="0"/>
+<text x="427.8" y="338.3" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="400" fill="#636363">81 / 16.0</text>
+<text x="150" y="364.1" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.2" font-weight="400" fill="#636363">LLM-jp-3-100k</text>
+<rect x="158" y="352.6" width="242.7" height="8.5" fill="#B8B8B8" rx="0"/>
+<rect x="158" y="362.1" width="87.1" height="6.5" fill="#D8D8D8" rx="0"/>
+<text x="406.7" y="363.1" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="400" fill="#636363">60 / 6.8</text>
 <text x="150" y="388.9" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.2" font-weight="600" fill="#1A1A1A">CALM3-65k</text>
 <rect x="158" y="377.4" width="212.8" height="8.5" fill="#E58343" rx="0"/>
 <rect x="158" y="386.9" width="65.2" height="6.5" fill="#F0B892" rx="0"/>
@@ -131,7 +131,9 @@
 <rect x="814" y="162" width="602" height="298" fill="none" stroke="#DCDCDC" stroke-width="1" rx="0"/>
 <text x="1115.0" y="494" text-anchor="middle" font-family="'Segoe UI', 'Meiryo UI', 'Noto Sans JP', sans-serif" font-size="10.5" fill="#636363">Vocabulary Size (log scale)</text>
 <text x="770" y="311.0" text-anchor="middle" font-family="'Segoe UI', 'Meiryo UI', 'Noto Sans JP', sans-serif" font-size="10.5" fill="#636363" transform="rotate(-90 770 311.0)">JGLUE JNLI / JSTS avg (chars / token)</text>
-<polyline points="854.0,383.6 905.7,329.2 993.9,287.3 1090.4,252.3 1186.8,218.7 1283.3,186.9" fill="none" stroke="#636363" stroke-width="1.3" stroke-dasharray="2,3"/>
+<polyline points="854.0,383.6 897.4,306.2 993.9,287.3 1090.4,252.3 1186.8,218.7 1283.3,186.9" fill="none" stroke="#636363" stroke-width="1.3" stroke-dasharray="2,3"/>
+<rect x="893.4" y="302.2" width="8" height="8" fill="#4A7FD4" stroke="#2F5FA8" stroke-width="1.3" rx="0"/>
+<text x="893.4" y="296.2" text-anchor="start" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.0" font-weight="600" fill="#2F5FA8">ctok_8k (1.60)</text>
 <rect x="989.9" y="283.3" width="8" height="8" fill="#4A7FD4" stroke="#2F5FA8" stroke-width="1.3" rx="0"/>
 <text x="985.9" y="278.3" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.0" font-weight="600" fill="#2F5FA8">ctok_16k (1.74)</text>
 <rect x="1086.4" y="248.3" width="8" height="8" fill="#4A7FD4" stroke="#2F5FA8" stroke-width="1.3" rx="0"/>
@@ -163,7 +165,7 @@
 <rect x="1084.1" y="403.0" width="6.0" height="6.0" fill="#FFFFFF" stroke="#636363" stroke-width="1.3" rx="0"/>
 <text x="1079.1" y="409.0" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.0" font-weight="400" fill="#636363">Phi3-32k (0.85)</text>
 <rect x="902.7" y="326.2" width="6.0" height="6.0" fill="#FFFFFF" stroke="#636363" stroke-width="1.3" rx="0"/>
-<text x="913.7" y="333.2" text-anchor="start" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.0" font-weight="400" fill="#636363">kototok-8k (1.43)</text>
+<text x="913.7" y="334.2" text-anchor="start" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.0" font-weight="400" fill="#636363">kototok-8k (1.43)</text>
 <rect x="851.0" y="380.6" width="6.0" height="6.0" fill="#FFFFFF" stroke="#636363" stroke-width="1.3" rx="0"/>
 <text x="862.0" y="387.6" text-anchor="start" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.0" font-weight="400" fill="#636363">zenz / nagamochi (1.02)</text>
 <rect x="1143.8" y="439.0" width="6.0" height="6.0" fill="#FFFFFF" stroke="#636363" stroke-width="1.3" rx="0"/>
@@ -253,10 +255,10 @@
 <text x="900" y="586" font-family="'Segoe UI', 'Meiryo UI', 'Noto Sans JP', sans-serif" font-size="10.5" font-weight="600" fill="#1A1A1A">Renyi E2.5 (full)</text>
 <text x="1076" y="586" font-family="'Segoe UI', 'Meiryo UI', 'Noto Sans JP', sans-serif" font-size="10.5" font-weight="600" fill="#1A1A1A">1-Digit / Tok</text>
 <text x="1252" y="586" font-family="'Segoe UI', 'Meiryo UI', 'Noto Sans JP', sans-serif" font-size="10.5" font-weight="600" fill="#1A1A1A">UTF-8 1-Tok</text>
-<text x="886" y="611.0" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.2" font-weight="600" fill="#1A1A1A">ctok_16k</text>
+<text x="886" y="611.0" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.2" font-weight="600" fill="#1A1A1A">ctok_8k</text>
 <rect x="900" y="602.0" width="102" height="11" fill="#F5F5F5" rx="0"/>
-<rect x="900" y="602.0" width="100.7" height="11" fill="#4A7FD4" rx="0"/>
-<text x="1008" y="611.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="600" fill="#1A1A1A">0.593</text>
+<rect x="900" y="602.0" width="97.7" height="11" fill="#4A7FD4" rx="0"/>
+<text x="1008" y="611.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="600" fill="#1A1A1A">0.622</text>
 <rect x="1076" y="602.0" width="102" height="11" fill="#F5F5F5" rx="0"/>
 <rect x="1076" y="602.0" width="102.0" height="11" fill="#4C9675" rx="0"/>
 <text x="1184" y="611.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="600" fill="#1A1A1A">100%</text>
@@ -264,10 +266,10 @@
 <rect x="1252" y="602.0" width="102.0" height="11" fill="#4A7FD4" rx="0"/>
 <text x="1360" y="611.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="600" fill="#1A1A1A">100.0%</text>
 <line x1="766" y1="624.0" x2="1430" y2="624.0" stroke="#ECECEC" stroke-width="1"/>
-<text x="886" y="640.0" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.2" font-weight="600" fill="#1A1A1A">ctok_32k</text>
+<text x="886" y="640.0" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.2" font-weight="600" fill="#1A1A1A">ctok_16k</text>
 <rect x="900" y="631.0" width="102" height="11" fill="#F5F5F5" rx="0"/>
-<rect x="900" y="631.0" width="97.2" height="11" fill="#4A7FD4" rx="0"/>
-<text x="1008" y="640.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="600" fill="#1A1A1A">0.572</text>
+<rect x="900" y="631.0" width="93.0" height="11" fill="#4A7FD4" rx="0"/>
+<text x="1008" y="640.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="600" fill="#1A1A1A">0.593</text>
 <rect x="1076" y="631.0" width="102" height="11" fill="#F5F5F5" rx="0"/>
 <rect x="1076" y="631.0" width="102.0" height="11" fill="#4C9675" rx="0"/>
 <text x="1184" y="640.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="600" fill="#1A1A1A">100%</text>
@@ -275,10 +277,10 @@
 <rect x="1252" y="631.0" width="102.0" height="11" fill="#4A7FD4" rx="0"/>
 <text x="1360" y="640.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="600" fill="#1A1A1A">100.0%</text>
 <line x1="766" y1="653.0" x2="1430" y2="653.0" stroke="#ECECEC" stroke-width="1"/>
-<text x="886" y="669.0" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.2" font-weight="600" fill="#1A1A1A">ctok_64k</text>
+<text x="886" y="669.0" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.2" font-weight="600" fill="#1A1A1A">ctok_32k</text>
 <rect x="900" y="660.0" width="102" height="11" fill="#F5F5F5" rx="0"/>
-<rect x="900" y="660.0" width="93.2" height="11" fill="#4A7FD4" rx="0"/>
-<text x="1008" y="669.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="600" fill="#1A1A1A">0.548</text>
+<rect x="900" y="660.0" width="89.7" height="11" fill="#4A7FD4" rx="0"/>
+<text x="1008" y="669.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="600" fill="#1A1A1A">0.572</text>
 <rect x="1076" y="660.0" width="102" height="11" fill="#F5F5F5" rx="0"/>
 <rect x="1076" y="660.0" width="102.0" height="11" fill="#4C9675" rx="0"/>
 <text x="1184" y="669.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="600" fill="#1A1A1A">100%</text>
@@ -286,10 +288,10 @@
 <rect x="1252" y="660.0" width="102.0" height="11" fill="#4A7FD4" rx="0"/>
 <text x="1360" y="669.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="600" fill="#1A1A1A">100.0%</text>
 <line x1="766" y1="682.0" x2="1430" y2="682.0" stroke="#ECECEC" stroke-width="1"/>
-<text x="886" y="698.0" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.2" font-weight="600" fill="#1A1A1A">ctok_128k</text>
+<text x="886" y="698.0" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.2" font-weight="600" fill="#1A1A1A">ctok_64k</text>
 <rect x="900" y="689.0" width="102" height="11" fill="#F5F5F5" rx="0"/>
-<rect x="900" y="689.0" width="87.7" height="11" fill="#4A7FD4" rx="0"/>
-<text x="1008" y="698.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="600" fill="#1A1A1A">0.516</text>
+<rect x="900" y="689.0" width="86.1" height="11" fill="#4A7FD4" rx="0"/>
+<text x="1008" y="698.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="600" fill="#1A1A1A">0.548</text>
 <rect x="1076" y="689.0" width="102" height="11" fill="#F5F5F5" rx="0"/>
 <rect x="1076" y="689.0" width="102.0" height="11" fill="#4C9675" rx="0"/>
 <text x="1184" y="698.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="600" fill="#1A1A1A">100%</text>
@@ -297,70 +299,70 @@
 <rect x="1252" y="689.0" width="102.0" height="11" fill="#4A7FD4" rx="0"/>
 <text x="1360" y="698.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="600" fill="#1A1A1A">100.0%</text>
 <line x1="766" y1="711.0" x2="1430" y2="711.0" stroke="#ECECEC" stroke-width="1"/>
-<text x="886" y="727.0" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.2" font-weight="600" fill="#1A1A1A">CALM3-65k</text>
+<text x="886" y="727.0" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.2" font-weight="600" fill="#1A1A1A">ctok_128k</text>
 <rect x="900" y="718.0" width="102" height="11" fill="#F5F5F5" rx="0"/>
-<rect x="900" y="718.0" width="72.9" height="11" fill="#E58343" rx="0"/>
-<text x="1008" y="727.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="600" fill="#1A1A1A">0.429</text>
+<rect x="900" y="718.0" width="81.0" height="11" fill="#4A7FD4" rx="0"/>
+<text x="1008" y="727.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="600" fill="#1A1A1A">0.516</text>
 <rect x="1076" y="718.0" width="102" height="11" fill="#F5F5F5" rx="0"/>
-<rect x="1076" y="718.0" width="102.0" height="11" fill="#8AB0E8" rx="0"/>
+<rect x="1076" y="718.0" width="102.0" height="11" fill="#4C9675" rx="0"/>
 <text x="1184" y="727.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="600" fill="#1A1A1A">100%</text>
 <rect x="1252" y="718.0" width="102" height="11" fill="#F5F5F5" rx="0"/>
-<rect x="1252" y="718.0" width="60.0" height="11" fill="#E58343" rx="0"/>
-<text x="1360" y="727.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="600" fill="#1A1A1A">58.8%</text>
+<rect x="1252" y="718.0" width="102.0" height="11" fill="#4A7FD4" rx="0"/>
+<text x="1360" y="727.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="600" fill="#1A1A1A">100.0%</text>
 <line x1="766" y1="740.0" x2="1430" y2="740.0" stroke="#ECECEC" stroke-width="1"/>
-<text x="886" y="756.0" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.2" font-weight="400" fill="#636363">LFM2-65k</text>
+<text x="886" y="756.0" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.2" font-weight="600" fill="#1A1A1A">CALM3-65k</text>
 <rect x="900" y="747.0" width="102" height="11" fill="#F5F5F5" rx="0"/>
-<rect x="900" y="747.0" width="80.5" height="11" fill="#B8B8B8" rx="0"/>
-<text x="1008" y="756.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="400" fill="#636363">0.474</text>
+<rect x="900" y="747.0" width="67.3" height="11" fill="#E58343" rx="0"/>
+<text x="1008" y="756.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="600" fill="#1A1A1A">0.429</text>
 <rect x="1076" y="747.0" width="102" height="11" fill="#F5F5F5" rx="0"/>
-<rect x="1076" y="747.0" width="30.0" height="11" fill="#B8B8B8" rx="0"/>
-<text x="1184" y="756.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="400" fill="#636363">29%</text>
+<rect x="1076" y="747.0" width="102.0" height="11" fill="#8AB0E8" rx="0"/>
+<text x="1184" y="756.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="600" fill="#1A1A1A">100%</text>
 <rect x="1252" y="747.0" width="102" height="11" fill="#F5F5F5" rx="0"/>
-<rect x="1252" y="747.0" width="37.8" height="11" fill="#B8B8B8" rx="0"/>
-<text x="1360" y="756.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="400" fill="#636363">37.1%</text>
+<rect x="1252" y="747.0" width="60.0" height="11" fill="#E58343" rx="0"/>
+<text x="1360" y="756.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="600" fill="#1A1A1A">58.8%</text>
 <line x1="766" y1="769.0" x2="1430" y2="769.0" stroke="#ECECEC" stroke-width="1"/>
-<text x="886" y="785.0" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.2" font-weight="400" fill="#636363">StarCoder2-49k</text>
+<text x="886" y="785.0" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.2" font-weight="400" fill="#636363">LFM2-65k</text>
 <rect x="900" y="776.0" width="102" height="11" fill="#F5F5F5" rx="0"/>
-<rect x="900" y="776.0" width="80.8" height="11" fill="#B8B8B8" rx="0"/>
-<text x="1008" y="785.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="400" fill="#636363">0.475</text>
+<rect x="900" y="776.0" width="74.3" height="11" fill="#B8B8B8" rx="0"/>
+<text x="1008" y="785.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="400" fill="#636363">0.474</text>
 <rect x="1076" y="776.0" width="102" height="11" fill="#F5F5F5" rx="0"/>
-<rect x="1076" y="776.0" width="102.0" height="11" fill="#8AB0E8" rx="0"/>
-<text x="1184" y="785.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="400" fill="#636363">100%</text>
+<rect x="1076" y="776.0" width="30.0" height="11" fill="#B8B8B8" rx="0"/>
+<text x="1184" y="785.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="400" fill="#636363">29%</text>
 <rect x="1252" y="776.0" width="102" height="11" fill="#F5F5F5" rx="0"/>
-<rect x="1252" y="776.0" width="30.5" height="11" fill="#B8B8B8" rx="0"/>
-<text x="1360" y="785.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="400" fill="#636363">29.9%</text>
+<rect x="1252" y="776.0" width="37.8" height="11" fill="#B8B8B8" rx="0"/>
+<text x="1360" y="785.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="400" fill="#636363">37.1%</text>
 <line x1="766" y1="798.0" x2="1430" y2="798.0" stroke="#ECECEC" stroke-width="1"/>
-<text x="886" y="814.0" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.2" font-weight="400" fill="#636363">LLM-jp-3-100k</text>
+<text x="886" y="814.0" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.2" font-weight="400" fill="#636363">StarCoder2-49k</text>
 <rect x="900" y="805.0" width="102" height="11" fill="#F5F5F5" rx="0"/>
-<rect x="900" y="805.0" width="73.1" height="11" fill="#B8B8B8" rx="0"/>
-<text x="1008" y="814.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="400" fill="#636363">0.430</text>
+<rect x="900" y="805.0" width="74.5" height="11" fill="#B8B8B8" rx="0"/>
+<text x="1008" y="814.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="400" fill="#636363">0.475</text>
 <rect x="1076" y="805.0" width="102" height="11" fill="#F5F5F5" rx="0"/>
-<rect x="1076" y="805.0" width="30.0" height="11" fill="#B8B8B8" rx="0"/>
-<text x="1184" y="814.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="400" fill="#636363">29%</text>
+<rect x="1076" y="805.0" width="102.0" height="11" fill="#8AB0E8" rx="0"/>
+<text x="1184" y="814.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="400" fill="#636363">100%</text>
 <rect x="1252" y="805.0" width="102" height="11" fill="#F5F5F5" rx="0"/>
-<rect x="1252" y="805.0" width="45.2" height="11" fill="#B8B8B8" rx="0"/>
-<text x="1360" y="814.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="400" fill="#636363">44.3%</text>
+<rect x="1252" y="805.0" width="30.5" height="11" fill="#B8B8B8" rx="0"/>
+<text x="1360" y="814.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="400" fill="#636363">29.9%</text>
 <line x1="766" y1="827.0" x2="1430" y2="827.0" stroke="#ECECEC" stroke-width="1"/>
-<text x="886" y="843.0" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.2" font-weight="600" fill="#1A1A1A">Qwen3.5-4B</text>
+<text x="886" y="843.0" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.2" font-weight="400" fill="#636363">LLM-jp-3-100k</text>
 <rect x="900" y="834.0" width="102" height="11" fill="#F5F5F5" rx="0"/>
-<rect x="900" y="834.0" width="66.6" height="11" fill="#E58343" rx="0"/>
-<text x="1008" y="843.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="600" fill="#1A1A1A">0.392</text>
+<rect x="900" y="834.0" width="67.5" height="11" fill="#B8B8B8" rx="0"/>
+<text x="1008" y="843.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="400" fill="#636363">0.430</text>
 <rect x="1076" y="834.0" width="102" height="11" fill="#F5F5F5" rx="0"/>
-<rect x="1076" y="834.0" width="102.0" height="11" fill="#8AB0E8" rx="0"/>
-<text x="1184" y="843.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="600" fill="#1A1A1A">100%</text>
+<rect x="1076" y="834.0" width="30.0" height="11" fill="#B8B8B8" rx="0"/>
+<text x="1184" y="843.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="400" fill="#636363">29%</text>
 <rect x="1252" y="834.0" width="102" height="11" fill="#F5F5F5" rx="0"/>
-<rect x="1252" y="834.0" width="66.2" height="11" fill="#E58343" rx="0"/>
-<text x="1360" y="843.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="600" fill="#1A1A1A">64.9%</text>
+<rect x="1252" y="834.0" width="45.2" height="11" fill="#B8B8B8" rx="0"/>
+<text x="1360" y="843.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="400" fill="#636363">44.3%</text>
 <line x1="766" y1="856.0" x2="1430" y2="856.0" stroke="#ECECEC" stroke-width="1"/>
-<text x="886" y="872.0" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.2" font-weight="400" fill="#636363">Phi3-32k</text>
+<text x="886" y="872.0" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.2" font-weight="600" fill="#1A1A1A">Qwen3.5-4B</text>
 <rect x="900" y="863.0" width="102" height="11" fill="#F5F5F5" rx="0"/>
-<rect x="900" y="863.0" width="77.2" height="11" fill="#B8B8B8" rx="0"/>
-<text x="1008" y="872.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="400" fill="#636363">0.454</text>
+<rect x="900" y="863.0" width="61.5" height="11" fill="#E58343" rx="0"/>
+<text x="1008" y="872.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="600" fill="#1A1A1A">0.392</text>
 <rect x="1076" y="863.0" width="102" height="11" fill="#F5F5F5" rx="0"/>
-<rect x="1076" y="863.0" width="0.0" height="11" fill="#B8B8B8" rx="0"/>
-<text x="1184" y="872.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="400" fill="#636363">0%</text>
+<rect x="1076" y="863.0" width="102.0" height="11" fill="#8AB0E8" rx="0"/>
+<text x="1184" y="872.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="600" fill="#1A1A1A">100%</text>
 <rect x="1252" y="863.0" width="102" height="11" fill="#F5F5F5" rx="0"/>
-<rect x="1252" y="863.0" width="0.0" height="11" fill="#B8B8B8" rx="0"/>
-<text x="1360" y="872.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="400" fill="#636363">0.0%</text>
+<rect x="1252" y="863.0" width="66.2" height="11" fill="#E58343" rx="0"/>
+<text x="1360" y="872.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="600" fill="#1A1A1A">64.9%</text>
 <text x="36" y="928" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.5" fill="#9A9A9A">CTOK · Picky-SuperToken + Minimum-Token DP · lossless encode_v2 · JGLUE (JNLI/JSTS) · MGSM-JA · OPUS-100 en-ja · GSM8K · HumanEval</text>
 </svg>

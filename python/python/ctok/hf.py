@@ -68,6 +68,9 @@ class CtokHFTokenizer(PreTrainedTokenizer):
             if ctok_files:
                 return cls(vocab_file=str(ctok_files[0]), **kwargs)
         if str(pretrained_model_name_or_path).lower() in {
+            "8k",
+            "ctok_8k",
+            "ctok-8k",
             "16k",
             "32k",
             "64k",
