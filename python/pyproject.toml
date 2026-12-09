@@ -23,7 +23,7 @@ classifiers = [
 ]
 
 [project.urls]
-Repository = "https://github.com/4ltena/combu-tokenizer"
+Repository = "https://github.com/Altena-Works/combu-tokenizer"
 
 [project.optional-dependencies]
 hf = ["transformers>=4.30"]

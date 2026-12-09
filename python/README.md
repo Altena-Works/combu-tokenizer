@@ -1,7 +1,7 @@
 # `ctok` (Python bindings)
 
 Fast Rust-backed Python bindings and Hugging Face `PreTrainedTokenizer` wrapper for
-[combu-tokenizer (`CTOK`)](https://github.com/4ltena/combu-tokenizer) — a Japanese-first
+[combu-tokenizer (`CTOK`)](https://github.com/Altena-Works/combu-tokenizer) — a Japanese-first
 Picky-SuperToken + Minimum-Token DP tokenizer (`16k / 32k / 64k`).
 
 ## Install

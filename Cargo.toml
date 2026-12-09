@@ -16,7 +16,7 @@ version = "1.0.0"
 edition = "2021"
 license = "Apache-2.0"
 authors = ["4ltena / Combu-IME Contributors"]
-repository = "https://github.com/4ltena/combu-tokenizer"
+repository = "https://github.com/Altena-Works/combu-tokenizer"
 readme = "README.md"
 keywords = ["tokenizer", "japanese", "nlp", "cuda", "supertoken"]
 

@@ -32,6 +32,7 @@ Harnesses: [`benches/fair-bench`](../benches/fair-bench/src/main.rs), [`std_tok_
   - **JGLUE `JSTS`** (`yahoojapan/JGLUE` `v1.1.0`, validation 1,457 sentence pairs, 68,975 chars / 203,611 UTF-8 bytes)
   - **Google `MGSM-JA`** (`google-research/url-nlp`, test 250 math word problems, 28,917 chars / 80,793 UTF-8 bytes)
   - **JGLUE `JCommonsenseQA`** (`yahoojapan/JGLUE` `v1.1.0`, validation 1,119 questions + 5 choices, 40,218 chars / 109,123 UTF-8 bytes)
+  - **JGLUE `JSQuAD`** (`yahoojapan/JGLUE` `v1.1.0`, validation 1,145 reading-comprehension paragraphs, 209,872 chars / 585,803 UTF-8 bytes: `ctok_64k` 2.082 vs `CALM3-65k` 1.937, `LLM-jp-3-100k` 1.880, `ctok_32k` 1.849, `ctok_16k` 1.625, `LFM2-65k` 1.412 ch/tok)
 - Additional compression domains: `OPUS-100 en-ja` (parallel translation), `GSM8K` (English math),
   `HumanEval` (Python), *Pride and Prejudice* (Project Gutenberg, 2,509 paragraphs), and the Rust
   source of this repository with blank and `//` lines removed (7,700+ lines).

@@ -184,60 +184,60 @@
 <text x="608" y="585" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.5" fill="#636363">LLM-jp-3</text>
 <line x1="90" y1="862.0" x2="706" y2="862.0" stroke="#ECECEC" stroke-width="1"/>
 <text x="82" y="865.5" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.5" fill="#636363">0.0</text>
-<line x1="90" y1="791.7" x2="706" y2="791.7" stroke="#ECECEC" stroke-width="1"/>
-<text x="82" y="795.2" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.5" fill="#636363">1.0</text>
-<line x1="90" y1="721.5" x2="706" y2="721.5" stroke="#ECECEC" stroke-width="1"/>
-<text x="82" y="725.0" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.5" fill="#636363">2.0</text>
-<line x1="90" y1="651.2" x2="706" y2="651.2" stroke="#ECECEC" stroke-width="1"/>
-<text x="82" y="654.7" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.5" fill="#636363">3.0</text>
-<line x1="90" y1="616.1" x2="706" y2="616.1" stroke="#ECECEC" stroke-width="1"/>
-<text x="82" y="619.6" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.5" fill="#636363">3.5</text>
+<line x1="90" y1="800.1" x2="706" y2="800.1" stroke="#ECECEC" stroke-width="1"/>
+<text x="82" y="803.6" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.5" fill="#636363">1.0</text>
+<line x1="90" y1="738.2" x2="706" y2="738.2" stroke="#ECECEC" stroke-width="1"/>
+<text x="82" y="741.7" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.5" fill="#636363">2.0</text>
+<line x1="90" y1="676.3" x2="706" y2="676.3" stroke="#ECECEC" stroke-width="1"/>
+<text x="82" y="679.8" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.5" fill="#636363">3.0</text>
+<line x1="90" y1="614.4" x2="706" y2="614.4" stroke="#ECECEC" stroke-width="1"/>
+<text x="82" y="617.9" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.5" fill="#636363">4.0</text>
 <line x1="90" y1="862" x2="706" y2="862" stroke="#DCDCDC" stroke-width="1"/>
-<text x="151.6" y="880" text-anchor="middle" font-family="'Segoe UI', 'Meiryo UI', 'Noto Sans JP', sans-serif" font-size="10.5" font-weight="500" fill="#1A1A1A">JGLUE JNLI/S</text>
-<rect x="104.8" y="737.3" width="13.5" height="124.7" fill="#B5CEEE" rx="0"/>
-<rect x="120.8" y="718.8" width="13.5" height="143.2" fill="#4A7FD4" rx="0"/>
-<rect x="136.8" y="697.2" width="13.5" height="164.8" fill="#2F5FA8" rx="0"/>
-<rect x="152.8" y="717.7" width="13.5" height="144.3" fill="#E58343" rx="0"/>
-<rect x="168.8" y="759.8" width="13.5" height="102.2" fill="#8C8C8C" rx="0"/>
-<rect x="184.8" y="712.6" width="13.5" height="149.4" fill="#C8C8C8" rx="0"/>
-<text x="149.3" y="693.2" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="8.5" font-weight="600" fill="#2F5FA8">2.35</text>
-<text x="153.8" y="713.7" text-anchor="start" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="8.5" font-weight="600" fill="#E58343">2.05</text>
+<text x="151.6" y="880" text-anchor="middle" font-family="'Segoe UI', 'Meiryo UI', 'Noto Sans JP', sans-serif" font-size="10.5" font-weight="500" fill="#1A1A1A">OPUS-100 EN</text>
+<rect x="104.8" y="704.7" width="13.5" height="157.3" fill="#B5CEEE" rx="0"/>
+<rect x="120.8" y="677.5" width="13.5" height="184.5" fill="#4A7FD4" rx="0"/>
+<rect x="136.8" y="660.9" width="13.5" height="201.1" fill="#2F5FA8" rx="0"/>
+<rect x="152.8" y="634.9" width="13.5" height="227.1" fill="#E58343" rx="0"/>
+<rect x="168.8" y="628.4" width="13.5" height="233.6" fill="#8C8C8C" rx="0"/>
+<rect x="184.8" y="632.6" width="13.5" height="229.4" fill="#C8C8C8" rx="0"/>
+<text x="149.3" y="656.9" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="8.5" font-weight="600" fill="#2F5FA8">3.25</text>
+<text x="165.3" y="630.9" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="8.5" font-weight="600" fill="#E58343">3.67</text>
 <text x="274.8" y="880" text-anchor="middle" font-family="'Segoe UI', 'Meiryo UI', 'Noto Sans JP', sans-serif" font-size="10.5" font-weight="500" fill="#1A1A1A">MGSM-JA</text>
-<rect x="228.1" y="744.3" width="13.5" height="117.7" fill="#B5CEEE" rx="0"/>
-<rect x="244.1" y="729.3" width="13.5" height="132.7" fill="#4A7FD4" rx="0"/>
-<rect x="260.1" y="715.7" width="13.5" height="146.3" fill="#2F5FA8" rx="0"/>
-<rect x="276.1" y="730.7" width="13.5" height="131.3" fill="#E58343" rx="0"/>
-<rect x="292.1" y="759.2" width="13.5" height="102.8" fill="#8C8C8C" rx="0"/>
-<rect x="308.1" y="725.5" width="13.5" height="136.5" fill="#C8C8C8" rx="0"/>
-<text x="272.6" y="711.7" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="8.5" font-weight="600" fill="#2F5FA8">2.08</text>
-<text x="277.1" y="726.7" text-anchor="start" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="8.5" font-weight="600" fill="#E58343">1.87</text>
+<rect x="228.1" y="758.3" width="13.5" height="103.7" fill="#B5CEEE" rx="0"/>
+<rect x="244.1" y="745.1" width="13.5" height="116.9" fill="#4A7FD4" rx="0"/>
+<rect x="260.1" y="733.1" width="13.5" height="128.9" fill="#2F5FA8" rx="0"/>
+<rect x="276.1" y="746.3" width="13.5" height="115.7" fill="#E58343" rx="0"/>
+<rect x="292.1" y="771.4" width="13.5" height="90.6" fill="#8C8C8C" rx="0"/>
+<rect x="308.1" y="741.7" width="13.5" height="120.3" fill="#C8C8C8" rx="0"/>
+<text x="272.6" y="729.1" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="8.5" font-weight="600" fill="#2F5FA8">2.08</text>
+<text x="277.1" y="742.3" text-anchor="start" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="8.5" font-weight="600" fill="#E58343">1.87</text>
 <text x="398.0" y="880" text-anchor="middle" font-family="'Segoe UI', 'Meiryo UI', 'Noto Sans JP', sans-serif" font-size="10.5" font-weight="500" fill="#1A1A1A">OPUS-100 JA</text>
-<rect x="351.2" y="750.1" width="13.5" height="111.9" fill="#B5CEEE" rx="0"/>
-<rect x="367.2" y="734.3" width="13.5" height="127.7" fill="#4A7FD4" rx="0"/>
-<rect x="383.2" y="720.1" width="13.5" height="141.9" fill="#2F5FA8" rx="0"/>
-<rect x="399.2" y="723.6" width="13.5" height="138.4" fill="#E58343" rx="0"/>
-<rect x="415.2" y="760.0" width="13.5" height="102.0" fill="#8C8C8C" rx="0"/>
-<rect x="431.2" y="724.3" width="13.5" height="137.7" fill="#C8C8C8" rx="0"/>
-<text x="395.8" y="716.1" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="8.5" font-weight="600" fill="#2F5FA8">2.02</text>
-<text x="400.2" y="719.6" text-anchor="start" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="8.5" font-weight="600" fill="#E58343">1.97</text>
+<rect x="351.2" y="763.4" width="13.5" height="98.6" fill="#B5CEEE" rx="0"/>
+<rect x="367.2" y="749.5" width="13.5" height="112.5" fill="#4A7FD4" rx="0"/>
+<rect x="383.2" y="737.0" width="13.5" height="125.0" fill="#2F5FA8" rx="0"/>
+<rect x="399.2" y="740.1" width="13.5" height="121.9" fill="#E58343" rx="0"/>
+<rect x="415.2" y="772.1" width="13.5" height="89.9" fill="#8C8C8C" rx="0"/>
+<rect x="431.2" y="740.7" width="13.5" height="121.3" fill="#C8C8C8" rx="0"/>
+<text x="395.8" y="733.0" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="8.5" font-weight="600" fill="#2F5FA8">2.02</text>
+<text x="400.2" y="736.1" text-anchor="start" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="8.5" font-weight="600" fill="#E58343">1.97</text>
 <text x="521.2" y="880" text-anchor="middle" font-family="'Segoe UI', 'Meiryo UI', 'Noto Sans JP', sans-serif" font-size="10.5" font-weight="500" fill="#1A1A1A">GSM8K Math</text>
-<rect x="474.5" y="715.4" width="13.5" height="146.6" fill="#B5CEEE" rx="0"/>
-<rect x="490.5" y="695.2" width="13.5" height="166.8" fill="#4A7FD4" rx="0"/>
-<rect x="506.5" y="684.8" width="13.5" height="177.2" fill="#2F5FA8" rx="0"/>
-<rect x="522.5" y="667.4" width="13.5" height="194.6" fill="#E58343" rx="0"/>
-<rect x="538.5" y="634.0" width="13.5" height="228.0" fill="#8C8C8C" rx="0"/>
-<rect x="554.5" y="628.4" width="13.5" height="233.6" fill="#C8C8C8" rx="0"/>
-<text x="519.0" y="680.8" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="8.5" font-weight="600" fill="#2F5FA8">2.52</text>
-<text x="535.0" y="663.4" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="8.5" font-weight="600" fill="#E58343">2.77</text>
+<rect x="474.5" y="732.9" width="13.5" height="129.1" fill="#B5CEEE" rx="0"/>
+<rect x="490.5" y="715.0" width="13.5" height="147.0" fill="#4A7FD4" rx="0"/>
+<rect x="506.5" y="705.9" width="13.5" height="156.1" fill="#2F5FA8" rx="0"/>
+<rect x="522.5" y="690.5" width="13.5" height="171.5" fill="#E58343" rx="0"/>
+<rect x="538.5" y="661.1" width="13.5" height="200.9" fill="#8C8C8C" rx="0"/>
+<rect x="554.5" y="656.2" width="13.5" height="205.8" fill="#C8C8C8" rx="0"/>
+<text x="519.0" y="701.9" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="8.5" font-weight="600" fill="#2F5FA8">2.52</text>
+<text x="535.0" y="686.5" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="8.5" font-weight="600" fill="#E58343">2.77</text>
 <text x="644.4" y="880" text-anchor="middle" font-family="'Segoe UI', 'Meiryo UI', 'Noto Sans JP', sans-serif" font-size="10.5" font-weight="500" fill="#1A1A1A">HumanEval Py</text>
-<rect x="597.6" y="696.4" width="13.5" height="165.6" fill="#B5CEEE" rx="0"/>
-<rect x="613.6" y="679.9" width="13.5" height="182.1" fill="#4A7FD4" rx="0"/>
-<rect x="629.6" y="672.0" width="13.5" height="190.0" fill="#2F5FA8" rx="0"/>
-<rect x="645.6" y="649.9" width="13.5" height="212.1" fill="#E58343" rx="0"/>
-<rect x="661.6" y="638.5" width="13.5" height="223.5" fill="#8C8C8C" rx="0"/>
-<rect x="677.6" y="635.9" width="13.5" height="226.1" fill="#C8C8C8" rx="0"/>
-<text x="642.1" y="668.0" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="8.5" font-weight="600" fill="#2F5FA8">2.70</text>
-<text x="658.1" y="645.9" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="8.5" font-weight="600" fill="#E58343">3.02</text>
+<rect x="597.6" y="716.1" width="13.5" height="145.9" fill="#B5CEEE" rx="0"/>
+<rect x="613.6" y="701.6" width="13.5" height="160.4" fill="#4A7FD4" rx="0"/>
+<rect x="629.6" y="694.6" width="13.5" height="167.4" fill="#2F5FA8" rx="0"/>
+<rect x="645.6" y="675.2" width="13.5" height="186.8" fill="#E58343" rx="0"/>
+<rect x="661.6" y="665.1" width="13.5" height="196.9" fill="#8C8C8C" rx="0"/>
+<rect x="677.6" y="662.8" width="13.5" height="199.2" fill="#C8C8C8" rx="0"/>
+<text x="642.1" y="690.6" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="8.5" font-weight="600" fill="#2F5FA8">2.70</text>
+<text x="658.1" y="671.2" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="8.5" font-weight="600" fill="#E58343">3.02</text>
 <rect x="752" y="524" width="692" height="380" fill="#FFFFFF" stroke="#DCDCDC" stroke-width="1" rx="0"/>
 <rect x="766" y="537" width="26" height="19" fill="#F5F5F5" stroke="#DCDCDC" stroke-width="1" rx="0"/>
 <text x="779" y="550.5" text-anchor="middle" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="11" font-weight="600" fill="#1A1A1A">04</text>
@@ -356,5 +356,5 @@
 <rect x="1252" y="863.0" width="102" height="11" fill="#F5F5F5" rx="0"/>
 <rect x="1252" y="863.0" width="0.0" height="11" fill="#B8B8B8" rx="0"/>
 <text x="1360" y="872.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="400" fill="#636363">0.0%</text>
-<text x="36" y="928" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.5" fill="#9A9A9A">CTOK · Picky-SuperToken + Minimum-Token DP · lossless encode_v2 · JGLUE (JNLI/JSTS) · MGSM-JA · OPUS-100 · GSM8K · HumanEval</text>
+<text x="36" y="928" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.5" fill="#9A9A9A">CTOK · Picky-SuperToken + Minimum-Token DP · lossless encode_v2 · JGLUE (JNLI/JSTS) · MGSM-JA · OPUS-100 en-ja · GSM8K · HumanEval</text>
 </svg>
