@@ -1,10 +1,12 @@
 # combu-tokenizer (`CTOK`)
 
-A Japanese-first Picky-SuperToken + Minimum-Token DP tokenizer with a dependency-free (`std`-only)
-Rust implementation and a bit-identical CUDA implementation, shipped in three vocabulary sizes:
-**16k**, **32k**, **64k**.
+A Japanese-first bilingual Picky-SuperToken + Minimum-Token DP tokenizer with a dependency-free
+(`std`-only) Rust implementation, a bit-identical CUDA implementation, and Python / Hugging Face
+bindings, shipped in four vocabulary sizes: **16k**, **32k**, **64k**, **128k**.
 
-- Zero-regex finite-state pretokenizer with punctuation-attached Japanese runs; every chunk is at most 32 codepoints.
+- Zero-regex finite-state pretokenizer with bilingual SuperToken runs (Japanese clause punctuation +
+  English prose phrases, contractions, and trailing sentence punctuation); every chunk is at most
+  32 codepoints/bytes (code identifiers, digits, and operators stay isolated).
 - Exact Minimum-Token DP encoder (zero intermediate BPE stepping-stone waste, frequency-ordered tie-breaking).
 - Lossless without byte fallback: out-of-vocabulary codepoints become a single `<UTF8_VEC>`
   token whose codepoint travels alongside the IDs (`encode_v2` / `decode_v2`).
@@ -20,9 +22,10 @@ Rust implementation and a bit-identical CUDA implementation, shipped in three vo
 
 | Model | Vocab | `.ctok` | `.glyph` | Single-token kanji coverage |
 |---|---:|---:|---:|---|
-| `models/ctok_16k/` | 16,384 | 177 KiB | 2.0 MiB | JIS 1–2 (6,355 / 6,355) |
+| `models/ctok_16k/` | 16,384 | 178 KiB | 2.0 MiB | JIS 1–2 (6,355 / 6,355) |
 | `models/ctok_32k/` | 32,768 | 395 KiB | 4.0 MiB | JIS 1–3 (7,615 / 7,615) |
-| `models/ctok_64k/` | 65,536 | 885 KiB | 8.0 MiB | JIS 1–3 (7,615 / 7,615) |
+| `models/ctok_64k/` | 65,536 | 852 KiB | 8.0 MiB | JIS 1–3 (7,615 / 7,615) |
+| `models/ctok_128k/` | 131,072 | 1.65 MiB | 16.0 MiB | JIS 1–3 (7,615 / 7,615) |
 
 Vocabularies were built from Japanese Wikipedia, Mozc dictionary data and the vocabulary of a
 Qwen tokenizer; see [the release specification](docs/CTOK_V1_RELEASE_SPEC.md) for how, for the
@@ -32,22 +35,24 @@ file formats, and for data-provenance notes.
 
 ![CTOK Tokenizer Benchmark Suite](docs/assets/ctok_benchmark_suite.svg)
 
-Measured on a Ryzen 9 9950X / RTX 4080 across 18 tokenizers (identical Rust harness).
+Measured on a Ryzen 9 9950X / RTX 4080 across 19 tokenizers (identical Rust harness).
 Full tables, setup and caveats: **[docs/BENCHMARKS.md](docs/BENCHMARKS.md)**.
 
-| | `ctok_16k` | `ctok_32k` | `ctok_64k` | `CALM3-65k` | `LLM-jp-3-100k` | `Qwen3.5-4B` (248k) |
-|---|---:|---:|---:|---:|---:|---:|
-| CPU encode, 1T / 16T (MiB/s) | 32.7 / 426 | 27.2 / 376 | 24.3 / 309 | 6.0 / 39.8 | 7.7 / 55.1 | 5.0 / 33.5 |
-| Single sentence p50 (µs) | 3.7 | 4.0 | 4.8 | 21.6 | 7.6 | 25.1 |
-| Load from file (ms) | 0.49 | 1.20 | 2.91 | 89.7 | 185.3 | 356.1 |
-| JGLUE JNLI / JSTS avg (external, ch/t · B/t) | 1.77 · 5.24 | 2.04 · 6.02 | **2.35 · 6.92** | 2.05 · 6.06 | 2.13 · 6.28 | 1.78 · 5.25 |
-| Google MGSM-JA (external, ch/t · B/t) | 1.68 · 4.68 | 1.89 · 5.28 | **2.08 · 5.82** | 1.87 · 5.22 | 1.94 · 5.43 | 1.64 · 4.59 |
-| OPUS-100 JA parallel (external, ch/tok) | 1.59 | 1.82 | **2.02** | 1.97 | 1.96 | 1.76 |
-| Rényi Efficiency $E_{2.5}$ (ACL 2023) | **0.580** | **0.566** | **0.550** | 0.429 | 0.430 | 0.392 |
-| 1-Digit / UTF-8 1-Tok Integrity | **100% / 100%** | **100% / 100%** | **100% / 100%** | 100% / 58.8% | 29.4% / 44.3% | 100% / 64.9% |
-| Rust source (ch/tok) | 1.72 | 1.90 | 2.00 | 2.15 | 2.27 | 2.57 |
-| CUDA RTX 4080, ordered E2E incl. PCIe (GB/s, ×4) | 3.90 | 3.83 | 3.69 | — | — | — |
-| CUDA RTX 4080, ordered GPU-resident (GB/s, ×4) | 6.90 | 6.53 | 6.01 | — | — | — |
+| | `ctok_16k` | `ctok_32k` | `ctok_64k` | `ctok_128k` | `CALM3-65k` | `LLM-jp-3-100k` | `Qwen3.5-4B` (248k) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| CPU encode, 1T / 16T (MiB/s) | 33.3 / 432 | 29.3 / 372 | 25.1 / 322 | 23.3 / 282 | 5.0 / 39.7 | 6.8 / 60.4 | 4.0 / 35.1 |
+| Single sentence p50 (µs) | 4.2 | 4.7 | 5.5 | 5.9 | 28.1 | 10.3 | 29.2 |
+| Load from file (ms) | 0.50 | 1.18 | 3.10 | 6.11 | 69.0 | 142.4 | 395.5 |
+| JGLUE JNLI / JSTS avg (ch/t · B/t) | 1.74 · 5.14 | 2.00 · 5.92 | 2.26 · 6.66 | **2.49 · 7.36** | 2.05 · 6.06 | 2.13 · 6.28 | 1.78 · 5.25 |
+| Google MGSM-JA (ch/t · B/t) | 1.64 · 4.57 | 1.85 · 5.16 | 2.03 · 5.67 | **2.15 · 6.02** | 1.87 · 5.22 | 1.94 · 5.43 | 1.64 · 4.59 |
+| OPUS-100 EN parallel (ch/tok) | 2.89 | 3.46 | 3.96 | **4.46** | 3.67 | 3.71 | 3.86 |
+| OPUS-100 JA parallel (ch/tok) | 1.55 | 1.78 | 1.96 | **2.14** | 1.97 | 1.96 | 1.76 |
+| GSM8K Math (ch/tok) | 2.32 | 2.59 | 2.81 | **3.00** | 2.77 | 3.32* | 2.89 |
+| HumanEval Py (ch/tok) | 2.46 | 2.69 | 2.88 | **3.05** | 3.02 | 3.22 | 3.31 |
+| Rényi Efficiency $E_{2.5}$ (ACL 2023) | **0.593** | **0.572** | **0.548** | **0.516** | 0.429 | 0.430 | 0.392 |
+| 1-Digit / UTF-8 1-Tok Integrity | **100% / 100%** | **100% / 100%** | **100% / 100%** | **100% / 100%** | 100% / 58.8% | 29.4% / 44.3% | 100% / 64.9% |
+| CUDA RTX 4080, ordered E2E incl. PCIe (GB/s, ×4) | 3.36 | 3.38 | 3.36 | 3.33 | — | — | — |
+| CUDA RTX 4080, ordered GPU-resident (GB/s, ×4) | 6.50 | 6.18 | 5.88 | 5.67 | — | — | — |
 
 The HF rows use different vocabularies and pipelines (normalizer + regex pre-tokenizer), so speed
 ratios mix engine efficiency with tokenizer design. CTOK prioritizes Japanese efficiency, Rényi
@@ -70,7 +75,7 @@ combu-tokenizer/
 │   └── bench_rapids_nvtext.py       # RAPIDS nvtext BPE (baseline harness)
 ├── benches/fair-bench/              # CPU benchmark vs Rust HF tokenizers (separate crate, not in the workspace)
 ├── python/                          # Python bindings (PyO3/maturin) + Hugging Face PreTrainedTokenizer wrapper
-├── models/ctok_{16k,32k,64k}/       # .ctok + .glyph + NOTICE.md
+├── models/ctok_{16k,32k,64k,128k}/  # .ctok + .glyph + NOTICE.md
 └── docs/
     ├── BENCHMARKS.md
     ├── CTOK_V1_RELEASE_SPEC.md

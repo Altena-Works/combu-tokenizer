@@ -418,14 +418,14 @@ fn main() {
                             ow.push(0);
                             if is_rev {
                                 for &tid in enc_v2.ids.iter().rev() {
-                                    ot.push(tid);
+                                    ot.push(tid as u16);
                                     or.push(0);
                                     ow.push(if ik_c[tid as usize] { 2 } else { 1 });
                                 }
                                 ou.extend(enc_v2.utf8_codepoints.iter().rev().copied());
                             } else {
                                 for &tid in &enc_v2.ids {
-                                    ot.push(tid);
+                                    ot.push(tid as u16);
                                     or.push(0);
                                     ow.push(if ik_c[tid as usize] { 2 } else { 1 });
                                 }
@@ -485,7 +485,10 @@ fn main() {
                 carry_r.extend_from_slice(&or[off..off + take]);
                 carry_w.extend_from_slice(&ow[off..off + take]);
                 if is_v4 {
-                    let n_u8 = slice_t.iter().filter(|&&tid| tid == utf8_vec_id).count();
+                    let n_u8 = slice_t
+                        .iter()
+                        .filter(|&&tid| tid as u32 == utf8_vec_id)
+                        .count();
                     carry_u8.extend_from_slice(&ou[u8_pos..u8_pos + n_u8]);
                     u8_pos += n_u8;
                 }
@@ -665,9 +668,9 @@ mod tests {
         assert_eq!(n_u8_fwd, enc.utf8_codepoints.len());
         assert!(n_u8_fwd >= 3);
 
-        let rev_ids: Vec<u16> = enc.ids.iter().rev().copied().collect();
+        let rev_ids: Vec<u32> = enc.ids.iter().rev().copied().collect();
         let rev_cps: Vec<u32> = enc.utf8_codepoints.iter().rev().copied().collect();
-        let rev_restored_ids: Vec<u16> = rev_ids.into_iter().rev().collect();
+        let rev_restored_ids: Vec<u32> = rev_ids.into_iter().rev().collect();
         let rev_restored_cps: Vec<u32> = rev_cps.into_iter().rev().collect();
         let restored = CtokV2Encoded {
             ids: rev_restored_ids,

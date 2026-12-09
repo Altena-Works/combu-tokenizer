@@ -77,6 +77,9 @@ class CtokHFTokenizer(PreTrainedTokenizer):
             "ctok-16k",
             "ctok-32k",
             "ctok-64k",
+            "128k",
+            "ctok_128k",
+            "ctok-128k",
         }:
             return cls(vocab_file=str(resolve_model_path(pretrained_model_name_or_path)), **kwargs)
         return super().from_pretrained(pretrained_model_name_or_path, *init_inputs, **kwargs)

@@ -565,7 +565,7 @@ pub fn build_unified_semantic_directional_basis<P: AsRef<Path>>(
         if let Some(ref tok) = dp_tok {
             tok.encode_v2_with_scratch(txt, &mut dp_scratch, &mut dp_enc);
             for &id in &dp_enc.ids {
-                tids.push(id as u32);
+                tids.push(id);
             }
         } else {
             for ck in pretokenize_v4(txt) {

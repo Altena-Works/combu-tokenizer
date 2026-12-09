@@ -41,10 +41,10 @@ struct CtokHost {
     uint32_t version = 0;
     uint32_t vocab_size = 0;
     uint32_t pad_id = 0, bos_id = 1, rev_bos_id = 2, eos_id = 3;
-    uint16_t utf8_vec_id = 0xFFFF;
+    uint32_t utf8_vec_id = 0xFFFFFFFFu;
     uint32_t flags = 0;
     uint16_t byte_to_tok[256];
-    uint16_t ascii_to_tok[128];
+    uint32_t ascii_to_tok[128];
     std::vector<uint64_t> char_table;
     uint32_t char_mask = 0;
     uint32_t char_shift = 0;
@@ -137,11 +137,11 @@ static bool load_ctok_host(const std::string& path, CtokHost& c) {
 
     std::vector<uint8_t> byte_set(c.vocab_size, 0);
     if (c.version >= 4) {
-        c.utf8_vec_id = (uint16_t)rd_u32(data.data(), off);
+        c.utf8_vec_id = rd_u32(data.data(), off);
         c.flags = rd_u32(data.data(), off);
-        for (int i = 0; i < 256; ++i) c.byte_to_tok[i] = c.utf8_vec_id;
+        for (int i = 0; i < 256; ++i) c.byte_to_tok[i] = (uint16_t)c.utf8_vec_id;
     } else {
-        c.utf8_vec_id = 0xFFFF;
+        c.utf8_vec_id = 0xFFFFFFFFu;
         c.flags = 0;
         for (int i = 0; i < 256; ++i) {
             c.byte_to_tok[i] = rd_u16(data.data(), off);
@@ -155,8 +155,8 @@ static bool load_ctok_host(const std::string& path, CtokHost& c) {
     const uint8_t* vbytes = data.data() + off;
     off += vlen;
 
-    for (int i = 0; i < 128; ++i) c.ascii_to_tok[i] = 0xFFFF;
-    std::vector<std::pair<uint32_t, uint16_t>> non_ascii_chars;
+    for (int i = 0; i < 128; ++i) c.ascii_to_tok[i] = 0xFFFFFFFFu;
+    std::vector<std::pair<uint32_t, uint32_t>> non_ascii_chars;
     for (uint32_t tid = 0; tid < c.vocab_size; ++tid) {
         if (tid == c.pad_id || tid == c.bos_id || tid == c.rev_bos_id || tid == c.eos_id) continue;
         if (c.version >= 4 && tid == c.utf8_vec_id) continue;
@@ -164,8 +164,8 @@ static bool load_ctok_host(const std::string& path, CtokHost& c) {
         uint32_t s = voff[tid], e = voff[tid + 1];
         uint32_t cp = 0;
         if (decode_single_utf8(vbytes + s, e - s, cp)) {
-            if (cp < 128) c.ascii_to_tok[cp] = (uint16_t)tid;
-            else non_ascii_chars.push_back({cp, (uint16_t)tid});
+            if (cp < 128) c.ascii_to_tok[cp] = tid;
+            else non_ascii_chars.push_back({cp, tid});
         }
     }
 
@@ -577,12 +577,97 @@ __host__ __device__ static inline bool is_v5_ja_run(uint32_t c) {
     return is_v4_ja_script(c) || is_v5_ja_punct(c);
 }
 
+__host__ __device__ static inline uint32_t match_v5_en_contraction(
+    const uint8_t* bytes, uint32_t pos, uint32_t end
+) {
+    if (pos >= end || bytes[pos] != '\'') return 0u;
+    uint32_t rem = end - pos;
+    if (rem >= 3u) {
+        uint8_t b1 = to_ascii_lower(bytes[pos + 1]);
+        uint8_t b2 = to_ascii_lower(bytes[pos + 2]);
+        bool after_a = (rem > 3u) && is_ascii_alpha(bytes[pos + 3]);
+        if (!after_a && ((b1 == 'r' && b2 == 'e') || (b1 == 'v' && b2 == 'e') || (b1 == 'l' && b2 == 'l'))) {
+            return 3u;
+        }
+    }
+    if (rem >= 2u) {
+        uint8_t b1 = to_ascii_lower(bytes[pos + 1]);
+        bool after_a = (rem > 2u) && is_ascii_alpha(bytes[pos + 2]);
+        if (!after_a && (b1 == 's' || b1 == 't' || b1 == 'm' || b1 == 'd')) {
+            return 2u;
+        }
+    }
+    return 0u;
+}
+
+__host__ __device__ static inline bool is_v5_en_sentence_punct(uint8_t b) {
+    return b == '.' || b == ',' || b == '?' || b == '!';
+}
+
+__host__ __device__ static inline bool is_v5_ascii_ws(uint8_t b) {
+    return b == ' ' || b == '\t' || b == '\n' || b == '\r';
+}
+
+__host__ __device__ static inline uint32_t pretok_v5_ascii_next(
+    const uint8_t* bytes, uint32_t line_start, uint32_t pos, uint32_t end, bool at_ls, bool& next_ls
+) {
+    uint8_t b0 = bytes[pos];
+    bool starts_en = (!at_ls && b0 == ' ' && pos + 1 < end && is_ascii_alpha(bytes[pos + 1]))
+        || is_ascii_alpha(b0);
+    if (!starts_en) {
+        return pretok_v4_ascii_next(bytes, line_start, pos, end, at_ls, next_ls);
+    }
+    next_ls = false;
+
+    uint32_t cur = (b0 == ' ') ? (pos + 1) : pos;
+    bool has_underscore = false;
+    while (cur < end && (cur - pos) < 32u && is_ascii_ident(bytes[cur])) {
+        if (bytes[cur] == '_') has_underscore = true;
+        cur++;
+    }
+    if (has_underscore) return cur - pos;
+
+    uint32_t clen = match_v5_en_contraction(bytes, cur, end);
+    if (clen > 0u && (cur + clen - pos) <= 32u) cur += clen;
+
+    if (cur < end && is_v5_en_sentence_punct(bytes[cur])
+        && (cur + 1 == end || is_v5_ascii_ws(bytes[cur + 1]))
+        && (cur + 1 - pos) <= 32u) {
+        return cur + 1 - pos;
+    }
+
+    while (cur + 1 < end && bytes[cur] == ' ' && is_ascii_alpha(bytes[cur + 1])) {
+        uint32_t next = cur + 1;
+        bool next_has_us = false;
+        while (next < end && (next - pos) <= 32u && is_ascii_ident(bytes[next])) {
+            if (bytes[next] == '_') { next_has_us = true; break; }
+            next++;
+        }
+        if (next_has_us || (next - pos) > 32u) break;
+        uint32_t nclen = match_v5_en_contraction(bytes, next, end);
+        if (nclen > 0u && (next + nclen - pos) <= 32u) next += nclen;
+        bool stop_after = false;
+        if (next < end && is_v5_en_sentence_punct(bytes[next])
+            && (next + 1 == end || is_v5_ascii_ws(bytes[next + 1]))
+            && (next + 1 - pos) <= 32u) {
+            next++;
+            stop_after = true;
+        }
+        cur = next;
+        if (stop_after) break;
+    }
+    return cur - pos;
+}
+
 __host__ __device__ static inline uint32_t pretok_next_chunk(
     const uint8_t* text, uint32_t line_start, uint32_t pos, uint32_t end, uint32_t version, bool at_ls, bool& next_ls
 ) {
     next_ls = false;
     if (version >= 3) {
         if (text[pos] < 128) {
+            if (version >= 5) {
+                return pretok_v5_ascii_next(text, line_start, pos, end, at_ls, next_ls);
+            }
             if (version >= 4) {
                 return pretok_v4_ascii_next(text, line_start, pos, end, at_ls, next_ls);
             }
@@ -684,15 +769,15 @@ __host__ __device__ static inline uint32_t pretok_next_chunk(
     return cur - pos;
 }
 
-__host__ __device__ static inline uint16_t lookup_char_tbl(
-    uint32_t cp, const uint16_t* ascii_lut, const uint64_t* char_tbl, uint32_t char_mask, uint32_t char_shift
+__host__ __device__ static inline uint32_t lookup_char_tbl(
+    uint32_t cp, const uint32_t* ascii_lut, const uint64_t* char_tbl, uint32_t char_mask, uint32_t char_shift
 ) {
     if (cp < 128) return ascii_lut[cp];
     uint32_t idx = (cp * 0x9E3779B1u >> char_shift) & char_mask;
     while (true) {
         uint64_t e = char_tbl[idx];
-        if (e == UINT64_MAX) return 0xFFFF;
-        if ((uint32_t)e == cp) return (uint16_t)(e >> 32);
+        if (e == UINT64_MAX) return 0xFFFFFFFFu;
+        if ((uint32_t)e == cp) return (uint32_t)(e >> 32);
         idx = (idx + 1) & char_mask;
     }
 }
@@ -807,12 +892,12 @@ __global__ void ctok_bpe_warp_kernel(
     const ChunkDesc* __restrict__ chunks,
     uint32_t n_chunks,
     uint32_t version,
-    uint16_t utf8_vec_id,
-    const uint16_t* __restrict__ ascii_lut,
+    uint32_t utf8_vec_id,
+    const uint32_t* __restrict__ ascii_lut,
     const uint16_t* __restrict__ byte_lut,
     const uint64_t* __restrict__ char_tbl, uint32_t char_mask, uint32_t char_shift,
     const uint64_t* __restrict__ merge_tbl, uint32_t merge_mask, uint32_t merge_shift,
-    uint16_t* __restrict__ out_toks,
+    uint32_t* __restrict__ out_toks,
     uint32_t* __restrict__ out_lens,
     uint32_t max_toks_per_chunk,
     uint32_t* __restrict__ overflow_flag
@@ -833,13 +918,13 @@ __global__ void ctok_bpe_warp_kernel(
         while (p < e) {
             uint32_t cl = 0;
             uint32_t cp = next_utf8(text, p, e, cl);
-            uint16_t tid = lookup_char_tbl(cp, ascii_lut, char_tbl, char_mask, char_shift);
-            if (tid != 0xFFFF) {
-                if (n_tok < 64) s_init[wid_in_blk][n_tok] = tid;
+            uint32_t tid = lookup_char_tbl(cp, ascii_lut, char_tbl, char_mask, char_shift);
+            if (tid != 0xFFFFFFFFu) {
+                if (n_tok < 64) s_init[wid_in_blk][n_tok] = (uint16_t)tid;
                 else if (n_tok < max_toks_per_chunk) out_toks[(size_t)warp_id * max_toks_per_chunk + n_tok] = tid;
                 n_tok++;
             } else if (version >= 4) {
-                if (n_tok < 64) s_init[wid_in_blk][n_tok] = utf8_vec_id;
+                if (n_tok < 64) s_init[wid_in_blk][n_tok] = (uint16_t)utf8_vec_id;
                 else if (n_tok < max_toks_per_chunk) out_toks[(size_t)warp_id * max_toks_per_chunk + n_tok] = utf8_vec_id;
                 n_tok++;
             } else {
@@ -920,19 +1005,19 @@ __global__ void ctok_bpe_warp_kernel(
         // (only possible for legacy ver<=3 models). Flag it so callers fail loudly instead of
         // silently returning truncated output.
         if (n_tok > max_toks_per_chunk) atomicOr(overflow_flag, 1u);
-        uint16_t* buf = out_toks + (size_t)warp_id * max_toks_per_chunk;
+        uint32_t* buf = out_toks + (size_t)warp_id * max_toks_per_chunk;
         uint32_t lim = n_tok < max_toks_per_chunk ? n_tok : max_toks_per_chunk;
         for (uint32_t i = 0; i < (lim < 64 ? lim : 64); ++i) buf[i] = s_init[wid_in_blk][i];
         while (lim >= 2) {
             uint32_t best_rank = 0xFFFFu;
             uint16_t bp0 = 0, bp1 = 0, bab = 0;
             for (uint32_t i = 0; i + 1 < lim; ++i) {
-                uint32_t res = lookup_merge_tbl(buf[i], buf[i + 1], merge_tbl, merge_mask, merge_shift);
+                uint32_t res = lookup_merge_tbl((uint16_t)buf[i], (uint16_t)buf[i + 1], merge_tbl, merge_mask, merge_shift);
                 uint32_t rk = res & 0xFFFFu;
                 if (rk < best_rank) {
                     best_rank = rk;
                     bab = (uint16_t)(res >> 16);
-                    bp0 = buf[i]; bp1 = buf[i + 1];
+                    bp0 = (uint16_t)buf[i]; bp1 = (uint16_t)buf[i + 1];
                 }
             }
             if (best_rank == 0xFFFFu) break;
@@ -950,7 +1035,7 @@ __global__ void ctok_bpe_warp_kernel(
     }
 }
 
-__host__ __device__ static inline uint16_t lookup_piece_fnv_dev(
+__host__ __device__ static inline uint32_t lookup_piece_fnv_dev(
     const uint8_t* piece, uint32_t plen, uint32_t fnv_state,
     const uint64_t* __restrict__ chunk_tbl, uint32_t chunk_mask,
     const uint32_t* __restrict__ voff, const uint8_t* __restrict__ vbytes
@@ -959,7 +1044,7 @@ __host__ __device__ static inline uint16_t lookup_piece_fnv_dev(
     uint32_t idx = h & chunk_mask;
     while (true) {
         uint64_t entry = chunk_tbl[idx];
-        if (entry == UINT64_MAX) return 0xFFFFu;
+        if (entry == UINT64_MAX) return 0xFFFFFFFFu;
         if ((uint32_t)entry == h) {
             uint32_t tid = (uint32_t)(entry >> 32);
             uint32_t vs = voff[tid];
@@ -969,7 +1054,7 @@ __host__ __device__ static inline uint16_t lookup_piece_fnv_dev(
                 for (uint32_t k = 0; k < plen; ++k) {
                     if (vbytes[vs + k] != piece[k]) { eq = false; break; }
                 }
-                if (eq) return (uint16_t)tid;
+                if (eq) return tid;
             }
         }
         idx = (idx + 1u) & chunk_mask;
@@ -978,13 +1063,13 @@ __host__ __device__ static inline uint16_t lookup_piece_fnv_dev(
 
 __host__ __device__ static inline uint32_t encode_chunk_dp_common(
     const uint8_t* text, uint32_t s, uint32_t clen,
-    uint16_t utf8_vec_id,
-    const uint16_t* __restrict__ ascii_lut,
+    uint32_t utf8_vec_id,
+    const uint32_t* __restrict__ ascii_lut,
     const uint64_t* __restrict__ char_tbl, uint32_t char_mask, uint32_t char_shift,
     const uint64_t* __restrict__ chunk_tbl, uint32_t chunk_mask,
     const uint32_t* __restrict__ voff, const uint8_t* __restrict__ vbytes,
     const uint8_t* __restrict__ first_max,
-    uint16_t* out_dst
+    uint32_t* out_dst
 ) {
     if (clen == 0) return 0;
     // Fast path: O(1) whole-chunk lookup
@@ -994,8 +1079,8 @@ __host__ __device__ static inline uint32_t encode_chunk_dp_common(
             h ^= (uint32_t)text[s + k];
             h *= 0x01000193u;
         }
-        uint16_t whole = lookup_piece_fnv_dev(text + s, clen, h, chunk_tbl, chunk_mask, voff, vbytes);
-        if (whole != 0xFFFFu) {
+        uint32_t whole = lookup_piece_fnv_dev(text + s, clen, h, chunk_tbl, chunk_mask, voff, vbytes);
+        if (whole != 0xFFFFFFFFu) {
             out_dst[0] = whole;
             return 1u;
         }
@@ -1003,7 +1088,7 @@ __host__ __device__ static inline uint32_t encode_chunk_dp_common(
 
     uint32_t offs[33];
     uint32_t cps[32];
-    uint16_t singles[32];
+    uint32_t singles[32];
     uint32_t l = 0;
     uint32_t p = 0;
     while (p < clen && l < 32u) {
@@ -1011,8 +1096,8 @@ __host__ __device__ static inline uint32_t encode_chunk_dp_common(
         uint32_t cp = next_utf8(text, s + p, s + clen, step);
         offs[l] = p;
         cps[l] = cp;
-        uint16_t tid = lookup_char_tbl(cp, ascii_lut, char_tbl, char_mask, char_shift);
-        singles[l] = (tid != 0xFFFFu) ? tid : utf8_vec_id;
+        uint32_t tid = lookup_char_tbl(cp, ascii_lut, char_tbl, char_mask, char_shift);
+        singles[l] = (tid != 0xFFFFFFFFu) ? tid : utf8_vec_id;
         l++;
         p += step;
     }
@@ -1025,13 +1110,13 @@ __host__ __device__ static inline uint32_t encode_chunk_dp_common(
 
     uint16_t dp_cost[33];
     uint8_t dp_len[32];
-    uint16_t dp_tid[32];
+    uint32_t dp_tid[32];
     dp_cost[l] = 0;
 
     for (int i = (int)l - 1; i >= 0; --i) {
         uint16_t best_cost = (uint16_t)(1u + dp_cost[i + 1]);
         uint8_t best_len = 1;
-        uint16_t best_tid = singles[i];
+        uint32_t best_tid = singles[i];
 
         uint32_t cp0 = cps[i];
         uint32_t max_l = (cp0 < 65536u) ? (uint32_t)first_max[cp0] : 1u;
@@ -1052,11 +1137,11 @@ __host__ __device__ static inline uint32_t encode_chunk_dp_common(
                 }
                 uint16_t cand_cost = (uint16_t)(1u + dp_cost[i + len]);
                 if (cand_cost <= best_cost) {
-                    uint16_t tid = lookup_piece_fnv_dev(
+                    uint32_t tid = lookup_piece_fnv_dev(
                         text + s + offs[i], b1 - offs[i], fnv,
                         chunk_tbl, chunk_mask, voff, vbytes
                     );
-                    if (tid != 0xFFFFu && (cand_cost < best_cost || tid < best_tid)) {
+                    if (tid != 0xFFFFFFFFu && (cand_cost < best_cost || tid < best_tid)) {
                         best_cost = cand_cost;
                         best_len = (uint8_t)len;
                         best_tid = tid;
@@ -1082,20 +1167,20 @@ __global__ void ctok_dp_chunk_kernel(
     const uint8_t* __restrict__ text,
     const ChunkDesc* __restrict__ chunks,
     uint32_t n_chunks,
-    uint16_t utf8_vec_id,
-    const uint16_t* __restrict__ ascii_lut,
+    uint32_t utf8_vec_id,
+    const uint32_t* __restrict__ ascii_lut,
     const uint64_t* __restrict__ char_tbl, uint32_t char_mask, uint32_t char_shift,
     const uint64_t* __restrict__ chunk_tbl, uint32_t chunk_mask,
     const uint32_t* __restrict__ voff, const uint8_t* __restrict__ vbytes,
     const uint8_t* __restrict__ first_max,
-    uint16_t* __restrict__ out_toks,
+    uint32_t* __restrict__ out_toks,
     uint32_t* __restrict__ out_lens,
     uint32_t max_toks_per_chunk
 ) {
     uint32_t cid = blockIdx.x * blockDim.x + threadIdx.x;
     if (cid >= n_chunks) return;
     ChunkDesc cd = chunks[cid];
-    uint16_t* dst = out_toks + (size_t)cid * max_toks_per_chunk;
+    uint32_t* dst = out_toks + (size_t)cid * max_toks_per_chunk;
     out_lens[cid] = encode_chunk_dp_common(
         text, cd.off, cd.len, utf8_vec_id,
         ascii_lut, char_tbl, char_mask, char_shift,
@@ -1110,7 +1195,7 @@ __global__ void ctok_dp_chunk_kernel(
 struct CtokCudaEngine {
     int device_id = 0;
     CtokHost host;
-    uint16_t* d_ascii = nullptr;
+    uint32_t* d_ascii = nullptr;
     uint16_t* d_byte = nullptr;
     uint64_t* d_char = nullptr;
     uint64_t* d_merge = nullptr;
@@ -1146,14 +1231,14 @@ CTOK_CUDA_API CtokCudaEngine* ctok_cuda_create(const char* ctok_path, int device
         delete eng;
         return nullptr;
     }
-    if (cudaMalloc(&eng->d_ascii, 128 * sizeof(uint16_t)) != cudaSuccess
+    if (cudaMalloc(&eng->d_ascii, 128 * sizeof(uint32_t)) != cudaSuccess
         || cudaMalloc(&eng->d_byte, 256 * sizeof(uint16_t)) != cudaSuccess
         || cudaMalloc(&eng->d_char, eng->host.char_table.size() * sizeof(uint64_t)) != cudaSuccess
         || cudaMalloc(&eng->d_merge, eng->host.merge_table.size() * sizeof(uint64_t)) != cudaSuccess) {
         ctok_cuda_destroy(eng);
         return nullptr;
     }
-    cudaMemcpy(eng->d_ascii, eng->host.ascii_to_tok, 128 * sizeof(uint16_t), cudaMemcpyHostToDevice);
+    cudaMemcpy(eng->d_ascii, eng->host.ascii_to_tok, 128 * sizeof(uint32_t), cudaMemcpyHostToDevice);
     cudaMemcpy(eng->d_byte, eng->host.byte_to_tok, 256 * sizeof(uint16_t), cudaMemcpyHostToDevice);
     cudaMemcpy(eng->d_char, eng->host.char_table.data(), eng->host.char_table.size() * sizeof(uint64_t), cudaMemcpyHostToDevice);
     cudaMemcpy(eng->d_merge, eng->host.merge_table.data(), eng->host.merge_table.size() * sizeof(uint64_t), cudaMemcpyHostToDevice);
@@ -1204,19 +1289,19 @@ CTOK_CUDA_API uint32_t ctok_cuda_vocab_size(const CtokCudaEngine* engine) {
 //   array + per-line token offsets (all on device).
 // -----------------------------------------------------------------------------
 __global__ void ctok_compact_kernel(
-    const uint16_t* __restrict__ pad_toks,
+    const uint32_t* __restrict__ pad_toks,
     const uint32_t* __restrict__ chunk_lens,
     const uint32_t* __restrict__ chunk_offs,
     uint32_t n_chunks,
     uint32_t max_toks_per_chunk,
-    uint16_t* __restrict__ dense
+    uint32_t* __restrict__ dense
 ) {
     uint32_t warp_id = (blockIdx.x * blockDim.x + threadIdx.x) >> 5;
     uint32_t lane = threadIdx.x & 31;
     if (warp_id >= n_chunks) return;
     uint32_t len = chunk_lens[warp_id];
     uint32_t dst = chunk_offs[warp_id];
-    const uint16_t* src = pad_toks + (size_t)warp_id * max_toks_per_chunk;
+    const uint32_t* src = pad_toks + (size_t)warp_id * max_toks_per_chunk;
     for (uint32_t i = lane; i < len; i += 32) dense[dst + i] = src[i];
 }
 
@@ -1251,9 +1336,9 @@ struct OrderedBufs {
     uint32_t* lcnt = nullptr;      size_t lcnt_cap = 0;
     uint32_t* lcoff = nullptr;     size_t lcoff_cap = 0;
     uint32_t* line_toff = nullptr; size_t line_toff_cap = 0;
-    uint16_t* dense = nullptr;     size_t dense_cap = 0;
+    uint32_t* dense = nullptr;     size_t dense_cap = 0;
     ChunkDesc* chunks = nullptr;   size_t chunks_cap = 0;
-    uint16_t* pad = nullptr;       size_t pad_cap = 0;
+    uint32_t* pad = nullptr;       size_t pad_cap = 0;
     uint32_t* clens = nullptr;     size_t clens_cap = 0;
     uint32_t* coffs = nullptr;     size_t coffs_cap = 0;
     uint32_t* flag = nullptr;      size_t flag_cap = 0;
@@ -1287,7 +1372,7 @@ static cudaError_t exclusive_scan(OrderedBufs& b, const uint32_t* in, uint32_t* 
 static int run_ordered(
     CtokCudaEngine* eng, OrderedBufs& b,
     const uint8_t* h_raw, const uint32_t* h_lo, uint32_t utf8_len, uint32_t n_lines,
-    uint16_t* h_toks, uint32_t h_toks_cap, uint32_t* h_line_toffs, uint32_t* total_out
+    uint32_t* h_toks, uint32_t h_toks_cap, uint32_t* h_line_toffs, uint32_t* total_out
 ) {
     const uint32_t ver = eng->host.version;
     const uint32_t mtpc = max_toks_per_chunk_for(ver);
@@ -1361,7 +1446,7 @@ static int run_ordered(
     }
     if (h_toks) {
         if (h_toks_cap < total) return 1;
-        CUDA_CHECK_RET(cudaMemcpy(h_toks, b.dense, (size_t)total * sizeof(uint16_t), cudaMemcpyDeviceToHost), -9);
+        CUDA_CHECK_RET(cudaMemcpy(h_toks, b.dense, (size_t)total * sizeof(uint32_t), cudaMemcpyDeviceToHost), -9);
         if (h_line_toffs) {
             CUDA_CHECK_RET(cudaMemcpy(h_line_toffs, b.line_toff, ((size_t)n_lines + 1) * sizeof(uint32_t), cudaMemcpyDeviceToHost), -9);
         }
@@ -1375,7 +1460,7 @@ CTOK_CUDA_API int ctok_cuda_encode_batch(
     uint32_t utf8_len,
     const uint32_t* line_offs,
     uint32_t n_lines,
-    uint16_t* out_toks,
+    uint32_t* out_toks,
     uint32_t out_toks_cap,
     uint32_t* out_line_tok_offs,
     uint32_t* out_total_toks
@@ -1417,7 +1502,7 @@ CTOK_CUDA_API int ctok_cuda_bench_batch(
     uint32_t n_lines,
     int iters,
     CtokCudaBenchStats* out_stats,
-    uint16_t* out_e2e_toks,
+    uint32_t* out_e2e_toks,
     uint32_t out_e2e_toks_cap
 ) {
     if (!engine || !utf8 || !line_offs || !out_stats || n_lines == 0 || utf8_len == 0) return -1;
@@ -1429,11 +1514,11 @@ CTOK_CUDA_API int ctok_cuda_bench_batch(
     // staging copy is NOT part of any timed region (documented in docs/BENCHMARKS.md).
     uint8_t* h_raw = nullptr;
     uint32_t* h_lo = nullptr;
-    uint16_t* h_toks = nullptr;
+    uint32_t* h_toks = nullptr;
     uint32_t* h_ltoff = nullptr;
     CUDA_CHECK_RET(cudaMallocHost(&h_raw, utf8_len), -3);
     CUDA_CHECK_RET(cudaMallocHost(&h_lo, ((size_t)n_lines + 1) * sizeof(uint32_t)), -3);
-    CUDA_CHECK_RET(cudaMallocHost(&h_toks, (size_t)utf8_len * sizeof(uint16_t)), -3);
+    CUDA_CHECK_RET(cudaMallocHost(&h_toks, (size_t)utf8_len * sizeof(uint32_t)), -3);
     CUDA_CHECK_RET(cudaMallocHost(&h_ltoff, ((size_t)n_lines + 1) * sizeof(uint32_t)), -3);
     memcpy(h_raw, utf8, utf8_len);
     memcpy(h_lo, line_offs, ((size_t)n_lines + 1) * sizeof(uint32_t));
@@ -1517,7 +1602,7 @@ CTOK_CUDA_API int ctok_cuda_bench_batch(
             out_stats->total_toks = total;
             out_stats->iters = (uint32_t)iters;
             if (out_e2e_toks && out_e2e_toks_cap >= total) {
-                memcpy(out_e2e_toks, h_toks, (size_t)total * sizeof(uint16_t));
+                memcpy(out_e2e_toks, h_toks, (size_t)total * sizeof(uint32_t));
             }
         }
     }
@@ -1526,7 +1611,7 @@ CTOK_CUDA_API int ctok_cuda_bench_batch(
 }
 
 #if defined(CTOK_CUDA_MAIN)
-static void cpu_encode_line(const CtokHost& c, const uint8_t* text, uint32_t s, uint32_t e, std::vector<uint16_t>& out) {
+static void cpu_encode_line(const CtokHost& c, const uint8_t* text, uint32_t s, uint32_t e, std::vector<uint32_t>& out) {
     uint32_t p = s;
     bool at_ls = true;
     std::vector<uint16_t> tmp;
@@ -1536,7 +1621,7 @@ static void cpu_encode_line(const CtokHost& c, const uint8_t* text, uint32_t s, 
         uint32_t cl = pretok_next_chunk(text, s, p, e, c.version, at_ls, nls);
         at_ls = nls;
         if (c.version >= 5) {
-            uint16_t dp_buf[32];
+            uint32_t dp_buf[32];
             uint32_t n = encode_chunk_dp_common(
                 text, p, cl, c.utf8_vec_id,
                 c.ascii_to_tok,
@@ -1555,9 +1640,9 @@ static void cpu_encode_line(const CtokHost& c, const uint8_t* text, uint32_t s, 
         while (cp_pos < p + cl) {
             uint32_t l = 0;
             uint32_t cp = next_utf8(text, cp_pos, p + cl, l);
-            uint16_t tid = lookup_char_tbl(cp, c.ascii_to_tok, c.char_table.data(), c.char_mask, c.char_shift);
-            if (tid != 0xFFFF) tmp.push_back(tid);
-            else if (c.version >= 4) tmp.push_back(c.utf8_vec_id);
+            uint32_t tid = lookup_char_tbl(cp, c.ascii_to_tok, c.char_table.data(), c.char_mask, c.char_shift);
+            if (tid != 0xFFFFFFFFu) tmp.push_back((uint16_t)tid);
+            else if (c.version >= 4) tmp.push_back((uint16_t)c.utf8_vec_id);
             else for (uint32_t bi = 0; bi < l; ++bi) tmp.push_back(c.byte_to_tok[text[cp_pos + bi]]);
             cp_pos += l;
         }
@@ -1623,11 +1708,11 @@ int main(int argc, char** argv) {
 
     // 1. Exact Bit-Exact Parity Check on up to 5,000 lines
     uint32_t chk_lines = std::min((uint32_t)base_lines.size(), 5000u);
-    std::vector<uint16_t> cpu_toks;
+    std::vector<uint32_t> cpu_toks;
     for (uint32_t li = 0; li < chk_lines; ++li) {
         cpu_encode_line(eng->host, raw.data(), line_offs[li], line_offs[li + 1], cpu_toks);
     }
-    std::vector<uint16_t> gpu_toks(cpu_toks.size() + 4096);
+    std::vector<uint32_t> gpu_toks(cpu_toks.size() + 4096);
     uint32_t gpu_total = 0;
     int rc = ctok_cuda_encode_batch(
         eng, raw.data(), line_offs[chk_lines], line_offs.data(), chk_lines,
@@ -1643,7 +1728,7 @@ int main(int argc, char** argv) {
     // 2. Benchmark. The dense tokens from the last timed E2E iteration are checked against
     //    the CPU reference for the first `chk_lines` lines (a prefix of the ordered output).
     CtokCudaBenchStats st;
-    std::vector<uint16_t> e2e_toks(raw.size());
+    std::vector<uint32_t> e2e_toks(raw.size());
     int brc = ctok_cuda_bench_batch(eng, raw.data(), (uint32_t)raw.size(), line_offs.data(), n_lines, 20,
                                     &st, e2e_toks.data(), (uint32_t)e2e_toks.size());
     if (brc != 0) {

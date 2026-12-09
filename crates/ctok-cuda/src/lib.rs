@@ -27,7 +27,7 @@ type FnEncodeBatch = unsafe extern "C" fn(
     u32,
     *const u32,
     u32,
-    *mut u16,
+    *mut u32,
     u32,
     *mut u32,
     *mut u32,
@@ -40,7 +40,7 @@ type FnBenchBatch = unsafe extern "C" fn(
     u32,
     c_int,
     *mut CudaBenchResult,
-    *mut u16,
+    *mut u32,
     u32,
 ) -> c_int;
 
@@ -245,7 +245,7 @@ impl CtokCudaEngine {
 
     /// Encode a batch of UTF-8 lines in exact deterministic order on GPU.
     /// Returns `(flat_token_ids, per_line_offsets)`.
-    pub fn encode_batch(&self, lines: &[&str]) -> Result<(Vec<u16>, Vec<u32>), String> {
+    pub fn encode_batch(&self, lines: &[&str]) -> Result<(Vec<u32>, Vec<u32>), String> {
         let total_bytes: usize = lines.iter().map(|s| s.len()).sum();
         let mut utf8 = Vec::with_capacity(total_bytes);
         let mut line_offs = Vec::with_capacity(lines.len() + 1);
@@ -256,7 +256,7 @@ impl CtokCudaEngine {
         }
 
         let mut cap = (total_bytes + lines.len() + 256).max(1024);
-        let mut out_toks = vec![0u16; cap];
+        let mut out_toks = vec![0u32; cap];
         let mut out_line_offs = vec![0u32; lines.len() + 1];
         let mut total_toks = 0u32;
 

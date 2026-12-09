@@ -284,12 +284,15 @@ pub fn is_ascii_en_word(s: &str) -> bool {
 }
 
 /// ASCII English word or `_`-joined code identifier with optional single leading space
-/// (`^ ?[A-Za-z_]{2,24}$` containing at least one ASCII letter).
+/// ASCII English word or code identifier (`^ [A-Za-z_]{1,23}$` or `^[A-Za-z_]{2,24}$`
+/// containing at least one ASCII letter — notably allows `" a"`, `" I"`, `" x"`).
 #[inline]
 pub fn is_ascii_code_or_en_word(s: &str) -> bool {
     let b = s.as_bytes();
-    let rest = if b.first() == Some(&b' ') { &b[1..] } else { b };
-    (2..=24).contains(&rest.len())
+    let has_space = b.first() == Some(&b' ');
+    let rest = if has_space { &b[1..] } else { b };
+    let min_len = if has_space { 1 } else { 2 };
+    (min_len..=24).contains(&rest.len())
         && rest.iter().all(|&c| c.is_ascii_alphabetic() || c == b'_')
         && rest.iter().any(|&c| c.is_ascii_alphabetic())
 }

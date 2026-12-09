@@ -16,139 +16,147 @@
   "cold_load": [
     {
       "name": "ctok_16k",
-      "file_kb": 176.8,
-      "from_file_median_ms": 0.676,
-      "from_file_p95_ms": 0.738,
-      "from_bytes_median_ms": 0.608,
-      "from_bytes_p95_ms": 0.672
+      "file_kb": 178.0,
+      "from_file_median_ms": 0.716,
+      "from_file_p95_ms": 0.779,
+      "from_bytes_median_ms": 0.652,
+      "from_bytes_p95_ms": 0.73
     },
     {
       "name": "ctok_32k",
-      "file_kb": 394.7,
-      "from_file_median_ms": 1.466,
-      "from_file_p95_ms": 1.504,
-      "from_bytes_median_ms": 1.338,
-      "from_bytes_p95_ms": 1.38
+      "file_kb": 394.9,
+      "from_file_median_ms": 1.492,
+      "from_file_p95_ms": 1.546,
+      "from_bytes_median_ms": 1.382,
+      "from_bytes_p95_ms": 1.436
     },
     {
       "name": "ctok_64k",
-      "file_kb": 884.6,
-      "from_file_median_ms": 3.063,
-      "from_file_p95_ms": 3.249,
-      "from_bytes_median_ms": 2.864,
-      "from_bytes_p95_ms": 3.108
+      "file_kb": 852.4,
+      "from_file_median_ms": 3.181,
+      "from_file_p95_ms": 3.486,
+      "from_bytes_median_ms": 2.97,
+      "from_bytes_p95_ms": 3.159
+    },
+    {
+      "name": "ctok_128k",
+      "file_kb": 1648.6,
+      "from_file_median_ms": 6.019,
+      "from_file_p95_ms": 6.136,
+      "from_bytes_median_ms": 5.686,
+      "from_bytes_p95_ms": 5.801
     },
     {
       "name": "CALM3-65k",
       "file_kb": 3196.2,
-      "from_file_median_ms": 66.028,
-      "from_file_p95_ms": 70.502,
-      "from_bytes_median_ms": 63.931,
-      "from_bytes_p95_ms": 67.107
+      "from_file_median_ms": 65.115,
+      "from_file_p95_ms": 67.884,
+      "from_bytes_median_ms": 63.159,
+      "from_bytes_p95_ms": 66.779
     },
     {
       "name": "LLM-jp-3-100k",
       "file_kb": 6266.0,
-      "from_file_median_ms": 155.994,
-      "from_file_p95_ms": 165.049,
-      "from_bytes_median_ms": 155.672,
-      "from_bytes_p95_ms": 182.196
+      "from_file_median_ms": 146.025,
+      "from_file_p95_ms": 168.28,
+      "from_bytes_median_ms": 148.081,
+      "from_bytes_p95_ms": 165.469
     },
     {
       "name": "LFM2-65k",
       "file_kb": 4621.5,
-      "from_file_median_ms": 110.209,
-      "from_file_p95_ms": 126.721,
-      "from_bytes_median_ms": 108.518,
-      "from_bytes_p95_ms": 111.146
+      "from_file_median_ms": 111.851,
+      "from_file_p95_ms": 115.427,
+      "from_bytes_median_ms": 103.292,
+      "from_bytes_p95_ms": 114.914
     },
     {
       "name": "RakutenAI-48k",
       "file_kb": 2547.7,
-      "from_file_median_ms": 59.698,
-      "from_file_p95_ms": 60.699,
-      "from_bytes_median_ms": 61.813,
-      "from_bytes_p95_ms": 68.188
+      "from_file_median_ms": 68.45,
+      "from_file_p95_ms": 72.058,
+      "from_bytes_median_ms": 68.407,
+      "from_bytes_p95_ms": 74.222
     },
     {
       "name": "StarCoder2-49k",
       "file_kb": 2012.6,
-      "from_file_median_ms": 56.493,
-      "from_file_p95_ms": 58.67,
-      "from_bytes_median_ms": 57.242,
-      "from_bytes_p95_ms": 61.501
+      "from_file_median_ms": 50.249,
+      "from_file_p95_ms": 52.984,
+      "from_bytes_median_ms": 49.873,
+      "from_bytes_p95_ms": 51.517
     },
     {
       "name": "Phi3-32k",
       "file_kb": 1892.5,
-      "from_file_median_ms": 53.082,
-      "from_file_p95_ms": 58.234,
-      "from_bytes_median_ms": 52.583,
-      "from_bytes_p95_ms": 61.476
+      "from_file_median_ms": 45.615,
+      "from_file_p95_ms": 48.076,
+      "from_bytes_median_ms": 45.618,
+      "from_bytes_p95_ms": 47.983
     },
     {
       "name": "Qwen3.5-4B",
       "file_kb": 12507.8,
-      "from_file_median_ms": 427.064,
-      "from_file_p95_ms": 475.437,
-      "from_bytes_median_ms": 453.815,
-      "from_bytes_p95_ms": 488.153
+      "from_file_median_ms": 386.086,
+      "from_file_p95_ms": 404.128,
+      "from_bytes_median_ms": 379.715,
+      "from_bytes_p95_ms": 393.183
     },
     {
       "name": "Qwen2.5-3B",
       "file_kb": 6866.8,
-      "from_file_median_ms": 217.526,
-      "from_file_p95_ms": 264.167,
-      "from_bytes_median_ms": 198.131,
-      "from_bytes_p95_ms": 235.342
+      "from_file_median_ms": 197.789,
+      "from_file_p95_ms": 218.97,
+      "from_bytes_median_ms": 195.008,
+      "from_bytes_p95_ms": 197.931
     },
     {
       "name": "BGE-M3-XLMR",
       "file_kb": 16697.5,
-      "from_file_median_ms": 608.097,
-      "from_file_p95_ms": 660.536,
-      "from_bytes_median_ms": 617.108,
-      "from_bytes_p95_ms": 651.399
+      "from_file_median_ms": 661.057,
+      "from_file_p95_ms": 709.615,
+      "from_bytes_median_ms": 643.442,
+      "from_bytes_p95_ms": 692.064
     },
     {
       "name": "LFM3-1.7B",
       "file_kb": 17488.9,
-      "from_file_median_ms": 391.986,
-      "from_file_p95_ms": 455.473,
-      "from_bytes_median_ms": 399.963,
-      "from_bytes_p95_ms": 435.129
+      "from_file_median_ms": 434.711,
+      "from_file_p95_ms": 446.114,
+      "from_bytes_median_ms": 435.955,
+      "from_bytes_p95_ms": 457.117
     },
     {
       "name": "Inkling-2",
       "file_kb": 25565.1,
-      "from_file_median_ms": 583.274,
-      "from_file_p95_ms": 609.179,
-      "from_bytes_median_ms": 557.992,
-      "from_bytes_p95_ms": 571.966
+      "from_file_median_ms": 653.369,
+      "from_file_p95_ms": 691.232,
+      "from_bytes_median_ms": 625.713,
+      "from_bytes_p95_ms": 661.758
     },
     {
       "name": "kototok-ime-8k",
       "file_kb": 377.6,
-      "from_file_median_ms": 4.826,
-      "from_file_p95_ms": 5.796,
-      "from_bytes_median_ms": 4.588,
-      "from_bytes_p95_ms": 5.108
+      "from_file_median_ms": 6.668,
+      "from_file_p95_ms": 7.731,
+      "from_bytes_median_ms": 6.43,
+      "from_bytes_p95_ms": 6.606
     },
     {
       "name": "zenz-nagamochi-6k",
       "file_kb": 384.9,
-      "from_file_median_ms": 3.784,
-      "from_file_p95_ms": 4.138,
-      "from_bytes_median_ms": 3.706,
-      "from_bytes_p95_ms": 4.096
+      "from_file_median_ms": 5.095,
+      "from_file_p95_ms": 5.623,
+      "from_bytes_median_ms": 4.94,
+      "from_bytes_p95_ms": 4.999
     },
     {
       "name": "SmolLM2",
       "file_kb": 2055.2,
-      "from_file_median_ms": 41.482,
-      "from_file_p95_ms": 50.115,
-      "from_bytes_median_ms": 41.458,
-      "from_bytes_p95_ms": 42.973
+      "from_file_median_ms": 51.968,
+      "from_file_p95_ms": 52.773,
+      "from_bytes_median_ms": 49.206,
+      "from_bytes_p95_ms": 54.177
     }
   ],
   "encode_only_rust": [
@@ -156,170 +164,180 @@
       "name": "ctok_16k",
       "vocab_size": 16384,
       "threads": 1,
-      "median_sec": 0.0013,
-      "utf8_mb_s": 48.64,
-      "mtok_s": 9.75,
-      "ns_per_char": 57.85,
-      "total_tokens": 13036
+      "median_sec": 0.0011,
+      "utf8_mb_s": 58.4,
+      "mtok_s": 11.92,
+      "ns_per_char": 48.18,
+      "total_tokens": 13273
     },
     {
       "name": "ctok_32k",
       "vocab_size": 32768,
       "threads": 1,
-      "median_sec": 0.0018,
-      "utf8_mb_s": 35.45,
-      "mtok_s": 6.2,
-      "ns_per_char": 79.37,
-      "total_tokens": 11363
+      "median_sec": 0.0012,
+      "utf8_mb_s": 53.19,
+      "mtok_s": 9.46,
+      "ns_per_char": 52.9,
+      "total_tokens": 11563
     },
     {
       "name": "ctok_64k",
       "vocab_size": 65536,
       "threads": 1,
-      "median_sec": 0.0016,
-      "utf8_mb_s": 39.82,
-      "mtok_s": 6.06,
-      "ns_per_char": 70.65,
-      "total_tokens": 9896
+      "median_sec": 0.0014,
+      "utf8_mb_s": 45.4,
+      "mtok_s": 7.17,
+      "ns_per_char": 61.98,
+      "total_tokens": 10268
+    },
+    {
+      "name": "ctok_128k",
+      "vocab_size": 131072,
+      "threads": 1,
+      "median_sec": 0.0018,
+      "utf8_mb_s": 36.63,
+      "mtok_s": 5.23,
+      "ns_per_char": 76.81,
+      "total_tokens": 9291
     },
     {
       "name": "CALM3-65k",
       "vocab_size": 65003,
       "threads": 1,
-      "median_sec": 0.0075,
-      "utf8_mb_s": 8.72,
-      "mtok_s": 1.53,
-      "ns_per_char": 322.8,
+      "median_sec": 0.0088,
+      "utf8_mb_s": 7.38,
+      "mtok_s": 1.29,
+      "ns_per_char": 381.19,
       "total_tokens": 11392
     },
     {
       "name": "LLM-jp-3-100k",
       "vocab_size": 99574,
       "threads": 1,
-      "median_sec": 0.004,
-      "utf8_mb_s": 16.32,
-      "mtok_s": 2.74,
-      "ns_per_char": 172.45,
+      "median_sec": 0.0031,
+      "utf8_mb_s": 21.13,
+      "mtok_s": 3.55,
+      "ns_per_char": 133.19,
       "total_tokens": 10938
     },
     {
       "name": "LFM2-65k",
       "vocab_size": 64400,
       "threads": 1,
-      "median_sec": 0.0079,
-      "utf8_mb_s": 8.25,
-      "mtok_s": 2.02,
-      "ns_per_char": 340.94,
+      "median_sec": 0.007,
+      "utf8_mb_s": 9.31,
+      "mtok_s": 2.28,
+      "ns_per_char": 302.22,
       "total_tokens": 15915
     },
     {
       "name": "RakutenAI-48k",
       "vocab_size": 48000,
       "threads": 1,
-      "median_sec": 0.0029,
-      "utf8_mb_s": 22.07,
-      "mtok_s": 4.97,
-      "ns_per_char": 127.48,
+      "median_sec": 0.0027,
+      "utf8_mb_s": 23.85,
+      "mtok_s": 5.37,
+      "ns_per_char": 117.98,
       "total_tokens": 14651
     },
     {
       "name": "StarCoder2-49k",
       "vocab_size": 49152,
       "threads": 1,
-      "median_sec": 0.0077,
-      "utf8_mb_s": 8.45,
-      "mtok_s": 2.77,
-      "ns_per_char": 333.14,
+      "median_sec": 0.0081,
+      "utf8_mb_s": 7.98,
+      "mtok_s": 2.61,
+      "ns_per_char": 352.48,
       "total_tokens": 21293
     },
     {
       "name": "Phi3-32k",
       "vocab_size": 32011,
       "threads": 1,
-      "median_sec": 0.0035,
-      "utf8_mb_s": 18.74,
-      "mtok_s": 7.79,
-      "ns_per_char": 150.15,
+      "median_sec": 0.0043,
+      "utf8_mb_s": 15.03,
+      "mtok_s": 6.25,
+      "ns_per_char": 187.23,
       "total_tokens": 27034
     },
     {
       "name": "Qwen3.5-4B",
       "vocab_size": 248070,
       "threads": 1,
-      "median_sec": 0.006,
-      "utf8_mb_s": 10.77,
-      "mtok_s": 2.16,
-      "ns_per_char": 261.28,
+      "median_sec": 0.0081,
+      "utf8_mb_s": 8.06,
+      "mtok_s": 1.62,
+      "ns_per_char": 349.29,
       "total_tokens": 13040
     },
     {
       "name": "Qwen2.5-3B",
       "vocab_size": 151665,
       "threads": 1,
-      "median_sec": 0.0065,
-      "utf8_mb_s": 9.95,
-      "mtok_s": 2.47,
-      "ns_per_char": 282.77,
+      "median_sec": 0.0082,
+      "utf8_mb_s": 7.95,
+      "mtok_s": 1.97,
+      "ns_per_char": 354.15,
       "total_tokens": 16136
     },
     {
       "name": "BGE-M3-XLMR",
       "vocab_size": 250002,
       "threads": 1,
-      "median_sec": 0.0041,
-      "utf8_mb_s": 15.7,
-      "mtok_s": 3.57,
-      "ns_per_char": 179.16,
+      "median_sec": 0.0055,
+      "utf8_mb_s": 11.84,
+      "mtok_s": 2.69,
+      "ns_per_char": 237.67,
       "total_tokens": 14765
     },
     {
       "name": "LFM3-1.7B",
       "vocab_size": 125033,
       "threads": 1,
-      "median_sec": 0.006,
-      "utf8_mb_s": 10.78,
-      "mtok_s": 2.48,
-      "ns_per_char": 261.0,
+      "median_sec": 0.0072,
+      "utf8_mb_s": 9.02,
+      "mtok_s": 2.07,
+      "ns_per_char": 311.83,
       "total_tokens": 14953
     },
     {
       "name": "Inkling-2",
       "vocab_size": 200058,
       "threads": 1,
-      "median_sec": 0.0057,
-      "utf8_mb_s": 11.45,
-      "mtok_s": 3.22,
-      "ns_per_char": 245.81,
+      "median_sec": 0.0074,
+      "utf8_mb_s": 8.8,
+      "mtok_s": 2.48,
+      "ns_per_char": 319.89,
       "total_tokens": 18316
     },
     {
       "name": "kototok-ime-8k",
       "vocab_size": 8697,
       "threads": 1,
-      "median_sec": 0.0096,
-      "utf8_mb_s": 6.78,
-      "mtok_s": 1.69,
-      "ns_per_char": 414.86,
+      "median_sec": 0.0091,
+      "utf8_mb_s": 7.14,
+      "mtok_s": 1.78,
+      "ns_per_char": 394.15,
       "total_tokens": 16183
     },
     {
       "name": "zenz-nagamochi-6k",
       "vocab_size": 6000,
       "threads": 1,
-      "median_sec": 0.0058,
-      "utf8_mb_s": 11.27,
-      "mtok_s": 3.92,
-      "ns_per_char": 249.7,
+      "median_sec": 0.0079,
+      "utf8_mb_s": 8.28,
+      "mtok_s": 2.88,
+      "ns_per_char": 339.98,
       "total_tokens": 22610
     },
     {
       "name": "SmolLM2",
       "vocab_size": 49152,
       "threads": 1,
-      "median_sec": 0.0067,
-      "utf8_mb_s": 9.67,
-      "mtok_s": 5.85,
-      "ns_per_char": 291.09,
+      "median_sec": 0.0068,
+      "utf8_mb_s": 9.59,
+      "mtok_s": 5.8,
+      "ns_per_char": 293.46,
       "total_tokens": 39342
     }
   ],
@@ -327,138 +345,146 @@
     {
       "name": "ctok_16k",
       "n_sentences": 500,
-      "p50_us": 2.0,
-      "p95_us": 4.4,
-      "p99_us": 5.5,
-      "mean_us": 2.29
+      "p50_us": 2.5,
+      "p95_us": 5.0,
+      "p99_us": 6.1,
+      "mean_us": 2.79
     },
     {
       "name": "ctok_32k",
       "n_sentences": 500,
-      "p50_us": 2.4,
-      "p95_us": 5.3,
-      "p99_us": 7.4,
-      "mean_us": 2.72
+      "p50_us": 2.8,
+      "p95_us": 5.5,
+      "p99_us": 6.7,
+      "mean_us": 3.1
     },
     {
       "name": "ctok_64k",
       "n_sentences": 500,
-      "p50_us": 2.6,
+      "p50_us": 3.1,
       "p95_us": 6.4,
-      "p99_us": 8.2,
-      "mean_us": 3.14
+      "p99_us": 7.9,
+      "mean_us": 3.55
+    },
+    {
+      "name": "ctok_128k",
+      "n_sentences": 500,
+      "p50_us": 3.2,
+      "p95_us": 7.2,
+      "p99_us": 9.0,
+      "mean_us": 3.68
     },
     {
       "name": "CALM3-65k",
       "n_sentences": 500,
-      "p50_us": 12.4,
-      "p95_us": 18.1,
-      "p99_us": 21.7,
-      "mean_us": 13.0
+      "p50_us": 17.0,
+      "p95_us": 24.8,
+      "p99_us": 29.5,
+      "mean_us": 17.93
     },
     {
       "name": "LLM-jp-3-100k",
       "n_sentences": 500,
-      "p50_us": 6.2,
-      "p95_us": 8.7,
-      "p99_us": 11.4,
-      "mean_us": 6.64
+      "p50_us": 5.9,
+      "p95_us": 8.2,
+      "p99_us": 10.5,
+      "mean_us": 6.29
     },
     {
       "name": "LFM2-65k",
       "n_sentences": 500,
-      "p50_us": 12.6,
-      "p95_us": 19.9,
-      "p99_us": 27.5,
-      "mean_us": 13.46
+      "p50_us": 16.3,
+      "p95_us": 21.7,
+      "p99_us": 25.6,
+      "mean_us": 16.86
     },
     {
       "name": "RakutenAI-48k",
       "n_sentences": 500,
-      "p50_us": 5.6,
-      "p95_us": 7.6,
-      "p99_us": 9.3,
-      "mean_us": 5.87
+      "p50_us": 7.4,
+      "p95_us": 9.1,
+      "p99_us": 9.9,
+      "mean_us": 7.65
     },
     {
       "name": "StarCoder2-49k",
       "n_sentences": 500,
-      "p50_us": 12.0,
-      "p95_us": 19.4,
-      "p99_us": 23.7,
-      "mean_us": 12.78
+      "p50_us": 15.9,
+      "p95_us": 22.2,
+      "p99_us": 27.6,
+      "mean_us": 16.67
     },
     {
       "name": "Phi3-32k",
       "n_sentences": 500,
-      "p50_us": 6.7,
-      "p95_us": 8.8,
-      "p99_us": 11.5,
-      "mean_us": 6.92
+      "p50_us": 9.0,
+      "p95_us": 11.5,
+      "p99_us": 12.7,
+      "mean_us": 9.27
     },
     {
       "name": "Qwen3.5-4B",
       "n_sentences": 500,
-      "p50_us": 12.6,
-      "p95_us": 17.9,
-      "p99_us": 20.9,
-      "mean_us": 13.22
+      "p50_us": 16.7,
+      "p95_us": 22.7,
+      "p99_us": 26.7,
+      "mean_us": 17.38
     },
     {
       "name": "Qwen2.5-3B",
       "n_sentences": 500,
-      "p50_us": 13.1,
-      "p95_us": 19.7,
-      "p99_us": 24.2,
-      "mean_us": 13.86
+      "p50_us": 17.5,
+      "p95_us": 23.7,
+      "p99_us": 28.1,
+      "mean_us": 18.12
     },
     {
       "name": "BGE-M3-XLMR",
       "n_sentences": 500,
-      "p50_us": 8.0,
-      "p95_us": 12.7,
-      "p99_us": 18.2,
-      "mean_us": 8.62
+      "p50_us": 10.9,
+      "p95_us": 14.2,
+      "p99_us": 16.0,
+      "mean_us": 11.3
     },
     {
       "name": "LFM3-1.7B",
       "n_sentences": 500,
-      "p50_us": 11.3,
-      "p95_us": 16.7,
-      "p99_us": 19.8,
-      "mean_us": 11.9
+      "p50_us": 15.2,
+      "p95_us": 20.9,
+      "p99_us": 24.6,
+      "mean_us": 15.8
     },
     {
       "name": "Inkling-2",
       "n_sentences": 500,
-      "p50_us": 11.9,
-      "p95_us": 17.1,
-      "p99_us": 22.4,
-      "mean_us": 12.45
+      "p50_us": 16.0,
+      "p95_us": 21.0,
+      "p99_us": 25.7,
+      "mean_us": 16.51
     },
     {
       "name": "kototok-ime-8k",
       "n_sentences": 500,
-      "p50_us": 21.5,
-      "p95_us": 38.0,
-      "p99_us": 43.3,
-      "mean_us": 23.38
+      "p50_us": 26.0,
+      "p95_us": 36.1,
+      "p99_us": 45.0,
+      "mean_us": 26.08
     },
     {
       "name": "zenz-nagamochi-6k",
       "n_sentences": 500,
-      "p50_us": 11.4,
-      "p95_us": 17.0,
-      "p99_us": 25.1,
-      "mean_us": 12.07
+      "p50_us": 15.6,
+      "p95_us": 21.5,
+      "p99_us": 25.8,
+      "mean_us": 16.22
     },
     {
       "name": "SmolLM2",
       "n_sentences": 500,
-      "p50_us": 14.3,
-      "p95_us": 23.7,
-      "p99_us": 32.6,
-      "mean_us": 15.65
+      "p50_us": 17.4,
+      "p95_us": 23.8,
+      "p99_us": 29.3,
+      "mean_us": 18.16
     }
   ],
   "same_pipeline_e2e_rust": [
@@ -467,62 +493,71 @@
       "threads": 1,
       "jsonl_mb": 0.07,
       "median_sec": 0.0022,
-      "jsonl_mb_s": 32.42,
-      "mtok_s": 6.33,
-      "packed_tokens": 13824
+      "jsonl_mb_s": 31.55,
+      "mtok_s": 6.28,
+      "packed_tokens": 14080
     },
     {
       "name": "ctok_32k",
       "threads": 1,
       "jsonl_mb": 0.07,
-      "median_sec": 0.0025,
-      "jsonl_mb_s": 28.1,
-      "mtok_s": 4.88,
-      "packed_tokens": 12288
+      "median_sec": 0.0023,
+      "jsonl_mb_s": 31.41,
+      "mtok_s": 5.57,
+      "packed_tokens": 12544
     },
     {
       "name": "ctok_64k",
       "threads": 1,
       "jsonl_mb": 0.07,
+      "median_sec": 0.0025,
+      "jsonl_mb_s": 28.14,
+      "mtok_s": 4.48,
+      "packed_tokens": 11264
+    },
+    {
+      "name": "ctok_128k",
+      "threads": 1,
+      "jsonl_mb": 0.07,
       "median_sec": 0.0026,
-      "jsonl_mb_s": 27.18,
-      "mtok_s": 4.13,
-      "packed_tokens": 10752
+      "jsonl_mb_s": 27.38,
+      "mtok_s": 3.96,
+      "packed_tokens": 10240
     },
     {
       "name": "CALM3-65k",
       "threads": 1,
       "jsonl_mb": 0.07,
-      "median_sec": 0.0078,
-      "jsonl_mb_s": 9.12,
-      "mtok_s": 1.58,
+      "median_sec": 0.0099,
+      "jsonl_mb_s": 7.18,
+      "mtok_s": 1.25,
       "packed_tokens": 12288
     },
     {
       "name": "LLM-jp-3-100k",
       "threads": 1,
       "jsonl_mb": 0.07,
-      "median_sec": 0.0071,
-      "jsonl_mb_s": 10.0,
-      "mtok_s": 1.66,
+      "median_sec": 0.0048,
+      "jsonl_mb_s": 14.6,
+      "mtok_s": 2.43,
       "packed_tokens": 11776
     },
     {
       "name": "LFM2-65k",
       "threads": 1,
       "jsonl_mb": 0.07,
-      "median_sec": 0.0074,
-      "jsonl_mb_s": 9.58,
-      "mtok_s": 2.29,
+      "median_sec": 0.0072,
+      "jsonl_mb_s": 9.79,
+      "mtok_s": 2.34,
       "packed_tokens": 16896
     },
     {
       "name": "RakutenAI-48k",
       "threads": 1,
       "jsonl_mb": 0.07,
-      "median_sec": 0.0047,
-      "jsonl_mb_s": 15.09,
-      "mtok_s": 3.33,
+      "median_sec": 0.0039,
+      "jsonl_mb_s": 17.94,
+      "mtok_s": 3.96,
       "packed_tokens": 15616
     },
     {
@@ -530,89 +565,89 @@
       "threads": 1,
       "jsonl_mb": 0.07,
       "median_sec": 0.0071,
-      "jsonl_mb_s": 9.95,
-      "mtok_s": 3.13,
+      "jsonl_mb_s": 9.9,
+      "mtok_s": 3.12,
       "packed_tokens": 22272
     },
     {
       "name": "Phi3-32k",
       "threads": 1,
       "jsonl_mb": 0.07,
-      "median_sec": 0.0044,
-      "jsonl_mb_s": 16.01,
-      "mtok_s": 6.31,
+      "median_sec": 0.0049,
+      "jsonl_mb_s": 14.54,
+      "mtok_s": 5.74,
       "packed_tokens": 27904
     },
     {
       "name": "Qwen3.5-4B",
       "threads": 1,
       "jsonl_mb": 0.07,
-      "median_sec": 0.009,
-      "jsonl_mb_s": 7.84,
-      "mtok_s": 1.53,
+      "median_sec": 0.0079,
+      "jsonl_mb_s": 8.91,
+      "mtok_s": 1.74,
       "packed_tokens": 13824
     },
     {
       "name": "Qwen2.5-3B",
       "threads": 1,
       "jsonl_mb": 0.07,
-      "median_sec": 0.0081,
-      "jsonl_mb_s": 8.77,
-      "mtok_s": 2.09,
+      "median_sec": 0.0099,
+      "jsonl_mb_s": 7.12,
+      "mtok_s": 1.7,
       "packed_tokens": 16896
     },
     {
       "name": "BGE-M3-XLMR",
       "threads": 1,
       "jsonl_mb": 0.07,
-      "median_sec": 0.0057,
-      "jsonl_mb_s": 12.33,
-      "mtok_s": 2.72,
+      "median_sec": 0.0051,
+      "jsonl_mb_s": 13.86,
+      "mtok_s": 3.06,
       "packed_tokens": 15616
     },
     {
       "name": "LFM3-1.7B",
       "threads": 1,
       "jsonl_mb": 0.07,
-      "median_sec": 0.0072,
-      "jsonl_mb_s": 9.77,
-      "mtok_s": 2.19,
+      "median_sec": 0.0089,
+      "jsonl_mb_s": 7.96,
+      "mtok_s": 1.78,
       "packed_tokens": 15872
     },
     {
       "name": "Inkling-2",
       "threads": 1,
       "jsonl_mb": 0.07,
-      "median_sec": 0.0076,
-      "jsonl_mb_s": 9.26,
-      "mtok_s": 2.51,
+      "median_sec": 0.0092,
+      "jsonl_mb_s": 7.69,
+      "mtok_s": 2.09,
       "packed_tokens": 19200
     },
     {
       "name": "kototok-ime-8k",
       "threads": 1,
       "jsonl_mb": 0.07,
-      "median_sec": 0.0126,
-      "jsonl_mb_s": 5.6,
-      "mtok_s": 1.36,
+      "median_sec": 0.0129,
+      "jsonl_mb_s": 5.47,
+      "mtok_s": 1.33,
       "packed_tokens": 17152
     },
     {
       "name": "zenz-nagamochi-6k",
       "threads": 1,
       "jsonl_mb": 0.07,
-      "median_sec": 0.0071,
-      "jsonl_mb_s": 9.91,
-      "mtok_s": 3.3,
+      "median_sec": 0.0085,
+      "jsonl_mb_s": 8.34,
+      "mtok_s": 2.78,
       "packed_tokens": 23552
     },
     {
       "name": "SmolLM2",
       "threads": 1,
       "jsonl_mb": 0.07,
-      "median_sec": 0.0081,
-      "jsonl_mb_s": 8.77,
-      "mtok_s": 4.98,
+      "median_sec": 0.0101,
+      "jsonl_mb_s": 7.04,
+      "mtok_s": 4.0,
       "packed_tokens": 40192
     }
   ],
@@ -624,9 +659,9 @@
       "vocab_size": 16384,
       "chars": 23110,
       "utf8_bytes": 68184,
-      "tokens": 13036,
-      "chars_per_tok": 1.773,
-      "bytes_per_tok": 5.23,
+      "tokens": 13273,
+      "chars_per_tok": 1.741,
+      "bytes_per_tok": 5.137,
       "fallback_pct": 0.0
     },
     {
@@ -635,9 +670,9 @@
       "vocab_size": 32768,
       "chars": 23110,
       "utf8_bytes": 68184,
-      "tokens": 11363,
-      "chars_per_tok": 2.034,
-      "bytes_per_tok": 6.001,
+      "tokens": 11563,
+      "chars_per_tok": 1.999,
+      "bytes_per_tok": 5.897,
       "fallback_pct": 0.0
     },
     {
@@ -646,9 +681,20 @@
       "vocab_size": 65536,
       "chars": 23110,
       "utf8_bytes": 68184,
-      "tokens": 9896,
-      "chars_per_tok": 2.335,
-      "bytes_per_tok": 6.89,
+      "tokens": 10268,
+      "chars_per_tok": 2.251,
+      "bytes_per_tok": 6.64,
+      "fallback_pct": 0.0
+    },
+    {
+      "domain": "main_corpus",
+      "name": "ctok_128k",
+      "vocab_size": 131072,
+      "chars": 23110,
+      "utf8_bytes": 68184,
+      "tokens": 9291,
+      "chars_per_tok": 2.487,
+      "bytes_per_tok": 7.339,
       "fallback_pct": 0.0
     },
     {
@@ -811,9 +857,9 @@
       "vocab_size": 16384,
       "chars": 112977,
       "utf8_bytes": 333463,
-      "tokens": 63826,
-      "chars_per_tok": 1.77,
-      "bytes_per_tok": 5.225,
+      "tokens": 64817,
+      "chars_per_tok": 1.743,
+      "bytes_per_tok": 5.145,
       "fallback_pct": 0.0
     },
     {
@@ -822,9 +868,9 @@
       "vocab_size": 32768,
       "chars": 112977,
       "utf8_bytes": 333463,
-      "tokens": 55629,
-      "chars_per_tok": 2.031,
-      "bytes_per_tok": 5.994,
+      "tokens": 56458,
+      "chars_per_tok": 2.001,
+      "bytes_per_tok": 5.906,
       "fallback_pct": 0.0
     },
     {
@@ -833,9 +879,20 @@
       "vocab_size": 65536,
       "chars": 112977,
       "utf8_bytes": 333463,
-      "tokens": 48222,
-      "chars_per_tok": 2.343,
-      "bytes_per_tok": 6.915,
+      "tokens": 50219,
+      "chars_per_tok": 2.25,
+      "bytes_per_tok": 6.64,
+      "fallback_pct": 0.0
+    },
+    {
+      "domain": "JGLUE_JNLI",
+      "name": "ctok_128k",
+      "vocab_size": 131072,
+      "chars": 112977,
+      "utf8_bytes": 333463,
+      "tokens": 45346,
+      "chars_per_tok": 2.491,
+      "bytes_per_tok": 7.354,
       "fallback_pct": 0.0
     },
     {
@@ -998,9 +1055,9 @@
       "vocab_size": 16384,
       "chars": 68975,
       "utf8_bytes": 203611,
-      "tokens": 38794,
-      "chars_per_tok": 1.778,
-      "bytes_per_tok": 5.249,
+      "tokens": 39635,
+      "chars_per_tok": 1.74,
+      "bytes_per_tok": 5.137,
       "fallback_pct": 0.0
     },
     {
@@ -1009,9 +1066,9 @@
       "vocab_size": 32768,
       "chars": 68975,
       "utf8_bytes": 203611,
-      "tokens": 33713,
-      "chars_per_tok": 2.046,
-      "bytes_per_tok": 6.04,
+      "tokens": 34363,
+      "chars_per_tok": 2.007,
+      "bytes_per_tok": 5.925,
       "fallback_pct": 0.0
     },
     {
@@ -1020,9 +1077,20 @@
       "vocab_size": 65536,
       "chars": 68975,
       "utf8_bytes": 203611,
-      "tokens": 29392,
-      "chars_per_tok": 2.347,
-      "bytes_per_tok": 6.927,
+      "tokens": 30480,
+      "chars_per_tok": 2.263,
+      "bytes_per_tok": 6.68,
+      "fallback_pct": 0.0
+    },
+    {
+      "domain": "JGLUE_JSTS",
+      "name": "ctok_128k",
+      "vocab_size": 131072,
+      "chars": 68975,
+      "utf8_bytes": 203611,
+      "tokens": 27630,
+      "chars_per_tok": 2.496,
+      "bytes_per_tok": 7.369,
       "fallback_pct": 0.0
     },
     {
@@ -1180,14 +1248,410 @@
       "fallback_pct": null
     },
     {
+      "domain": "JGLUE_JSQuAD",
+      "name": "ctok_16k",
+      "vocab_size": 16384,
+      "chars": 209872,
+      "utf8_bytes": 585803,
+      "tokens": 127424,
+      "chars_per_tok": 1.647,
+      "bytes_per_tok": 4.597,
+      "fallback_pct": 0.13
+    },
+    {
+      "domain": "JGLUE_JSQuAD",
+      "name": "ctok_32k",
+      "vocab_size": 32768,
+      "chars": 209872,
+      "utf8_bytes": 585803,
+      "tokens": 112294,
+      "chars_per_tok": 1.869,
+      "bytes_per_tok": 5.217,
+      "fallback_pct": 0.15
+    },
+    {
+      "domain": "JGLUE_JSQuAD",
+      "name": "ctok_64k",
+      "vocab_size": 65536,
+      "chars": 209872,
+      "utf8_bytes": 585803,
+      "tokens": 100464,
+      "chars_per_tok": 2.089,
+      "bytes_per_tok": 5.831,
+      "fallback_pct": 0.16
+    },
+    {
+      "domain": "JGLUE_JSQuAD",
+      "name": "ctok_128k",
+      "vocab_size": 131072,
+      "chars": 209872,
+      "utf8_bytes": 585803,
+      "tokens": 91265,
+      "chars_per_tok": 2.3,
+      "bytes_per_tok": 6.419,
+      "fallback_pct": 0.18
+    },
+    {
+      "domain": "JGLUE_JSQuAD",
+      "name": "CALM3-65k",
+      "vocab_size": 65003,
+      "chars": 209872,
+      "utf8_bytes": 585803,
+      "tokens": 108373,
+      "chars_per_tok": 1.937,
+      "bytes_per_tok": 5.405,
+      "fallback_pct": null
+    },
+    {
+      "domain": "JGLUE_JSQuAD",
+      "name": "LLM-jp-3-100k",
+      "vocab_size": 99574,
+      "chars": 209872,
+      "utf8_bytes": 585803,
+      "tokens": 111627,
+      "chars_per_tok": 1.88,
+      "bytes_per_tok": 5.248,
+      "fallback_pct": null
+    },
+    {
+      "domain": "JGLUE_JSQuAD",
+      "name": "LFM2-65k",
+      "vocab_size": 64400,
+      "chars": 209872,
+      "utf8_bytes": 585803,
+      "tokens": 148669,
+      "chars_per_tok": 1.412,
+      "bytes_per_tok": 3.94,
+      "fallback_pct": null
+    },
+    {
+      "domain": "JGLUE_JSQuAD",
+      "name": "RakutenAI-48k",
+      "vocab_size": 48000,
+      "chars": 209872,
+      "utf8_bytes": 585803,
+      "tokens": 122809,
+      "chars_per_tok": 1.709,
+      "bytes_per_tok": 4.77,
+      "fallback_pct": null
+    },
+    {
+      "domain": "JGLUE_JSQuAD",
+      "name": "StarCoder2-49k",
+      "vocab_size": 49152,
+      "chars": 209872,
+      "utf8_bytes": 585803,
+      "tokens": 196227,
+      "chars_per_tok": 1.07,
+      "bytes_per_tok": 2.985,
+      "fallback_pct": null
+    },
+    {
+      "domain": "JGLUE_JSQuAD",
+      "name": "Phi3-32k",
+      "vocab_size": 32011,
+      "chars": 209872,
+      "utf8_bytes": 585803,
+      "tokens": 253908,
+      "chars_per_tok": 0.827,
+      "bytes_per_tok": 2.307,
+      "fallback_pct": null
+    },
+    {
+      "domain": "JGLUE_JSQuAD",
+      "name": "Qwen3.5-4B",
+      "vocab_size": 248070,
+      "chars": 209872,
+      "utf8_bytes": 585803,
+      "tokens": 127598,
+      "chars_per_tok": 1.645,
+      "bytes_per_tok": 4.591,
+      "fallback_pct": null
+    },
+    {
+      "domain": "JGLUE_JSQuAD",
+      "name": "Qwen2.5-3B",
+      "vocab_size": 151665,
+      "chars": 209872,
+      "utf8_bytes": 585803,
+      "tokens": 152574,
+      "chars_per_tok": 1.376,
+      "bytes_per_tok": 3.839,
+      "fallback_pct": null
+    },
+    {
+      "domain": "JGLUE_JSQuAD",
+      "name": "BGE-M3-XLMR",
+      "vocab_size": 250002,
+      "chars": 209872,
+      "utf8_bytes": 585803,
+      "tokens": 133008,
+      "chars_per_tok": 1.578,
+      "bytes_per_tok": 4.404,
+      "fallback_pct": null
+    },
+    {
+      "domain": "JGLUE_JSQuAD",
+      "name": "LFM3-1.7B",
+      "vocab_size": 125033,
+      "chars": 209872,
+      "utf8_bytes": 585803,
+      "tokens": 140300,
+      "chars_per_tok": 1.496,
+      "bytes_per_tok": 4.175,
+      "fallback_pct": null
+    },
+    {
+      "domain": "JGLUE_JSQuAD",
+      "name": "Inkling-2",
+      "vocab_size": 200058,
+      "chars": 209872,
+      "utf8_bytes": 585803,
+      "tokens": 166718,
+      "chars_per_tok": 1.259,
+      "bytes_per_tok": 3.514,
+      "fallback_pct": null
+    },
+    {
+      "domain": "JGLUE_JSQuAD",
+      "name": "kototok-ime-8k",
+      "vocab_size": 8697,
+      "chars": 209872,
+      "utf8_bytes": 585803,
+      "tokens": 155728,
+      "chars_per_tok": 1.348,
+      "bytes_per_tok": 3.762,
+      "fallback_pct": null
+    },
+    {
+      "domain": "JGLUE_JSQuAD",
+      "name": "zenz-nagamochi-6k",
+      "vocab_size": 6000,
+      "chars": 209872,
+      "utf8_bytes": 585803,
+      "tokens": 206894,
+      "chars_per_tok": 1.014,
+      "bytes_per_tok": 2.831,
+      "fallback_pct": null
+    },
+    {
+      "domain": "JGLUE_JSQuAD",
+      "name": "SmolLM2",
+      "vocab_size": 49152,
+      "chars": 209872,
+      "utf8_bytes": 585803,
+      "tokens": 359119,
+      "chars_per_tok": 0.584,
+      "bytes_per_tok": 1.631,
+      "fallback_pct": null
+    },
+    {
+      "domain": "JGLUE_JCQA",
+      "name": "ctok_16k",
+      "vocab_size": 16384,
+      "chars": 40218,
+      "utf8_bytes": 109123,
+      "tokens": 28893,
+      "chars_per_tok": 1.392,
+      "bytes_per_tok": 3.777,
+      "fallback_pct": 0.01
+    },
+    {
+      "domain": "JGLUE_JCQA",
+      "name": "ctok_32k",
+      "vocab_size": 32768,
+      "chars": 40218,
+      "utf8_bytes": 109123,
+      "tokens": 25656,
+      "chars_per_tok": 1.568,
+      "bytes_per_tok": 4.253,
+      "fallback_pct": 0.01
+    },
+    {
+      "domain": "JGLUE_JCQA",
+      "name": "ctok_64k",
+      "vocab_size": 65536,
+      "chars": 40218,
+      "utf8_bytes": 109123,
+      "tokens": 23250,
+      "chars_per_tok": 1.73,
+      "bytes_per_tok": 4.693,
+      "fallback_pct": 0.01
+    },
+    {
+      "domain": "JGLUE_JCQA",
+      "name": "ctok_128k",
+      "vocab_size": 131072,
+      "chars": 40218,
+      "utf8_bytes": 109123,
+      "tokens": 21484,
+      "chars_per_tok": 1.872,
+      "bytes_per_tok": 5.079,
+      "fallback_pct": 0.01
+    },
+    {
+      "domain": "JGLUE_JCQA",
+      "name": "CALM3-65k",
+      "vocab_size": 65003,
+      "chars": 40218,
+      "utf8_bytes": 109123,
+      "tokens": 23084,
+      "chars_per_tok": 1.742,
+      "bytes_per_tok": 4.727,
+      "fallback_pct": null
+    },
+    {
+      "domain": "JGLUE_JCQA",
+      "name": "LLM-jp-3-100k",
+      "vocab_size": 99574,
+      "chars": 40218,
+      "utf8_bytes": 109123,
+      "tokens": 18370,
+      "chars_per_tok": 2.189,
+      "bytes_per_tok": 5.94,
+      "fallback_pct": null
+    },
+    {
+      "domain": "JGLUE_JCQA",
+      "name": "LFM2-65k",
+      "vocab_size": 64400,
+      "chars": 40218,
+      "utf8_bytes": 109123,
+      "tokens": 31045,
+      "chars_per_tok": 1.295,
+      "bytes_per_tok": 3.515,
+      "fallback_pct": null
+    },
+    {
+      "domain": "JGLUE_JCQA",
+      "name": "RakutenAI-48k",
+      "vocab_size": 48000,
+      "chars": 40218,
+      "utf8_bytes": 109123,
+      "tokens": 29397,
+      "chars_per_tok": 1.368,
+      "bytes_per_tok": 3.712,
+      "fallback_pct": null
+    },
+    {
+      "domain": "JGLUE_JCQA",
+      "name": "StarCoder2-49k",
+      "vocab_size": 49152,
+      "chars": 40218,
+      "utf8_bytes": 109123,
+      "tokens": 41954,
+      "chars_per_tok": 0.959,
+      "bytes_per_tok": 2.601,
+      "fallback_pct": null
+    },
+    {
+      "domain": "JGLUE_JCQA",
+      "name": "Phi3-32k",
+      "vocab_size": 32011,
+      "chars": 40218,
+      "utf8_bytes": 109123,
+      "tokens": 51455,
+      "chars_per_tok": 0.782,
+      "bytes_per_tok": 2.121,
+      "fallback_pct": null
+    },
+    {
+      "domain": "JGLUE_JCQA",
+      "name": "Qwen3.5-4B",
+      "vocab_size": 248070,
+      "chars": 40218,
+      "utf8_bytes": 109123,
+      "tokens": 26074,
+      "chars_per_tok": 1.542,
+      "bytes_per_tok": 4.185,
+      "fallback_pct": null
+    },
+    {
+      "domain": "JGLUE_JCQA",
+      "name": "Qwen2.5-3B",
+      "vocab_size": 151665,
+      "chars": 40218,
+      "utf8_bytes": 109123,
+      "tokens": 34552,
+      "chars_per_tok": 1.164,
+      "bytes_per_tok": 3.158,
+      "fallback_pct": null
+    },
+    {
+      "domain": "JGLUE_JCQA",
+      "name": "BGE-M3-XLMR",
+      "vocab_size": 250002,
+      "chars": 40218,
+      "utf8_bytes": 109123,
+      "tokens": 29242,
+      "chars_per_tok": 1.375,
+      "bytes_per_tok": 3.732,
+      "fallback_pct": null
+    },
+    {
+      "domain": "JGLUE_JCQA",
+      "name": "LFM3-1.7B",
+      "vocab_size": 125033,
+      "chars": 40218,
+      "utf8_bytes": 109123,
+      "tokens": 29310,
+      "chars_per_tok": 1.372,
+      "bytes_per_tok": 3.723,
+      "fallback_pct": null
+    },
+    {
+      "domain": "JGLUE_JCQA",
+      "name": "Inkling-2",
+      "vocab_size": 200058,
+      "chars": 40218,
+      "utf8_bytes": 109123,
+      "tokens": 35301,
+      "chars_per_tok": 1.139,
+      "bytes_per_tok": 3.091,
+      "fallback_pct": null
+    },
+    {
+      "domain": "JGLUE_JCQA",
+      "name": "kototok-ime-8k",
+      "vocab_size": 8697,
+      "chars": 40218,
+      "utf8_bytes": 109123,
+      "tokens": 31688,
+      "chars_per_tok": 1.269,
+      "bytes_per_tok": 3.444,
+      "fallback_pct": null
+    },
+    {
+      "domain": "JGLUE_JCQA",
+      "name": "zenz-nagamochi-6k",
+      "vocab_size": 6000,
+      "chars": 40218,
+      "utf8_bytes": 109123,
+      "tokens": 34593,
+      "chars_per_tok": 1.163,
+      "bytes_per_tok": 3.154,
+      "fallback_pct": null
+    },
+    {
+      "domain": "JGLUE_JCQA",
+      "name": "SmolLM2",
+      "vocab_size": 49152,
+      "chars": 40218,
+      "utf8_bytes": 109123,
+      "tokens": 70403,
+      "chars_per_tok": 0.571,
+      "bytes_per_tok": 1.55,
+      "fallback_pct": null
+    },
+    {
       "domain": "MGSM_JA",
       "name": "ctok_16k",
       "vocab_size": 16384,
       "chars": 28917,
       "utf8_bytes": 80793,
-      "tokens": 17266,
-      "chars_per_tok": 1.675,
-      "bytes_per_tok": 4.679,
+      "tokens": 17681,
+      "chars_per_tok": 1.635,
+      "bytes_per_tok": 4.569,
       "fallback_pct": 0.0
     },
     {
@@ -1196,9 +1660,9 @@
       "vocab_size": 32768,
       "chars": 28917,
       "utf8_bytes": 80793,
-      "tokens": 15314,
-      "chars_per_tok": 1.888,
-      "bytes_per_tok": 5.276,
+      "tokens": 15660,
+      "chars_per_tok": 1.847,
+      "bytes_per_tok": 5.159,
       "fallback_pct": 0.0
     },
     {
@@ -1207,9 +1671,20 @@
       "vocab_size": 65536,
       "chars": 28917,
       "utf8_bytes": 80793,
-      "tokens": 13889,
-      "chars_per_tok": 2.082,
-      "bytes_per_tok": 5.817,
+      "tokens": 14259,
+      "chars_per_tok": 2.028,
+      "bytes_per_tok": 5.666,
+      "fallback_pct": 0.0
+    },
+    {
+      "domain": "MGSM_JA",
+      "name": "ctok_128k",
+      "vocab_size": 131072,
+      "chars": 28917,
+      "utf8_bytes": 80793,
+      "tokens": 13424,
+      "chars_per_tok": 2.154,
+      "bytes_per_tok": 6.019,
       "fallback_pct": 0.0
     },
     {
@@ -1367,190 +1842,993 @@
       "fallback_pct": null
     },
     {
-      "domain": "JGLUE_JCQA",
+      "domain": "OPUS100_JA",
       "name": "ctok_16k",
       "vocab_size": 16384,
-      "chars": 40218,
-      "utf8_bytes": 109123,
-      "tokens": 27976,
-      "chars_per_tok": 1.438,
-      "bytes_per_tok": 3.901,
-      "fallback_pct": 0.0
+      "chars": 7771,
+      "utf8_bytes": 21597,
+      "tokens": 5005,
+      "chars_per_tok": 1.553,
+      "bytes_per_tok": 4.315,
+      "fallback_pct": 0.28
     },
     {
-      "domain": "JGLUE_JCQA",
+      "domain": "OPUS100_JA",
       "name": "ctok_32k",
       "vocab_size": 32768,
-      "chars": 40218,
-      "utf8_bytes": 109123,
-      "tokens": 25171,
-      "chars_per_tok": 1.598,
-      "bytes_per_tok": 4.335,
-      "fallback_pct": 0.0
+      "chars": 7771,
+      "utf8_bytes": 21597,
+      "tokens": 4378,
+      "chars_per_tok": 1.775,
+      "bytes_per_tok": 4.933,
+      "fallback_pct": 0.32
     },
     {
-      "domain": "JGLUE_JCQA",
+      "domain": "OPUS100_JA",
       "name": "ctok_64k",
       "vocab_size": 65536,
-      "chars": 40218,
-      "utf8_bytes": 109123,
-      "tokens": 22842,
-      "chars_per_tok": 1.761,
-      "bytes_per_tok": 4.777,
-      "fallback_pct": 0.0
+      "chars": 7771,
+      "utf8_bytes": 21597,
+      "tokens": 3960,
+      "chars_per_tok": 1.962,
+      "bytes_per_tok": 5.454,
+      "fallback_pct": 0.35
     },
     {
-      "domain": "JGLUE_JCQA",
+      "domain": "OPUS100_JA",
+      "name": "ctok_128k",
+      "vocab_size": 131072,
+      "chars": 7771,
+      "utf8_bytes": 21597,
+      "tokens": 3640,
+      "chars_per_tok": 2.135,
+      "bytes_per_tok": 5.933,
+      "fallback_pct": 0.38
+    },
+    {
+      "domain": "OPUS100_JA",
       "name": "CALM3-65k",
       "vocab_size": 65003,
-      "chars": 40218,
-      "utf8_bytes": 109123,
-      "tokens": 23084,
-      "chars_per_tok": 1.742,
-      "bytes_per_tok": 4.727,
+      "chars": 7771,
+      "utf8_bytes": 21597,
+      "tokens": 3947,
+      "chars_per_tok": 1.969,
+      "bytes_per_tok": 5.472,
       "fallback_pct": null
     },
     {
-      "domain": "JGLUE_JCQA",
+      "domain": "OPUS100_JA",
       "name": "LLM-jp-3-100k",
       "vocab_size": 99574,
-      "chars": 40218,
-      "utf8_bytes": 109123,
-      "tokens": 18370,
-      "chars_per_tok": 2.189,
-      "bytes_per_tok": 5.94,
+      "chars": 7771,
+      "utf8_bytes": 21597,
+      "tokens": 3964,
+      "chars_per_tok": 1.96,
+      "bytes_per_tok": 5.448,
       "fallback_pct": null
     },
     {
-      "domain": "JGLUE_JCQA",
+      "domain": "OPUS100_JA",
       "name": "LFM2-65k",
       "vocab_size": 64400,
-      "chars": 40218,
-      "utf8_bytes": 109123,
-      "tokens": 31045,
-      "chars_per_tok": 1.295,
-      "bytes_per_tok": 3.515,
+      "chars": 7771,
+      "utf8_bytes": 21597,
+      "tokens": 5353,
+      "chars_per_tok": 1.452,
+      "bytes_per_tok": 4.035,
       "fallback_pct": null
     },
     {
-      "domain": "JGLUE_JCQA",
+      "domain": "OPUS100_JA",
       "name": "RakutenAI-48k",
       "vocab_size": 48000,
-      "chars": 40218,
-      "utf8_bytes": 109123,
-      "tokens": 29397,
-      "chars_per_tok": 1.368,
+      "chars": 7771,
+      "utf8_bytes": 21597,
+      "tokens": 5272,
+      "chars_per_tok": 1.474,
+      "bytes_per_tok": 4.097,
+      "fallback_pct": null
+    },
+    {
+      "domain": "OPUS100_JA",
+      "name": "StarCoder2-49k",
+      "vocab_size": 49152,
+      "chars": 7771,
+      "utf8_bytes": 21597,
+      "tokens": 7273,
+      "chars_per_tok": 1.068,
+      "bytes_per_tok": 2.969,
+      "fallback_pct": null
+    },
+    {
+      "domain": "OPUS100_JA",
+      "name": "Phi3-32k",
+      "vocab_size": 32011,
+      "chars": 7771,
+      "utf8_bytes": 21597,
+      "tokens": 9330,
+      "chars_per_tok": 0.833,
+      "bytes_per_tok": 2.315,
+      "fallback_pct": null
+    },
+    {
+      "domain": "OPUS100_JA",
+      "name": "Qwen3.5-4B",
+      "vocab_size": 248070,
+      "chars": 7771,
+      "utf8_bytes": 21597,
+      "tokens": 4428,
+      "chars_per_tok": 1.755,
+      "bytes_per_tok": 4.877,
+      "fallback_pct": null
+    },
+    {
+      "domain": "OPUS100_JA",
+      "name": "Qwen2.5-3B",
+      "vocab_size": 151665,
+      "chars": 7771,
+      "utf8_bytes": 21597,
+      "tokens": 5333,
+      "chars_per_tok": 1.457,
+      "bytes_per_tok": 4.05,
+      "fallback_pct": null
+    },
+    {
+      "domain": "OPUS100_JA",
+      "name": "BGE-M3-XLMR",
+      "vocab_size": 250002,
+      "chars": 7771,
+      "utf8_bytes": 21597,
+      "tokens": 5017,
+      "chars_per_tok": 1.549,
+      "bytes_per_tok": 4.305,
+      "fallback_pct": null
+    },
+    {
+      "domain": "OPUS100_JA",
+      "name": "LFM3-1.7B",
+      "vocab_size": 125033,
+      "chars": 7771,
+      "utf8_bytes": 21597,
+      "tokens": 4991,
+      "chars_per_tok": 1.557,
+      "bytes_per_tok": 4.327,
+      "fallback_pct": null
+    },
+    {
+      "domain": "OPUS100_JA",
+      "name": "Inkling-2",
+      "vocab_size": 200058,
+      "chars": 7771,
+      "utf8_bytes": 21597,
+      "tokens": 6125,
+      "chars_per_tok": 1.269,
+      "bytes_per_tok": 3.526,
+      "fallback_pct": null
+    },
+    {
+      "domain": "OPUS100_JA",
+      "name": "kototok-ime-8k",
+      "vocab_size": 8697,
+      "chars": 7771,
+      "utf8_bytes": 21597,
+      "tokens": 5560,
+      "chars_per_tok": 1.398,
+      "bytes_per_tok": 3.884,
+      "fallback_pct": null
+    },
+    {
+      "domain": "OPUS100_JA",
+      "name": "zenz-nagamochi-6k",
+      "vocab_size": 6000,
+      "chars": 7771,
+      "utf8_bytes": 21597,
+      "tokens": 7415,
+      "chars_per_tok": 1.048,
+      "bytes_per_tok": 2.913,
+      "fallback_pct": null
+    },
+    {
+      "domain": "OPUS100_JA",
+      "name": "SmolLM2",
+      "vocab_size": 49152,
+      "chars": 7771,
+      "utf8_bytes": 21597,
+      "tokens": 13091,
+      "chars_per_tok": 0.594,
+      "bytes_per_tok": 1.65,
+      "fallback_pct": null
+    },
+    {
+      "domain": "OPUS100_EN",
+      "name": "ctok_16k",
+      "vocab_size": 16384,
+      "chars": 20249,
+      "utf8_bytes": 20285,
+      "tokens": 7004,
+      "chars_per_tok": 2.891,
+      "bytes_per_tok": 2.896,
+      "fallback_pct": 0.1
+    },
+    {
+      "domain": "OPUS100_EN",
+      "name": "ctok_32k",
+      "vocab_size": 32768,
+      "chars": 20249,
+      "utf8_bytes": 20285,
+      "tokens": 5860,
+      "chars_per_tok": 3.455,
+      "bytes_per_tok": 3.462,
+      "fallback_pct": 0.12
+    },
+    {
+      "domain": "OPUS100_EN",
+      "name": "ctok_64k",
+      "vocab_size": 65536,
+      "chars": 20249,
+      "utf8_bytes": 20285,
+      "tokens": 5116,
+      "chars_per_tok": 3.958,
+      "bytes_per_tok": 3.965,
+      "fallback_pct": 0.14
+    },
+    {
+      "domain": "OPUS100_EN",
+      "name": "ctok_128k",
+      "vocab_size": 131072,
+      "chars": 20249,
+      "utf8_bytes": 20285,
+      "tokens": 4539,
+      "chars_per_tok": 4.461,
+      "bytes_per_tok": 4.469,
+      "fallback_pct": 0.15
+    },
+    {
+      "domain": "OPUS100_EN",
+      "name": "CALM3-65k",
+      "vocab_size": 65003,
+      "chars": 20249,
+      "utf8_bytes": 20285,
+      "tokens": 5521,
+      "chars_per_tok": 3.668,
+      "bytes_per_tok": 3.674,
+      "fallback_pct": null
+    },
+    {
+      "domain": "OPUS100_EN",
+      "name": "LLM-jp-3-100k",
+      "vocab_size": 99574,
+      "chars": 20249,
+      "utf8_bytes": 20285,
+      "tokens": 5464,
+      "chars_per_tok": 3.706,
       "bytes_per_tok": 3.712,
       "fallback_pct": null
     },
     {
-      "domain": "JGLUE_JCQA",
+      "domain": "OPUS100_EN",
+      "name": "LFM2-65k",
+      "vocab_size": 64400,
+      "chars": 20249,
+      "utf8_bytes": 20285,
+      "tokens": 5367,
+      "chars_per_tok": 3.773,
+      "bytes_per_tok": 3.78,
+      "fallback_pct": null
+    },
+    {
+      "domain": "OPUS100_EN",
+      "name": "RakutenAI-48k",
+      "vocab_size": 48000,
+      "chars": 20249,
+      "utf8_bytes": 20285,
+      "tokens": 5724,
+      "chars_per_tok": 3.538,
+      "bytes_per_tok": 3.544,
+      "fallback_pct": null
+    },
+    {
+      "domain": "OPUS100_EN",
       "name": "StarCoder2-49k",
       "vocab_size": 49152,
-      "chars": 40218,
-      "utf8_bytes": 109123,
-      "tokens": 41954,
-      "chars_per_tok": 0.959,
-      "bytes_per_tok": 2.601,
+      "chars": 20249,
+      "utf8_bytes": 20285,
+      "tokens": 5812,
+      "chars_per_tok": 3.484,
+      "bytes_per_tok": 3.49,
       "fallback_pct": null
     },
     {
-      "domain": "JGLUE_JCQA",
+      "domain": "OPUS100_EN",
       "name": "Phi3-32k",
       "vocab_size": 32011,
-      "chars": 40218,
-      "utf8_bytes": 109123,
-      "tokens": 51455,
-      "chars_per_tok": 0.782,
-      "bytes_per_tok": 2.121,
+      "chars": 20249,
+      "utf8_bytes": 20285,
+      "tokens": 5873,
+      "chars_per_tok": 3.448,
+      "bytes_per_tok": 3.454,
       "fallback_pct": null
     },
     {
-      "domain": "JGLUE_JCQA",
+      "domain": "OPUS100_EN",
       "name": "Qwen3.5-4B",
       "vocab_size": 248070,
-      "chars": 40218,
-      "utf8_bytes": 109123,
-      "tokens": 26074,
-      "chars_per_tok": 1.542,
-      "bytes_per_tok": 4.185,
+      "chars": 20249,
+      "utf8_bytes": 20285,
+      "tokens": 5247,
+      "chars_per_tok": 3.859,
+      "bytes_per_tok": 3.866,
       "fallback_pct": null
     },
     {
-      "domain": "JGLUE_JCQA",
+      "domain": "OPUS100_EN",
       "name": "Qwen2.5-3B",
       "vocab_size": 151665,
-      "chars": 40218,
-      "utf8_bytes": 109123,
-      "tokens": 34552,
-      "chars_per_tok": 1.164,
-      "bytes_per_tok": 3.158,
+      "chars": 20249,
+      "utf8_bytes": 20285,
+      "tokens": 5258,
+      "chars_per_tok": 3.851,
+      "bytes_per_tok": 3.858,
       "fallback_pct": null
     },
     {
-      "domain": "JGLUE_JCQA",
+      "domain": "OPUS100_EN",
       "name": "BGE-M3-XLMR",
       "vocab_size": 250002,
-      "chars": 40218,
-      "utf8_bytes": 109123,
-      "tokens": 29242,
-      "chars_per_tok": 1.375,
-      "bytes_per_tok": 3.732,
+      "chars": 20249,
+      "utf8_bytes": 20285,
+      "tokens": 5770,
+      "chars_per_tok": 3.509,
+      "bytes_per_tok": 3.516,
       "fallback_pct": null
     },
     {
-      "domain": "JGLUE_JCQA",
+      "domain": "OPUS100_EN",
       "name": "LFM3-1.7B",
       "vocab_size": 125033,
-      "chars": 40218,
-      "utf8_bytes": 109123,
-      "tokens": 29310,
-      "chars_per_tok": 1.372,
-      "bytes_per_tok": 3.723,
+      "chars": 20249,
+      "utf8_bytes": 20285,
+      "tokens": 5327,
+      "chars_per_tok": 3.801,
+      "bytes_per_tok": 3.808,
       "fallback_pct": null
     },
     {
-      "domain": "JGLUE_JCQA",
+      "domain": "OPUS100_EN",
       "name": "Inkling-2",
       "vocab_size": 200058,
-      "chars": 40218,
-      "utf8_bytes": 109123,
-      "tokens": 35301,
-      "chars_per_tok": 1.139,
-      "bytes_per_tok": 3.091,
+      "chars": 20249,
+      "utf8_bytes": 20285,
+      "tokens": 5672,
+      "chars_per_tok": 3.57,
+      "bytes_per_tok": 3.576,
       "fallback_pct": null
     },
     {
-      "domain": "JGLUE_JCQA",
+      "domain": "OPUS100_EN",
       "name": "kototok-ime-8k",
       "vocab_size": 8697,
-      "chars": 40218,
-      "utf8_bytes": 109123,
-      "tokens": 31688,
-      "chars_per_tok": 1.269,
-      "bytes_per_tok": 3.444,
+      "chars": 20249,
+      "utf8_bytes": 20285,
+      "tokens": 13754,
+      "chars_per_tok": 1.472,
+      "bytes_per_tok": 1.475,
       "fallback_pct": null
     },
     {
-      "domain": "JGLUE_JCQA",
+      "domain": "OPUS100_EN",
       "name": "zenz-nagamochi-6k",
       "vocab_size": 6000,
-      "chars": 40218,
-      "utf8_bytes": 109123,
-      "tokens": 34593,
-      "chars_per_tok": 1.163,
-      "bytes_per_tok": 3.154,
+      "chars": 20249,
+      "utf8_bytes": 20285,
+      "tokens": 16827,
+      "chars_per_tok": 1.203,
+      "bytes_per_tok": 1.206,
       "fallback_pct": null
     },
     {
-      "domain": "JGLUE_JCQA",
+      "domain": "OPUS100_EN",
       "name": "SmolLM2",
       "vocab_size": 49152,
-      "chars": 40218,
-      "utf8_bytes": 109123,
-      "tokens": 70403,
-      "chars_per_tok": 0.571,
-      "bytes_per_tok": 1.55,
+      "chars": 20249,
+      "utf8_bytes": 20285,
+      "tokens": 5384,
+      "chars_per_tok": 3.761,
+      "bytes_per_tok": 3.768,
+      "fallback_pct": null
+    },
+    {
+      "domain": "GSM8K",
+      "name": "ctok_16k",
+      "vocab_size": 16384,
+      "chars": 158586,
+      "utf8_bytes": 158784,
+      "tokens": 68251,
+      "chars_per_tok": 2.324,
+      "bytes_per_tok": 2.326,
+      "fallback_pct": 0.29
+    },
+    {
+      "domain": "GSM8K",
+      "name": "ctok_32k",
+      "vocab_size": 32768,
+      "chars": 158586,
+      "utf8_bytes": 158784,
+      "tokens": 61156,
+      "chars_per_tok": 2.593,
+      "bytes_per_tok": 2.596,
+      "fallback_pct": 0.32
+    },
+    {
+      "domain": "GSM8K",
+      "name": "ctok_64k",
+      "vocab_size": 65536,
+      "chars": 158586,
+      "utf8_bytes": 158784,
+      "tokens": 56401,
+      "chars_per_tok": 2.812,
+      "bytes_per_tok": 2.815,
+      "fallback_pct": 0.35
+    },
+    {
+      "domain": "GSM8K",
+      "name": "ctok_128k",
+      "vocab_size": 131072,
+      "chars": 158586,
+      "utf8_bytes": 158784,
+      "tokens": 52830,
+      "chars_per_tok": 3.002,
+      "bytes_per_tok": 3.006,
+      "fallback_pct": 0.37
+    },
+    {
+      "domain": "GSM8K",
+      "name": "CALM3-65k",
+      "vocab_size": 65003,
+      "chars": 158586,
+      "utf8_bytes": 158784,
+      "tokens": 57261,
+      "chars_per_tok": 2.77,
+      "bytes_per_tok": 2.773,
+      "fallback_pct": null
+    },
+    {
+      "domain": "GSM8K",
+      "name": "LLM-jp-3-100k",
+      "vocab_size": 99574,
+      "chars": 158586,
+      "utf8_bytes": 158784,
+      "tokens": 47707,
+      "chars_per_tok": 3.324,
+      "bytes_per_tok": 3.328,
+      "fallback_pct": null
+    },
+    {
+      "domain": "GSM8K",
+      "name": "LFM2-65k",
+      "vocab_size": 64400,
+      "chars": 158586,
+      "utf8_bytes": 158784,
+      "tokens": 48877,
+      "chars_per_tok": 3.245,
+      "bytes_per_tok": 3.249,
+      "fallback_pct": null
+    },
+    {
+      "domain": "GSM8K",
+      "name": "RakutenAI-48k",
+      "vocab_size": 48000,
+      "chars": 158586,
+      "utf8_bytes": 158784,
+      "tokens": 56889,
+      "chars_per_tok": 2.788,
+      "bytes_per_tok": 2.791,
+      "fallback_pct": null
+    },
+    {
+      "domain": "GSM8K",
+      "name": "StarCoder2-49k",
+      "vocab_size": 49152,
+      "chars": 158586,
+      "utf8_bytes": 158784,
+      "tokens": 59394,
+      "chars_per_tok": 2.67,
+      "bytes_per_tok": 2.673,
+      "fallback_pct": null
+    },
+    {
+      "domain": "GSM8K",
+      "name": "Phi3-32k",
+      "vocab_size": 32011,
+      "chars": 158586,
+      "utf8_bytes": 158784,
+      "tokens": 58241,
+      "chars_per_tok": 2.723,
+      "bytes_per_tok": 2.726,
+      "fallback_pct": null
+    },
+    {
+      "domain": "GSM8K",
+      "name": "Qwen3.5-4B",
+      "vocab_size": 248070,
+      "chars": 158586,
+      "utf8_bytes": 158784,
+      "tokens": 54845,
+      "chars_per_tok": 2.892,
+      "bytes_per_tok": 2.895,
+      "fallback_pct": null
+    },
+    {
+      "domain": "GSM8K",
+      "name": "Qwen2.5-3B",
+      "vocab_size": 151665,
+      "chars": 158586,
+      "utf8_bytes": 158784,
+      "tokens": 54797,
+      "chars_per_tok": 2.894,
+      "bytes_per_tok": 2.898,
+      "fallback_pct": null
+    },
+    {
+      "domain": "GSM8K",
+      "name": "BGE-M3-XLMR",
+      "vocab_size": 250002,
+      "chars": 158586,
+      "utf8_bytes": 158784,
+      "tokens": 46972,
+      "chars_per_tok": 3.376,
+      "bytes_per_tok": 3.38,
+      "fallback_pct": null
+    },
+    {
+      "domain": "GSM8K",
+      "name": "LFM3-1.7B",
+      "vocab_size": 125033,
+      "chars": 158586,
+      "utf8_bytes": 158784,
+      "tokens": 48655,
+      "chars_per_tok": 3.259,
+      "bytes_per_tok": 3.263,
+      "fallback_pct": null
+    },
+    {
+      "domain": "GSM8K",
+      "name": "Inkling-2",
+      "vocab_size": 200058,
+      "chars": 158586,
+      "utf8_bytes": 158784,
+      "tokens": 49895,
+      "chars_per_tok": 3.178,
+      "bytes_per_tok": 3.182,
+      "fallback_pct": null
+    },
+    {
+      "domain": "GSM8K",
+      "name": "kototok-ime-8k",
+      "vocab_size": 8697,
+      "chars": 158586,
+      "utf8_bytes": 158784,
+      "tokens": 103877,
+      "chars_per_tok": 1.527,
+      "bytes_per_tok": 1.529,
+      "fallback_pct": null
+    },
+    {
+      "domain": "GSM8K",
+      "name": "zenz-nagamochi-6k",
+      "vocab_size": 6000,
+      "chars": 158586,
+      "utf8_bytes": 158784,
+      "tokens": 129244,
+      "chars_per_tok": 1.227,
+      "bytes_per_tok": 1.229,
+      "fallback_pct": null
+    },
+    {
+      "domain": "GSM8K",
+      "name": "SmolLM2",
+      "vocab_size": 49152,
+      "chars": 158586,
+      "utf8_bytes": 158784,
+      "tokens": 55340,
+      "chars_per_tok": 2.866,
+      "bytes_per_tok": 2.869,
+      "fallback_pct": null
+    },
+    {
+      "domain": "HumanEval",
+      "name": "ctok_16k",
+      "vocab_size": 16384,
+      "chars": 85168,
+      "utf8_bytes": 85291,
+      "tokens": 37962,
+      "chars_per_tok": 2.244,
+      "bytes_per_tok": 2.247,
+      "fallback_pct": 0.32
+    },
+    {
+      "domain": "HumanEval",
+      "name": "ctok_32k",
+      "vocab_size": 32768,
+      "chars": 85168,
+      "utf8_bytes": 85291,
+      "tokens": 34457,
+      "chars_per_tok": 2.472,
+      "bytes_per_tok": 2.475,
+      "fallback_pct": 0.36
+    },
+    {
+      "domain": "HumanEval",
+      "name": "ctok_64k",
+      "vocab_size": 65536,
+      "chars": 85168,
+      "utf8_bytes": 85291,
+      "tokens": 31966,
+      "chars_per_tok": 2.664,
+      "bytes_per_tok": 2.668,
+      "fallback_pct": 0.38
+    },
+    {
+      "domain": "HumanEval",
+      "name": "ctok_128k",
+      "vocab_size": 131072,
+      "chars": 85168,
+      "utf8_bytes": 85291,
+      "tokens": 29957,
+      "chars_per_tok": 2.843,
+      "bytes_per_tok": 2.847,
+      "fallback_pct": 0.41
+    },
+    {
+      "domain": "HumanEval",
+      "name": "CALM3-65k",
+      "vocab_size": 65003,
+      "chars": 85168,
+      "utf8_bytes": 85291,
+      "tokens": 30591,
+      "chars_per_tok": 2.784,
+      "bytes_per_tok": 2.788,
+      "fallback_pct": null
+    },
+    {
+      "domain": "HumanEval",
+      "name": "LLM-jp-3-100k",
+      "vocab_size": 99574,
+      "chars": 85168,
+      "utf8_bytes": 85291,
+      "tokens": 28289,
+      "chars_per_tok": 3.011,
+      "bytes_per_tok": 3.015,
+      "fallback_pct": null
+    },
+    {
+      "domain": "HumanEval",
+      "name": "LFM2-65k",
+      "vocab_size": 64400,
+      "chars": 85168,
+      "utf8_bytes": 85291,
+      "tokens": 29145,
+      "chars_per_tok": 2.922,
+      "bytes_per_tok": 2.926,
+      "fallback_pct": null
+    },
+    {
+      "domain": "HumanEval",
+      "name": "RakutenAI-48k",
+      "vocab_size": 48000,
+      "chars": 85168,
+      "utf8_bytes": 85291,
+      "tokens": 30201,
+      "chars_per_tok": 2.82,
+      "bytes_per_tok": 2.824,
+      "fallback_pct": null
+    },
+    {
+      "domain": "HumanEval",
+      "name": "StarCoder2-49k",
+      "vocab_size": 49152,
+      "chars": 85168,
+      "utf8_bytes": 85291,
+      "tokens": 29220,
+      "chars_per_tok": 2.915,
+      "bytes_per_tok": 2.919,
+      "fallback_pct": null
+    },
+    {
+      "domain": "HumanEval",
+      "name": "Phi3-32k",
+      "vocab_size": 32011,
+      "chars": 85168,
+      "utf8_bytes": 85291,
+      "tokens": 30039,
+      "chars_per_tok": 2.835,
+      "bytes_per_tok": 2.839,
+      "fallback_pct": null
+    },
+    {
+      "domain": "HumanEval",
+      "name": "Qwen3.5-4B",
+      "vocab_size": 248070,
+      "chars": 85168,
+      "utf8_bytes": 85291,
+      "tokens": 27165,
+      "chars_per_tok": 3.135,
+      "bytes_per_tok": 3.14,
+      "fallback_pct": null
+    },
+    {
+      "domain": "HumanEval",
+      "name": "Qwen2.5-3B",
+      "vocab_size": 151665,
+      "chars": 85168,
+      "utf8_bytes": 85291,
+      "tokens": 27178,
+      "chars_per_tok": 3.134,
+      "bytes_per_tok": 3.138,
+      "fallback_pct": null
+    },
+    {
+      "domain": "HumanEval",
+      "name": "BGE-M3-XLMR",
+      "vocab_size": 250002,
+      "chars": 85168,
+      "utf8_bytes": 85291,
+      "tokens": 31746,
+      "chars_per_tok": 2.683,
+      "bytes_per_tok": 2.687,
+      "fallback_pct": null
+    },
+    {
+      "domain": "HumanEval",
+      "name": "LFM3-1.7B",
+      "vocab_size": 125033,
+      "chars": 85168,
+      "utf8_bytes": 85291,
+      "tokens": 27154,
+      "chars_per_tok": 3.136,
+      "bytes_per_tok": 3.141,
+      "fallback_pct": null
+    },
+    {
+      "domain": "HumanEval",
+      "name": "Inkling-2",
+      "vocab_size": 200058,
+      "chars": 85168,
+      "utf8_bytes": 85291,
+      "tokens": 30540,
+      "chars_per_tok": 2.789,
+      "bytes_per_tok": 2.793,
+      "fallback_pct": null
+    },
+    {
+      "domain": "HumanEval",
+      "name": "kototok-ime-8k",
+      "vocab_size": 8697,
+      "chars": 85168,
+      "utf8_bytes": 85291,
+      "tokens": 60268,
+      "chars_per_tok": 1.413,
+      "bytes_per_tok": 1.415,
+      "fallback_pct": null
+    },
+    {
+      "domain": "HumanEval",
+      "name": "zenz-nagamochi-6k",
+      "vocab_size": 6000,
+      "chars": 85168,
+      "utf8_bytes": 85291,
+      "tokens": 72731,
+      "chars_per_tok": 1.171,
+      "bytes_per_tok": 1.173,
+      "fallback_pct": null
+    },
+    {
+      "domain": "HumanEval",
+      "name": "SmolLM2",
+      "vocab_size": 49152,
+      "chars": 85168,
+      "utf8_bytes": 85291,
+      "tokens": 29371,
+      "chars_per_tok": 2.9,
+      "bytes_per_tok": 2.904,
+      "fallback_pct": null
+    },
+    {
+      "domain": "Rust_Source",
+      "name": "ctok_16k",
+      "vocab_size": 16384,
+      "chars": 189648,
+      "utf8_bytes": 192365,
+      "tokens": 111172,
+      "chars_per_tok": 1.706,
+      "bytes_per_tok": 1.73,
+      "fallback_pct": 0.16
+    },
+    {
+      "domain": "Rust_Source",
+      "name": "ctok_32k",
+      "vocab_size": 32768,
+      "chars": 189648,
+      "utf8_bytes": 192365,
+      "tokens": 101279,
+      "chars_per_tok": 1.873,
+      "bytes_per_tok": 1.899,
+      "fallback_pct": 0.18
+    },
+    {
+      "domain": "Rust_Source",
+      "name": "ctok_64k",
+      "vocab_size": 65536,
+      "chars": 189648,
+      "utf8_bytes": 192365,
+      "tokens": 93593,
+      "chars_per_tok": 2.026,
+      "bytes_per_tok": 2.055,
+      "fallback_pct": 0.2
+    },
+    {
+      "domain": "Rust_Source",
+      "name": "ctok_128k",
+      "vocab_size": 131072,
+      "chars": 189648,
+      "utf8_bytes": 192365,
+      "tokens": 87080,
+      "chars_per_tok": 2.178,
+      "bytes_per_tok": 2.209,
+      "fallback_pct": 0.21
+    },
+    {
+      "domain": "Rust_Source",
+      "name": "CALM3-65k",
+      "vocab_size": 65003,
+      "chars": 189648,
+      "utf8_bytes": 192365,
+      "tokens": 88107,
+      "chars_per_tok": 2.152,
+      "bytes_per_tok": 2.183,
+      "fallback_pct": null
+    },
+    {
+      "domain": "Rust_Source",
+      "name": "LLM-jp-3-100k",
+      "vocab_size": 99574,
+      "chars": 189648,
+      "utf8_bytes": 192365,
+      "tokens": 83430,
+      "chars_per_tok": 2.273,
+      "bytes_per_tok": 2.306,
+      "fallback_pct": null
+    },
+    {
+      "domain": "Rust_Source",
+      "name": "LFM2-65k",
+      "vocab_size": 64400,
+      "chars": 189648,
+      "utf8_bytes": 192365,
+      "tokens": 81827,
+      "chars_per_tok": 2.318,
+      "bytes_per_tok": 2.351,
+      "fallback_pct": null
+    },
+    {
+      "domain": "Rust_Source",
+      "name": "RakutenAI-48k",
+      "vocab_size": 48000,
+      "chars": 189648,
+      "utf8_bytes": 192365,
+      "tokens": 87455,
+      "chars_per_tok": 2.169,
+      "bytes_per_tok": 2.2,
+      "fallback_pct": null
+    },
+    {
+      "domain": "Rust_Source",
+      "name": "StarCoder2-49k",
+      "vocab_size": 49152,
+      "chars": 189648,
+      "utf8_bytes": 192365,
+      "tokens": 83568,
+      "chars_per_tok": 2.269,
+      "bytes_per_tok": 2.302,
+      "fallback_pct": null
+    },
+    {
+      "domain": "Rust_Source",
+      "name": "Phi3-32k",
+      "vocab_size": 32011,
+      "chars": 189648,
+      "utf8_bytes": 192365,
+      "tokens": 88760,
+      "chars_per_tok": 2.137,
+      "bytes_per_tok": 2.167,
+      "fallback_pct": null
+    },
+    {
+      "domain": "Rust_Source",
+      "name": "Qwen3.5-4B",
+      "vocab_size": 248070,
+      "chars": 189648,
+      "utf8_bytes": 192365,
+      "tokens": 73763,
+      "chars_per_tok": 2.571,
+      "bytes_per_tok": 2.608,
+      "fallback_pct": null
+    },
+    {
+      "domain": "Rust_Source",
+      "name": "Qwen2.5-3B",
+      "vocab_size": 151665,
+      "chars": 189648,
+      "utf8_bytes": 192365,
+      "tokens": 73858,
+      "chars_per_tok": 2.568,
+      "bytes_per_tok": 2.605,
+      "fallback_pct": null
+    },
+    {
+      "domain": "Rust_Source",
+      "name": "BGE-M3-XLMR",
+      "vocab_size": 250002,
+      "chars": 189648,
+      "utf8_bytes": 192365,
+      "tokens": 95644,
+      "chars_per_tok": 1.983,
+      "bytes_per_tok": 2.011,
+      "fallback_pct": null
+    },
+    {
+      "domain": "Rust_Source",
+      "name": "LFM3-1.7B",
+      "vocab_size": 125033,
+      "chars": 189648,
+      "utf8_bytes": 192365,
+      "tokens": 75984,
+      "chars_per_tok": 2.496,
+      "bytes_per_tok": 2.532,
+      "fallback_pct": null
+    },
+    {
+      "domain": "Rust_Source",
+      "name": "Inkling-2",
+      "vocab_size": 200058,
+      "chars": 189648,
+      "utf8_bytes": 192365,
+      "tokens": 91329,
+      "chars_per_tok": 2.077,
+      "bytes_per_tok": 2.106,
+      "fallback_pct": null
+    },
+    {
+      "domain": "Rust_Source",
+      "name": "kototok-ime-8k",
+      "vocab_size": 8697,
+      "chars": 189648,
+      "utf8_bytes": 192365,
+      "tokens": 147100,
+      "chars_per_tok": 1.289,
+      "bytes_per_tok": 1.308,
+      "fallback_pct": null
+    },
+    {
+      "domain": "Rust_Source",
+      "name": "zenz-nagamochi-6k",
+      "vocab_size": 6000,
+      "chars": 189648,
+      "utf8_bytes": 192365,
+      "tokens": 169277,
+      "chars_per_tok": 1.12,
+      "bytes_per_tok": 1.136,
+      "fallback_pct": null
+    },
+    {
+      "domain": "Rust_Source",
+      "name": "SmolLM2",
+      "vocab_size": 49152,
+      "chars": 189648,
+      "utf8_bytes": 192365,
+      "tokens": 90050,
+      "chars_per_tok": 2.106,
+      "bytes_per_tok": 2.136,
       "fallback_pct": null
     }
   ],
@@ -1560,7 +2838,7 @@
       "probes": [
         [
           "思います",
-          1
+          2
         ],
         [
           "あります",
@@ -1621,11 +2899,11 @@
         ],
         [
           "よろしくお願いいたします",
-          3
+          5
         ],
         [
           "﨑山髙橋齋藤",
-          5
+          6
         ]
       ]
     },
@@ -1662,7 +2940,44 @@
         ],
         [
           "﨑山髙橋齋藤",
-          5
+          6
+        ]
+      ]
+    },
+    {
+      "name": "ctok_128k",
+      "probes": [
+        [
+          "思います",
+          1
+        ],
+        [
+          "あります",
+          1
+        ],
+        [
+          "しました",
+          1
+        ],
+        [
+          "という",
+          1
+        ],
+        [
+          "について",
+          1
+        ],
+        [
+          "ことができます",
+          2
+        ],
+        [
+          "よろしくお願いいたします",
+          3
+        ],
+        [
+          "﨑山髙橋齋藤",
+          4
         ]
       ]
     },
@@ -2209,6 +3524,14 @@
       "edge_cases_tested": 8,
       "edge_cases_exact_pass": 8,
       "failed_edge_cases": []
+    },
+    {
+      "name": "ctok_128k",
+      "wiki_100k_tested": 500,
+      "wiki_100k_exact_pass": 500,
+      "edge_cases_tested": 8,
+      "edge_cases_exact_pass": 8,
+      "failed_edge_cases": []
     }
   ],
   "worst_case_scaling": [
@@ -2216,1360 +3539,1440 @@
       "name": "ctok_16k",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 64,
-      "median_us": 2.7,
-      "ns_per_char": 42.2,
-      "out_tokens": 31
+      "median_us": 1.5,
+      "ns_per_char": 23.4,
+      "out_tokens": 33
     },
     {
       "name": "ctok_32k",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 64,
-      "median_us": 3.2,
-      "ns_per_char": 50.0,
-      "out_tokens": 24
+      "median_us": 1.7,
+      "ns_per_char": 26.6,
+      "out_tokens": 27
     },
     {
       "name": "ctok_64k",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 64,
-      "median_us": 3.6,
-      "ns_per_char": 56.2,
+      "median_us": 3.7,
+      "ns_per_char": 57.8,
       "out_tokens": 24
+    },
+    {
+      "name": "ctok_128k",
+      "pattern": "unpunctuated_ja_prose",
+      "char_len": 64,
+      "median_us": 2.9,
+      "ns_per_char": 45.3,
+      "out_tokens": 21
     },
     {
       "name": "CALM3-65k",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 64,
-      "median_us": 28.0,
-      "ns_per_char": 437.5,
+      "median_us": 26.9,
+      "ns_per_char": 420.3,
       "out_tokens": 23
     },
     {
       "name": "LLM-jp-3-100k",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 64,
-      "median_us": 10.8,
-      "ns_per_char": 168.8,
+      "median_us": 15.5,
+      "ns_per_char": 242.2,
       "out_tokens": 25
     },
     {
       "name": "LFM2-65k",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 64,
-      "median_us": 24.1,
-      "ns_per_char": 376.6,
+      "median_us": 14.8,
+      "ns_per_char": 231.3,
       "out_tokens": 35
     },
     {
       "name": "RakutenAI-48k",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 64,
-      "median_us": 7.6,
-      "ns_per_char": 118.8,
+      "median_us": 6.5,
+      "ns_per_char": 101.6,
       "out_tokens": 28
     },
     {
       "name": "StarCoder2-49k",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 64,
-      "median_us": 24.8,
-      "ns_per_char": 387.5,
+      "median_us": 15.1,
+      "ns_per_char": 235.9,
       "out_tokens": 63
     },
     {
       "name": "Phi3-32k",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 64,
-      "median_us": 11.2,
-      "ns_per_char": 175.0,
+      "median_us": 9.2,
+      "ns_per_char": 143.8,
       "out_tokens": 77
     },
     {
       "name": "Qwen3.5-4B",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 64,
-      "median_us": 38.1,
-      "ns_per_char": 595.3,
+      "median_us": 24.5,
+      "ns_per_char": 382.8,
       "out_tokens": 29
     },
     {
       "name": "Qwen2.5-3B",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 64,
-      "median_us": 38.7,
-      "ns_per_char": 604.7,
+      "median_us": 24.5,
+      "ns_per_char": 382.8,
       "out_tokens": 49
     },
     {
       "name": "BGE-M3-XLMR",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 64,
-      "median_us": 12.5,
-      "ns_per_char": 195.3,
+      "median_us": 16.5,
+      "ns_per_char": 257.8,
       "out_tokens": 30
     },
     {
       "name": "LFM3-1.7B",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 64,
-      "median_us": 24.2,
-      "ns_per_char": 378.1,
+      "median_us": 14.7,
+      "ns_per_char": 229.7,
       "out_tokens": 33
     },
     {
       "name": "Inkling-2",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 64,
-      "median_us": 24.6,
-      "ns_per_char": 384.4,
+      "median_us": 14.8,
+      "ns_per_char": 231.3,
       "out_tokens": 49
     },
     {
       "name": "kototok-ime-8k",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 64,
-      "median_us": 39.8,
-      "ns_per_char": 621.9,
+      "median_us": 24.1,
+      "ns_per_char": 376.6,
       "out_tokens": 40
     },
     {
       "name": "zenz-nagamochi-6k",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 64,
-      "median_us": 39.3,
-      "ns_per_char": 614.1,
+      "median_us": 22.7,
+      "ns_per_char": 354.7,
       "out_tokens": 64
     },
     {
       "name": "SmolLM2",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 64,
-      "median_us": 26.0,
-      "ns_per_char": 406.3,
+      "median_us": 15.8,
+      "ns_per_char": 246.9,
       "out_tokens": 120
     },
     {
       "name": "ctok_16k",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 256,
-      "median_us": 10.2,
-      "ns_per_char": 39.8,
-      "out_tokens": 131
+      "median_us": 5.6,
+      "ns_per_char": 21.9,
+      "out_tokens": 137
     },
     {
       "name": "ctok_32k",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 256,
-      "median_us": 12.4,
-      "ns_per_char": 48.4,
-      "out_tokens": 102
+      "median_us": 6.4,
+      "ns_per_char": 25.0,
+      "out_tokens": 113
     },
     {
       "name": "ctok_64k",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 256,
-      "median_us": 13.8,
-      "ns_per_char": 53.9,
+      "median_us": 7.5,
+      "ns_per_char": 29.3,
       "out_tokens": 102
+    },
+    {
+      "name": "ctok_128k",
+      "pattern": "unpunctuated_ja_prose",
+      "char_len": 256,
+      "median_us": 8.0,
+      "ns_per_char": 31.3,
+      "out_tokens": 89
     },
     {
       "name": "CALM3-65k",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 256,
-      "median_us": 94.3,
-      "ns_per_char": 368.4,
+      "median_us": 55.4,
+      "ns_per_char": 216.4,
       "out_tokens": 95
     },
     {
       "name": "LLM-jp-3-100k",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 256,
-      "median_us": 78.5,
-      "ns_per_char": 306.6,
+      "median_us": 48.8,
+      "ns_per_char": 190.6,
       "out_tokens": 101
     },
     {
       "name": "LFM2-65k",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 256,
-      "median_us": 79.1,
-      "ns_per_char": 309.0,
+      "median_us": 46.5,
+      "ns_per_char": 181.6,
       "out_tokens": 139
     },
     {
       "name": "RakutenAI-48k",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 256,
-      "median_us": 29.8,
-      "ns_per_char": 116.4,
+      "median_us": 17.8,
+      "ns_per_char": 69.5,
       "out_tokens": 112
     },
     {
       "name": "StarCoder2-49k",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 256,
-      "median_us": 85.1,
-      "ns_per_char": 332.4,
+      "median_us": 50.3,
+      "ns_per_char": 196.5,
       "out_tokens": 243
     },
     {
       "name": "Phi3-32k",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 256,
-      "median_us": 46.0,
-      "ns_per_char": 179.7,
+      "median_us": 26.0,
+      "ns_per_char": 101.6,
       "out_tokens": 309
     },
     {
       "name": "Qwen3.5-4B",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 256,
-      "median_us": 137.1,
-      "ns_per_char": 535.5,
+      "median_us": 85.6,
+      "ns_per_char": 334.4,
       "out_tokens": 117
     },
     {
       "name": "Qwen2.5-3B",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 256,
-      "median_us": 136.3,
-      "ns_per_char": 532.4,
+      "median_us": 86.6,
+      "ns_per_char": 338.3,
       "out_tokens": 197
     },
     {
       "name": "BGE-M3-XLMR",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 256,
-      "median_us": 82.8,
-      "ns_per_char": 323.4,
+      "median_us": 76.6,
+      "ns_per_char": 299.2,
       "out_tokens": 118
     },
     {
       "name": "LFM3-1.7B",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 256,
-      "median_us": 80.4,
-      "ns_per_char": 314.1,
+      "median_us": 75.7,
+      "ns_per_char": 295.7,
       "out_tokens": 133
     },
     {
       "name": "Inkling-2",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 256,
-      "median_us": 81.4,
-      "ns_per_char": 318.0,
+      "median_us": 77.4,
+      "ns_per_char": 302.3,
       "out_tokens": 201
     },
     {
       "name": "kototok-ime-8k",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 256,
-      "median_us": 138.4,
-      "ns_per_char": 540.6,
+      "median_us": 119.2,
+      "ns_per_char": 465.6,
       "out_tokens": 164
     },
     {
       "name": "zenz-nagamochi-6k",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 256,
-      "median_us": 126.5,
-      "ns_per_char": 494.1,
+      "median_us": 108.5,
+      "ns_per_char": 423.8,
       "out_tokens": 256
     },
     {
       "name": "SmolLM2",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 256,
-      "median_us": 86.4,
-      "ns_per_char": 337.5,
+      "median_us": 73.5,
+      "ns_per_char": 287.1,
       "out_tokens": 476
     },
     {
       "name": "ctok_16k",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 1024,
-      "median_us": 40.4,
-      "ns_per_char": 39.5,
-      "out_tokens": 531
+      "median_us": 31.9,
+      "ns_per_char": 31.2,
+      "out_tokens": 553
     },
     {
       "name": "ctok_32k",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 1024,
-      "median_us": 49.5,
-      "ns_per_char": 48.3,
-      "out_tokens": 414
+      "median_us": 37.5,
+      "ns_per_char": 36.6,
+      "out_tokens": 457
     },
     {
       "name": "ctok_64k",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 1024,
-      "median_us": 54.9,
-      "ns_per_char": 53.6,
+      "median_us": 43.5,
+      "ns_per_char": 42.5,
       "out_tokens": 414
+    },
+    {
+      "name": "ctok_128k",
+      "pattern": "unpunctuated_ja_prose",
+      "char_len": 1024,
+      "median_us": 46.9,
+      "ns_per_char": 45.8,
+      "out_tokens": 361
     },
     {
       "name": "CALM3-65k",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 1024,
-      "median_us": 366.3,
-      "ns_per_char": 357.7,
+      "median_us": 311.0,
+      "ns_per_char": 303.7,
       "out_tokens": 383
     },
     {
       "name": "LLM-jp-3-100k",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 1024,
-      "median_us": 289.3,
-      "ns_per_char": 282.5,
+      "median_us": 248.6,
+      "ns_per_char": 242.8,
       "out_tokens": 405
     },
     {
       "name": "LFM2-65k",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 1024,
-      "median_us": 306.0,
-      "ns_per_char": 298.8,
+      "median_us": 258.8,
+      "ns_per_char": 252.7,
       "out_tokens": 555
     },
     {
       "name": "RakutenAI-48k",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 1024,
-      "median_us": 103.1,
-      "ns_per_char": 100.7,
+      "median_us": 88.4,
+      "ns_per_char": 86.3,
       "out_tokens": 448
     },
     {
       "name": "StarCoder2-49k",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 1024,
-      "median_us": 328.7,
-      "ns_per_char": 321.0,
+      "median_us": 279.7,
+      "ns_per_char": 273.1,
       "out_tokens": 963
     },
     {
       "name": "Phi3-32k",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 1024,
-      "median_us": 159.6,
-      "ns_per_char": 155.9,
+      "median_us": 137.1,
+      "ns_per_char": 133.9,
       "out_tokens": 1237
     },
     {
       "name": "Qwen3.5-4B",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 1024,
-      "median_us": 537.5,
-      "ns_per_char": 524.9,
+      "median_us": 464.0,
+      "ns_per_char": 453.1,
       "out_tokens": 469
     },
     {
       "name": "Qwen2.5-3B",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 1024,
-      "median_us": 532.9,
-      "ns_per_char": 520.4,
+      "median_us": 461.3,
+      "ns_per_char": 450.5,
       "out_tokens": 789
     },
     {
       "name": "BGE-M3-XLMR",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 1024,
-      "median_us": 307.9,
-      "ns_per_char": 300.7,
+      "median_us": 263.9,
+      "ns_per_char": 257.7,
       "out_tokens": 470
     },
     {
       "name": "LFM3-1.7B",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 1024,
-      "median_us": 314.1,
-      "ns_per_char": 306.7,
+      "median_us": 265.1,
+      "ns_per_char": 258.9,
       "out_tokens": 533
     },
     {
       "name": "Inkling-2",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 1024,
-      "median_us": 315.6,
-      "ns_per_char": 308.2,
+      "median_us": 268.4,
+      "ns_per_char": 262.1,
       "out_tokens": 809
     },
     {
       "name": "kototok-ime-8k",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 1024,
-      "median_us": 541.7,
-      "ns_per_char": 529.0,
+      "median_us": 473.5,
+      "ns_per_char": 462.4,
       "out_tokens": 660
     },
     {
       "name": "zenz-nagamochi-6k",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 1024,
-      "median_us": 496.7,
-      "ns_per_char": 485.1,
+      "median_us": 430.7,
+      "ns_per_char": 420.6,
       "out_tokens": 1024
     },
     {
       "name": "SmolLM2",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 1024,
-      "median_us": 328.3,
-      "ns_per_char": 320.6,
+      "median_us": 285.6,
+      "ns_per_char": 278.9,
       "out_tokens": 1900
     },
     {
       "name": "ctok_16k",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 4096,
-      "median_us": 161.7,
-      "ns_per_char": 39.5,
-      "out_tokens": 2131
+      "median_us": 131.4,
+      "ns_per_char": 32.1,
+      "out_tokens": 2217
     },
     {
       "name": "ctok_32k",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 4096,
-      "median_us": 198.6,
-      "ns_per_char": 48.5,
-      "out_tokens": 1662
+      "median_us": 155.0,
+      "ns_per_char": 37.8,
+      "out_tokens": 1833
     },
     {
       "name": "ctok_64k",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 4096,
-      "median_us": 218.5,
-      "ns_per_char": 53.3,
+      "median_us": 119.4,
+      "ns_per_char": 29.2,
       "out_tokens": 1662
+    },
+    {
+      "name": "ctok_128k",
+      "pattern": "unpunctuated_ja_prose",
+      "char_len": 4096,
+      "median_us": 168.0,
+      "ns_per_char": 41.0,
+      "out_tokens": 1449
     },
     {
       "name": "CALM3-65k",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 4096,
-      "median_us": 1531.7,
-      "ns_per_char": 374.0,
+      "median_us": 945.8,
+      "ns_per_char": 230.9,
       "out_tokens": 1535
     },
     {
       "name": "LLM-jp-3-100k",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 4096,
-      "median_us": 1129.9,
-      "ns_per_char": 275.9,
+      "median_us": 720.8,
+      "ns_per_char": 176.0,
       "out_tokens": 1621
     },
     {
       "name": "LFM2-65k",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 4096,
-      "median_us": 818.0,
-      "ns_per_char": 199.7,
+      "median_us": 791.3,
+      "ns_per_char": 193.2,
       "out_tokens": 2219
     },
     {
       "name": "RakutenAI-48k",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 4096,
-      "median_us": 289.9,
-      "ns_per_char": 70.8,
+      "median_us": 269.9,
+      "ns_per_char": 65.9,
       "out_tokens": 1792
     },
     {
       "name": "StarCoder2-49k",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 4096,
-      "median_us": 1357.2,
-      "ns_per_char": 331.3,
+      "median_us": 845.5,
+      "ns_per_char": 206.4,
       "out_tokens": 3843
     },
     {
       "name": "Phi3-32k",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 4096,
-      "median_us": 624.9,
-      "ns_per_char": 152.6,
+      "median_us": 519.5,
+      "ns_per_char": 126.8,
       "out_tokens": 4949
     },
     {
       "name": "Qwen3.5-4B",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 4096,
-      "median_us": 2203.2,
-      "ns_per_char": 537.9,
+      "median_us": 1887.9,
+      "ns_per_char": 460.9,
       "out_tokens": 1877
     },
     {
       "name": "Qwen2.5-3B",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 4096,
-      "median_us": 2158.8,
-      "ns_per_char": 527.1,
+      "median_us": 1877.7,
+      "ns_per_char": 458.4,
       "out_tokens": 3157
     },
     {
       "name": "BGE-M3-XLMR",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 4096,
-      "median_us": 1188.3,
-      "ns_per_char": 290.1,
+      "median_us": 781.3,
+      "ns_per_char": 190.7,
       "out_tokens": 1878
     },
     {
       "name": "LFM3-1.7B",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 4096,
-      "median_us": 1281.6,
-      "ns_per_char": 312.9,
+      "median_us": 811.7,
+      "ns_per_char": 198.2,
       "out_tokens": 2133
     },
     {
       "name": "Inkling-2",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 4096,
-      "median_us": 1292.5,
-      "ns_per_char": 315.6,
+      "median_us": 820.4,
+      "ns_per_char": 200.3,
       "out_tokens": 3241
     },
     {
       "name": "kototok-ime-8k",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 4096,
-      "median_us": 2192.4,
-      "ns_per_char": 535.3,
+      "median_us": 1945.1,
+      "ns_per_char": 474.9,
       "out_tokens": 2644
     },
     {
       "name": "zenz-nagamochi-6k",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 4096,
-      "median_us": 2008.1,
-      "ns_per_char": 490.3,
+      "median_us": 1743.5,
+      "ns_per_char": 425.7,
       "out_tokens": 4096
     },
     {
       "name": "SmolLM2",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 4096,
-      "median_us": 1332.2,
-      "ns_per_char": 325.2,
+      "median_us": 1146.5,
+      "ns_per_char": 279.9,
       "out_tokens": 7596
     },
     {
       "name": "ctok_16k",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 8192,
-      "median_us": 327.9,
-      "ns_per_char": 40.0,
-      "out_tokens": 4263
+      "median_us": 260.3,
+      "ns_per_char": 31.8,
+      "out_tokens": 4434
     },
     {
       "name": "ctok_32k",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 8192,
-      "median_us": 398.4,
-      "ns_per_char": 48.6,
-      "out_tokens": 3326
+      "median_us": 300.8,
+      "ns_per_char": 36.7,
+      "out_tokens": 3667
     },
     {
       "name": "ctok_64k",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 8192,
-      "median_us": 440.4,
-      "ns_per_char": 53.8,
+      "median_us": 346.8,
+      "ns_per_char": 42.3,
       "out_tokens": 3326
+    },
+    {
+      "name": "ctok_128k",
+      "pattern": "unpunctuated_ja_prose",
+      "char_len": 8192,
+      "median_us": 374.3,
+      "ns_per_char": 45.7,
+      "out_tokens": 2901
     },
     {
       "name": "CALM3-65k",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 8192,
-      "median_us": 3204.5,
-      "ns_per_char": 391.2,
+      "median_us": 2830.3,
+      "ns_per_char": 345.5,
       "out_tokens": 3072
     },
     {
       "name": "LLM-jp-3-100k",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 8192,
-      "median_us": 1450.6,
-      "ns_per_char": 177.1,
+      "median_us": 1983.5,
+      "ns_per_char": 242.1,
       "out_tokens": 3242
     },
     {
       "name": "LFM2-65k",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 8192,
-      "median_us": 1803.8,
-      "ns_per_char": 220.2,
+      "median_us": 2377.9,
+      "ns_per_char": 290.3,
       "out_tokens": 4435
     },
     {
       "name": "RakutenAI-48k",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 8192,
-      "median_us": 566.6,
-      "ns_per_char": 69.2,
+      "median_us": 757.7,
+      "ns_per_char": 92.5,
       "out_tokens": 3584
     },
     {
       "name": "StarCoder2-49k",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 8192,
-      "median_us": 1886.1,
-      "ns_per_char": 230.2,
+      "median_us": 2555.1,
+      "ns_per_char": 311.9,
       "out_tokens": 7680
     },
     {
       "name": "Phi3-32k",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 8192,
-      "median_us": 729.3,
-      "ns_per_char": 89.0,
+      "median_us": 1067.0,
+      "ns_per_char": 130.2,
       "out_tokens": 9897
     },
     {
       "name": "Qwen3.5-4B",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 8192,
-      "median_us": 3060.2,
-      "ns_per_char": 373.6,
+      "median_us": 4136.2,
+      "ns_per_char": 504.9,
       "out_tokens": 3753
     },
     {
       "name": "Qwen2.5-3B",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 8192,
-      "median_us": 3069.5,
-      "ns_per_char": 374.7,
+      "median_us": 4082.0,
+      "ns_per_char": 498.3,
       "out_tokens": 6313
     },
     {
       "name": "BGE-M3-XLMR",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 8192,
-      "median_us": 1834.0,
-      "ns_per_char": 223.9,
+      "median_us": 2072.8,
+      "ns_per_char": 253.0,
       "out_tokens": 3755
     },
     {
       "name": "LFM3-1.7B",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 8192,
-      "median_us": 2808.4,
-      "ns_per_char": 342.8,
+      "median_us": 2458.4,
+      "ns_per_char": 300.1,
       "out_tokens": 4264
     },
     {
       "name": "Inkling-2",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 8192,
-      "median_us": 2823.0,
-      "ns_per_char": 344.6,
+      "median_us": 2463.1,
+      "ns_per_char": 300.7,
       "out_tokens": 6483
     },
     {
       "name": "kototok-ime-8k",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 8192,
-      "median_us": 4689.9,
-      "ns_per_char": 572.5,
+      "median_us": 4131.8,
+      "ns_per_char": 504.4,
       "out_tokens": 5287
     },
     {
       "name": "zenz-nagamochi-6k",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 8192,
-      "median_us": 4293.4,
-      "ns_per_char": 524.1,
+      "median_us": 3802.5,
+      "ns_per_char": 464.2,
       "out_tokens": 8192
     },
     {
       "name": "SmolLM2",
       "pattern": "unpunctuated_ja_prose",
       "char_len": 8192,
-      "median_us": 2878.1,
-      "ns_per_char": 351.3,
+      "median_us": 2497.3,
+      "ns_per_char": 304.8,
       "out_tokens": 15192
     },
     {
       "name": "ctok_16k",
       "pattern": "repeated_hiragana",
       "char_len": 64,
-      "median_us": 2.9,
-      "ns_per_char": 45.3,
+      "median_us": 2.5,
+      "ns_per_char": 39.1,
       "out_tokens": 51
     },
     {
       "name": "ctok_32k",
       "pattern": "repeated_hiragana",
       "char_len": 64,
-      "median_us": 3.0,
-      "ns_per_char": 46.9,
+      "median_us": 2.6,
+      "ns_per_char": 40.6,
       "out_tokens": 51
     },
     {
       "name": "ctok_64k",
       "pattern": "repeated_hiragana",
       "char_len": 64,
-      "median_us": 3.6,
-      "ns_per_char": 56.2,
+      "median_us": 2.8,
+      "ns_per_char": 43.8,
+      "out_tokens": 38
+    },
+    {
+      "name": "ctok_128k",
+      "pattern": "repeated_hiragana",
+      "char_len": 64,
+      "median_us": 2.9,
+      "ns_per_char": 45.3,
       "out_tokens": 38
     },
     {
       "name": "CALM3-65k",
       "pattern": "repeated_hiragana",
       "char_len": 64,
-      "median_us": 28.0,
-      "ns_per_char": 437.5,
+      "median_us": 24.4,
+      "ns_per_char": 381.3,
       "out_tokens": 51
     },
     {
       "name": "LLM-jp-3-100k",
       "pattern": "repeated_hiragana",
       "char_len": 64,
-      "median_us": 9.0,
-      "ns_per_char": 140.6,
+      "median_us": 20.7,
+      "ns_per_char": 323.4,
       "out_tokens": 15
     },
     {
       "name": "LFM2-65k",
       "pattern": "repeated_hiragana",
       "char_len": 64,
-      "median_us": 23.4,
-      "ns_per_char": 365.6,
+      "median_us": 20.4,
+      "ns_per_char": 318.8,
       "out_tokens": 51
     },
     {
       "name": "RakutenAI-48k",
       "pattern": "repeated_hiragana",
       "char_len": 64,
-      "median_us": 9.0,
-      "ns_per_char": 140.6,
+      "median_us": 9.9,
+      "ns_per_char": 154.7,
       "out_tokens": 52
     },
     {
       "name": "StarCoder2-49k",
       "pattern": "repeated_hiragana",
       "char_len": 64,
-      "median_us": 23.3,
-      "ns_per_char": 364.1,
+      "median_us": 20.2,
+      "ns_per_char": 315.6,
       "out_tokens": 51
     },
     {
       "name": "Phi3-32k",
       "pattern": "repeated_hiragana",
       "char_len": 64,
-      "median_us": 10.3,
-      "ns_per_char": 160.9,
+      "median_us": 10.0,
+      "ns_per_char": 156.3,
       "out_tokens": 65
     },
     {
       "name": "Qwen3.5-4B",
       "pattern": "repeated_hiragana",
       "char_len": 64,
-      "median_us": 37.6,
-      "ns_per_char": 587.5,
+      "median_us": 33.3,
+      "ns_per_char": 520.3,
       "out_tokens": 51
     },
     {
       "name": "Qwen2.5-3B",
       "pattern": "repeated_hiragana",
       "char_len": 64,
-      "median_us": 36.8,
-      "ns_per_char": 575.0,
+      "median_us": 32.8,
+      "ns_per_char": 512.5,
       "out_tokens": 51
     },
     {
       "name": "BGE-M3-XLMR",
       "pattern": "repeated_hiragana",
       "char_len": 64,
-      "median_us": 15.2,
-      "ns_per_char": 237.5,
+      "median_us": 23.2,
+      "ns_per_char": 362.5,
       "out_tokens": 52
     },
     {
       "name": "LFM3-1.7B",
       "pattern": "repeated_hiragana",
       "char_len": 64,
-      "median_us": 22.6,
-      "ns_per_char": 353.1,
+      "median_us": 20.1,
+      "ns_per_char": 314.1,
       "out_tokens": 51
     },
     {
       "name": "Inkling-2",
       "pattern": "repeated_hiragana",
       "char_len": 64,
-      "median_us": 23.0,
-      "ns_per_char": 359.4,
+      "median_us": 20.5,
+      "ns_per_char": 320.3,
       "out_tokens": 51
     },
     {
       "name": "kototok-ime-8k",
       "pattern": "repeated_hiragana",
       "char_len": 64,
-      "median_us": 37.6,
-      "ns_per_char": 587.5,
+      "median_us": 35.3,
+      "ns_per_char": 551.6,
       "out_tokens": 38
     },
     {
       "name": "zenz-nagamochi-6k",
       "pattern": "repeated_hiragana",
       "char_len": 64,
-      "median_us": 34.6,
-      "ns_per_char": 540.6,
+      "median_us": 31.5,
+      "ns_per_char": 492.2,
       "out_tokens": 64
     },
     {
       "name": "SmolLM2",
       "pattern": "repeated_hiragana",
       "char_len": 64,
-      "median_us": 24.1,
-      "ns_per_char": 376.6,
+      "median_us": 21.4,
+      "ns_per_char": 334.4,
       "out_tokens": 115
     },
     {
       "name": "ctok_16k",
       "pattern": "repeated_hiragana",
       "char_len": 256,
-      "median_us": 11.1,
-      "ns_per_char": 43.4,
+      "median_us": 9.5,
+      "ns_per_char": 37.1,
       "out_tokens": 205
     },
     {
       "name": "ctok_32k",
       "pattern": "repeated_hiragana",
       "char_len": 256,
-      "median_us": 11.8,
-      "ns_per_char": 46.1,
+      "median_us": 9.9,
+      "ns_per_char": 38.7,
       "out_tokens": 205
     },
     {
       "name": "ctok_64k",
       "pattern": "repeated_hiragana",
       "char_len": 256,
-      "median_us": 13.8,
-      "ns_per_char": 53.9,
+      "median_us": 10.8,
+      "ns_per_char": 42.2,
       "out_tokens": 156
+    },
+    {
+      "name": "ctok_128k",
+      "pattern": "repeated_hiragana",
+      "char_len": 256,
+      "median_us": 11.3,
+      "ns_per_char": 44.1,
+      "out_tokens": 155
     },
     {
       "name": "CALM3-65k",
       "pattern": "repeated_hiragana",
       "char_len": 256,
-      "median_us": 91.5,
-      "ns_per_char": 357.4,
+      "median_us": 80.5,
+      "ns_per_char": 314.5,
       "out_tokens": 205
     },
     {
       "name": "LLM-jp-3-100k",
       "pattern": "repeated_hiragana",
       "char_len": 256,
-      "median_us": 76.0,
-      "ns_per_char": 296.9,
+      "median_us": 64.9,
+      "ns_per_char": 253.5,
       "out_tokens": 53
     },
     {
       "name": "LFM2-65k",
       "pattern": "repeated_hiragana",
       "char_len": 256,
-      "median_us": 75.2,
-      "ns_per_char": 293.8,
+      "median_us": 66.1,
+      "ns_per_char": 258.2,
       "out_tokens": 205
     },
     {
       "name": "RakutenAI-48k",
       "pattern": "repeated_hiragana",
       "char_len": 256,
-      "median_us": 29.3,
-      "ns_per_char": 114.5,
+      "median_us": 26.0,
+      "ns_per_char": 101.6,
       "out_tokens": 206
     },
     {
       "name": "StarCoder2-49k",
       "pattern": "repeated_hiragana",
       "char_len": 256,
-      "median_us": 81.2,
-      "ns_per_char": 317.2,
+      "median_us": 68.5,
+      "ns_per_char": 267.6,
       "out_tokens": 205
     },
     {
       "name": "Phi3-32k",
       "pattern": "repeated_hiragana",
       "char_len": 256,
-      "median_us": 28.5,
-      "ns_per_char": 111.3,
+      "median_us": 24.7,
+      "ns_per_char": 96.5,
       "out_tokens": 257
     },
     {
       "name": "Qwen3.5-4B",
       "pattern": "repeated_hiragana",
       "char_len": 256,
-      "median_us": 134.0,
-      "ns_per_char": 523.4,
+      "median_us": 118.3,
+      "ns_per_char": 462.1,
       "out_tokens": 205
     },
     {
       "name": "Qwen2.5-3B",
       "pattern": "repeated_hiragana",
       "char_len": 256,
-      "median_us": 130.4,
-      "ns_per_char": 509.4,
+      "median_us": 115.7,
+      "ns_per_char": 452.0,
       "out_tokens": 205
     },
     {
       "name": "BGE-M3-XLMR",
       "pattern": "repeated_hiragana",
       "char_len": 256,
-      "median_us": 80.3,
-      "ns_per_char": 313.7,
+      "median_us": 69.9,
+      "ns_per_char": 273.0,
       "out_tokens": 206
     },
     {
       "name": "LFM3-1.7B",
       "pattern": "repeated_hiragana",
       "char_len": 256,
-      "median_us": 75.6,
-      "ns_per_char": 295.3,
+      "median_us": 66.5,
+      "ns_per_char": 259.8,
       "out_tokens": 205
     },
     {
       "name": "Inkling-2",
       "pattern": "repeated_hiragana",
       "char_len": 256,
-      "median_us": 78.0,
-      "ns_per_char": 304.7,
+      "median_us": 68.4,
+      "ns_per_char": 267.2,
       "out_tokens": 205
     },
     {
       "name": "kototok-ime-8k",
       "pattern": "repeated_hiragana",
       "char_len": 256,
-      "median_us": 136.3,
-      "ns_per_char": 532.4,
+      "median_us": 121.2,
+      "ns_per_char": 473.4,
       "out_tokens": 154
     },
     {
       "name": "zenz-nagamochi-6k",
       "pattern": "repeated_hiragana",
       "char_len": 256,
-      "median_us": 123.5,
-      "ns_per_char": 482.4,
+      "median_us": 111.3,
+      "ns_per_char": 434.8,
       "out_tokens": 256
     },
     {
       "name": "SmolLM2",
       "pattern": "repeated_hiragana",
       "char_len": 256,
-      "median_us": 81.3,
-      "ns_per_char": 317.6,
+      "median_us": 71.2,
+      "ns_per_char": 278.1,
       "out_tokens": 461
     },
     {
       "name": "ctok_16k",
       "pattern": "repeated_hiragana",
       "char_len": 1024,
-      "median_us": 45.3,
-      "ns_per_char": 44.2,
+      "median_us": 38.3,
+      "ns_per_char": 37.4,
       "out_tokens": 819
     },
     {
       "name": "ctok_32k",
       "pattern": "repeated_hiragana",
       "char_len": 1024,
-      "median_us": 47.2,
-      "ns_per_char": 46.1,
+      "median_us": 39.8,
+      "ns_per_char": 38.9,
       "out_tokens": 819
     },
     {
       "name": "ctok_64k",
       "pattern": "repeated_hiragana",
       "char_len": 1024,
-      "median_us": 55.7,
-      "ns_per_char": 54.4,
+      "median_us": 42.9,
+      "ns_per_char": 41.9,
       "out_tokens": 626
+    },
+    {
+      "name": "ctok_128k",
+      "pattern": "repeated_hiragana",
+      "char_len": 1024,
+      "median_us": 45.4,
+      "ns_per_char": 44.3,
+      "out_tokens": 620
     },
     {
       "name": "CALM3-65k",
       "pattern": "repeated_hiragana",
       "char_len": 1024,
-      "median_us": 357.3,
-      "ns_per_char": 348.9,
+      "median_us": 311.3,
+      "ns_per_char": 304.0,
       "out_tokens": 819
     },
     {
       "name": "LLM-jp-3-100k",
       "pattern": "repeated_hiragana",
       "char_len": 1024,
-      "median_us": 284.5,
-      "ns_per_char": 277.8,
+      "median_us": 242.1,
+      "ns_per_char": 236.4,
       "out_tokens": 207
     },
     {
       "name": "LFM2-65k",
       "pattern": "repeated_hiragana",
       "char_len": 1024,
-      "median_us": 291.0,
-      "ns_per_char": 284.2,
+      "median_us": 253.6,
+      "ns_per_char": 247.7,
       "out_tokens": 819
     },
     {
       "name": "RakutenAI-48k",
       "pattern": "repeated_hiragana",
       "char_len": 1024,
-      "median_us": 99.9,
-      "ns_per_char": 97.6,
+      "median_us": 86.5,
+      "ns_per_char": 84.5,
       "out_tokens": 820
     },
     {
       "name": "StarCoder2-49k",
       "pattern": "repeated_hiragana",
       "char_len": 1024,
-      "median_us": 315.7,
-      "ns_per_char": 308.3,
+      "median_us": 266.6,
+      "ns_per_char": 260.4,
       "out_tokens": 819
     },
     {
       "name": "Phi3-32k",
       "pattern": "repeated_hiragana",
       "char_len": 1024,
-      "median_us": 90.4,
-      "ns_per_char": 88.3,
+      "median_us": 78.8,
+      "ns_per_char": 77.0,
       "out_tokens": 1025
     },
     {
       "name": "Qwen3.5-4B",
       "pattern": "repeated_hiragana",
       "char_len": 1024,
-      "median_us": 527.4,
-      "ns_per_char": 515.0,
+      "median_us": 464.7,
+      "ns_per_char": 453.8,
       "out_tokens": 819
     },
     {
       "name": "Qwen2.5-3B",
       "pattern": "repeated_hiragana",
       "char_len": 1024,
-      "median_us": 510.6,
-      "ns_per_char": 498.6,
+      "median_us": 452.1,
+      "ns_per_char": 441.5,
       "out_tokens": 819
     },
     {
       "name": "BGE-M3-XLMR",
       "pattern": "repeated_hiragana",
       "char_len": 1024,
-      "median_us": 297.7,
-      "ns_per_char": 290.7,
+      "median_us": 253.4,
+      "ns_per_char": 247.5,
       "out_tokens": 820
     },
     {
       "name": "LFM3-1.7B",
       "pattern": "repeated_hiragana",
       "char_len": 1024,
-      "median_us": 292.7,
-      "ns_per_char": 285.8,
+      "median_us": 255.1,
+      "ns_per_char": 249.1,
       "out_tokens": 819
     },
     {
       "name": "Inkling-2",
       "pattern": "repeated_hiragana",
       "char_len": 1024,
-      "median_us": 303.7,
-      "ns_per_char": 296.6,
+      "median_us": 264.9,
+      "ns_per_char": 258.7,
       "out_tokens": 819
     },
     {
       "name": "kototok-ime-8k",
       "pattern": "repeated_hiragana",
       "char_len": 1024,
-      "median_us": 532.6,
-      "ns_per_char": 520.1,
+      "median_us": 477.3,
+      "ns_per_char": 466.1,
       "out_tokens": 614
     },
     {
       "name": "zenz-nagamochi-6k",
       "pattern": "repeated_hiragana",
       "char_len": 1024,
-      "median_us": 484.3,
-      "ns_per_char": 472.9,
+      "median_us": 434.8,
+      "ns_per_char": 424.6,
       "out_tokens": 1024
     },
     {
       "name": "SmolLM2",
       "pattern": "repeated_hiragana",
       "char_len": 1024,
-      "median_us": 310.8,
-      "ns_per_char": 303.5,
+      "median_us": 273.4,
+      "ns_per_char": 267.0,
       "out_tokens": 1843
     },
     {
       "name": "ctok_16k",
       "pattern": "repeated_hiragana",
       "char_len": 4096,
-      "median_us": 179.7,
-      "ns_per_char": 43.9,
+      "median_us": 152.5,
+      "ns_per_char": 37.2,
       "out_tokens": 3277
     },
     {
       "name": "ctok_32k",
       "pattern": "repeated_hiragana",
       "char_len": 4096,
-      "median_us": 188.3,
-      "ns_per_char": 46.0,
+      "median_us": 161.0,
+      "ns_per_char": 39.3,
       "out_tokens": 3277
     },
     {
       "name": "ctok_64k",
       "pattern": "repeated_hiragana",
       "char_len": 4096,
-      "median_us": 219.0,
-      "ns_per_char": 53.5,
+      "median_us": 173.1,
+      "ns_per_char": 42.3,
       "out_tokens": 2508
+    },
+    {
+      "name": "ctok_128k",
+      "pattern": "repeated_hiragana",
+      "char_len": 4096,
+      "median_us": 184.7,
+      "ns_per_char": 45.1,
+      "out_tokens": 2483
     },
     {
       "name": "CALM3-65k",
       "pattern": "repeated_hiragana",
       "char_len": 4096,
-      "median_us": 1469.9,
-      "ns_per_char": 358.9,
+      "median_us": 1292.4,
+      "ns_per_char": 315.5,
       "out_tokens": 3277
     },
     {
       "name": "LLM-jp-3-100k",
       "pattern": "repeated_hiragana",
       "char_len": 4096,
-      "median_us": 1115.1,
-      "ns_per_char": 272.2,
+      "median_us": 939.8,
+      "ns_per_char": 229.4,
       "out_tokens": 821
     },
     {
       "name": "LFM2-65k",
       "pattern": "repeated_hiragana",
       "char_len": 4096,
-      "median_us": 1195.6,
-      "ns_per_char": 291.9,
+      "median_us": 1057.2,
+      "ns_per_char": 258.1,
       "out_tokens": 3277
     },
     {
       "name": "RakutenAI-48k",
       "pattern": "repeated_hiragana",
       "char_len": 4096,
-      "median_us": 399.1,
-      "ns_per_char": 97.4,
+      "median_us": 347.1,
+      "ns_per_char": 84.7,
       "out_tokens": 3278
     },
     {
       "name": "StarCoder2-49k",
       "pattern": "repeated_hiragana",
       "char_len": 4096,
-      "median_us": 1299.2,
-      "ns_per_char": 317.2,
+      "median_us": 1119.8,
+      "ns_per_char": 273.4,
       "out_tokens": 3277
     },
     {
       "name": "Phi3-32k",
       "pattern": "repeated_hiragana",
       "char_len": 4096,
-      "median_us": 347.7,
-      "ns_per_char": 84.9,
+      "median_us": 307.1,
+      "ns_per_char": 75.0,
       "out_tokens": 4097
     },
     {
       "name": "Qwen3.5-4B",
       "pattern": "repeated_hiragana",
       "char_len": 4096,
-      "median_us": 2149.0,
-      "ns_per_char": 524.7,
+      "median_us": 1910.5,
+      "ns_per_char": 466.4,
       "out_tokens": 3277
     },
     {
       "name": "Qwen2.5-3B",
       "pattern": "repeated_hiragana",
       "char_len": 4096,
-      "median_us": 2071.2,
-      "ns_per_char": 505.7,
+      "median_us": 1846.1,
+      "ns_per_char": 450.7,
       "out_tokens": 3277
     },
     {
       "name": "BGE-M3-XLMR",
       "pattern": "repeated_hiragana",
       "char_len": 4096,
-      "median_us": 1165.5,
-      "ns_per_char": 284.5,
+      "median_us": 727.4,
+      "ns_per_char": 177.6,
       "out_tokens": 3278
     },
     {
       "name": "LFM3-1.7B",
       "pattern": "repeated_hiragana",
       "char_len": 4096,
-      "median_us": 1202.2,
-      "ns_per_char": 293.5,
+      "median_us": 767.8,
+      "ns_per_char": 187.5,
       "out_tokens": 3277
     },
     {
       "name": "Inkling-2",
       "pattern": "repeated_hiragana",
       "char_len": 4096,
-      "median_us": 1255.3,
-      "ns_per_char": 306.5,
+      "median_us": 797.5,
+      "ns_per_char": 194.7,
       "out_tokens": 3277
     },
     {
       "name": "kototok-ime-8k",
       "pattern": "repeated_hiragana",
       "char_len": 4096,
-      "median_us": 2155.0,
-      "ns_per_char": 526.1,
+      "median_us": 1423.4,
+      "ns_per_char": 347.5,
       "out_tokens": 2458
     },
     {
       "name": "zenz-nagamochi-6k",
       "pattern": "repeated_hiragana",
       "char_len": 4096,
-      "median_us": 1965.1,
-      "ns_per_char": 479.8,
+      "median_us": 1312.4,
+      "ns_per_char": 320.4,
       "out_tokens": 4096
     },
     {
       "name": "SmolLM2",
       "pattern": "repeated_hiragana",
       "char_len": 4096,
-      "median_us": 1253.4,
-      "ns_per_char": 306.0,
+      "median_us": 770.3,
+      "ns_per_char": 188.1,
       "out_tokens": 7373
     },
     {
       "name": "ctok_16k",
       "pattern": "repeated_hiragana",
       "char_len": 8192,
-      "median_us": 359.4,
-      "ns_per_char": 43.9,
+      "median_us": 206.9,
+      "ns_per_char": 25.3,
       "out_tokens": 6553
     },
     {
       "name": "ctok_32k",
       "pattern": "repeated_hiragana",
       "char_len": 8192,
-      "median_us": 379.9,
-      "ns_per_char": 46.4,
+      "median_us": 218.0,
+      "ns_per_char": 26.6,
       "out_tokens": 6553
     },
     {
       "name": "ctok_64k",
       "pattern": "repeated_hiragana",
       "char_len": 8192,
-      "median_us": 441.0,
-      "ns_per_char": 53.8,
+      "median_us": 224.2,
+      "ns_per_char": 27.4,
       "out_tokens": 5017
+    },
+    {
+      "name": "ctok_128k",
+      "pattern": "repeated_hiragana",
+      "char_len": 8192,
+      "median_us": 238.2,
+      "ns_per_char": 29.1,
+      "out_tokens": 4966
     },
     {
       "name": "CALM3-65k",
       "pattern": "repeated_hiragana",
       "char_len": 8192,
-      "median_us": 3106.8,
-      "ns_per_char": 379.2,
+      "median_us": 2057.3,
+      "ns_per_char": 251.1,
       "out_tokens": 6553
     },
     {
       "name": "LLM-jp-3-100k",
       "pattern": "repeated_hiragana",
       "char_len": 8192,
-      "median_us": 2244.1,
-      "ns_per_char": 273.9,
+      "median_us": 1348.6,
+      "ns_per_char": 164.6,
       "out_tokens": 1640
     },
     {
       "name": "LFM2-65k",
       "pattern": "repeated_hiragana",
       "char_len": 8192,
-      "median_us": 1681.9,
-      "ns_per_char": 205.3,
+      "median_us": 1678.5,
+      "ns_per_char": 204.9,
       "out_tokens": 6554
     },
     {
       "name": "RakutenAI-48k",
       "pattern": "repeated_hiragana",
       "char_len": 8192,
-      "median_us": 576.6,
-      "ns_per_char": 70.4,
+      "median_us": 521.1,
+      "ns_per_char": 63.6,
       "out_tokens": 6554
     },
     {
       "name": "StarCoder2-49k",
       "pattern": "repeated_hiragana",
       "char_len": 8192,
-      "median_us": 2738.5,
-      "ns_per_char": 334.3,
+      "median_us": 1783.7,
+      "ns_per_char": 217.7,
       "out_tokens": 6554
     },
     {
       "name": "Phi3-32k",
       "pattern": "repeated_hiragana",
       "char_len": 8192,
-      "median_us": 697.4,
-      "ns_per_char": 85.1,
+      "median_us": 431.0,
+      "ns_per_char": 52.6,
       "out_tokens": 8193
     },
     {
       "name": "Qwen3.5-4B",
       "pattern": "repeated_hiragana",
       "char_len": 8192,
-      "median_us": 4461.8,
-      "ns_per_char": 544.7,
+      "median_us": 3042.1,
+      "ns_per_char": 371.4,
       "out_tokens": 6553
     },
     {
       "name": "Qwen2.5-3B",
       "pattern": "repeated_hiragana",
       "char_len": 8192,
-      "median_us": 4314.9,
-      "ns_per_char": 526.7,
+      "median_us": 2981.4,
+      "ns_per_char": 363.9,
       "out_tokens": 6554
     },
     {
       "name": "BGE-M3-XLMR",
       "pattern": "repeated_hiragana",
       "char_len": 8192,
-      "median_us": 2354.6,
-      "ns_per_char": 287.4,
+      "median_us": 1416.8,
+      "ns_per_char": 172.9,
       "out_tokens": 6554
     },
     {
       "name": "LFM3-1.7B",
       "pattern": "repeated_hiragana",
       "char_len": 8192,
-      "median_us": 2599.6,
-      "ns_per_char": 317.3,
+      "median_us": 1726.1,
+      "ns_per_char": 210.7,
       "out_tokens": 6554
     },
     {
       "name": "Inkling-2",
       "pattern": "repeated_hiragana",
       "char_len": 8192,
-      "median_us": 2708.5,
-      "ns_per_char": 330.6,
+      "median_us": 1845.5,
+      "ns_per_char": 225.3,
       "out_tokens": 6554
     },
     {
       "name": "kototok-ime-8k",
       "pattern": "repeated_hiragana",
       "char_len": 8192,
-      "median_us": 4513.4,
-      "ns_per_char": 551.0,
+      "median_us": 4115.8,
+      "ns_per_char": 502.4,
       "out_tokens": 4915
     },
     {
       "name": "zenz-nagamochi-6k",
       "pattern": "repeated_hiragana",
       "char_len": 8192,
-      "median_us": 4155.9,
-      "ns_per_char": 507.3,
+      "median_us": 3814.6,
+      "ns_per_char": 465.6,
       "out_tokens": 8192
     },
     {
       "name": "SmolLM2",
       "pattern": "repeated_hiragana",
       "char_len": 8192,
-      "median_us": 2685.2,
-      "ns_per_char": 327.8,
+      "median_us": 2390.5,
+      "ns_per_char": 291.8,
       "out_tokens": 14745
     }
   ]

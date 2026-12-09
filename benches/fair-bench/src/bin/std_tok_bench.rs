@@ -31,7 +31,7 @@ impl Engine {
         match self {
             Engine::Ctok(t) => {
                 if t.version >= 4 {
-                    t.encode_v2(text).ids.into_iter().map(u32::from).collect()
+                    t.encode_v2(text).ids
                 } else {
                     t.encode_vec(text).into_iter().map(|x| x as u32).collect()
                 }

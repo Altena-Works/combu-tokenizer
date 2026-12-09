@@ -100,17 +100,17 @@ impl PyCtokTokenizer {
         utf8_codepoints: &[u32],
         skip_special_tokens: bool,
     ) -> PyResult<String> {
-        let mut u16_ids = Vec::with_capacity(ids.len());
+        let mut u32_ids = Vec::with_capacity(ids.len());
         for &id in ids {
             if skip_special_tokens && self.is_special(id) {
                 continue;
             }
-            let tid = u16::try_from(id)
-                .map_err(|_| PyValueError::new_err(format!("token id out of u16 range: {id}")))?;
-            u16_ids.push(tid);
+            let tid = u32::try_from(id)
+                .map_err(|_| PyValueError::new_err(format!("token id out of u32 range: {id}")))?;
+            u32_ids.push(tid);
         }
         let enc = CtokV2Encoded {
-            ids: u16_ids,
+            ids: u32_ids,
             utf8_codepoints: utf8_codepoints.to_vec(),
         };
         Ok(self.inner.decode_v2(&enc))
@@ -343,7 +343,7 @@ impl PyCtokDirBasis {
     }
 
     #[pyo3(signature = (token_id, utf8_vec_id = 4, utf8_cp = None))]
-    fn token_dir_vec(&self, token_id: u16, utf8_vec_id: u16, utf8_cp: Option<u32>) -> Vec<f32> {
+    fn token_dir_vec(&self, token_id: u32, utf8_vec_id: u32, utf8_cp: Option<u32>) -> Vec<f32> {
         self.inner
             .token_dir_vec(token_id, utf8_vec_id, utf8_cp)
             .to_vec()

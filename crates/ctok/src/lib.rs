@@ -27,17 +27,17 @@ pub struct CombuTok {
     pub bos_id: usize,
     pub rev_bos_id: usize,
     pub eos_id: usize,
-    /// `<UTF8_VEC>` token ID for `ver = 4` (`u16::MAX` for `ver <= 3`).
-    pub utf8_vec_id: u16,
+    /// `<UTF8_VEC>` token ID for `ver >= 4` (`u32::MAX` for `ver <= 3`).
+    pub utf8_vec_id: u32,
     pub flags: u32,
     pub byte_to_tok: [u16; 256],
     vocab_offsets: Vec<u32>,
     vocab_bytes: Vec<u8>,
-    ascii_to_tok: [u16; 128],
-    /// O(1) flat BMP lookup table (`U+0000..=U+FFFF`, 128 KB L2-resident, zero SipHash on all Japanese chars!)
-    bmp_to_tok: Vec<u16>,
+    ascii_to_tok: [u32; 128],
+    /// O(1) flat BMP lookup table (`U+0000..=U+FFFF`, 256 KB L2-resident, zero SipHash on all Japanese chars!)
+    bmp_to_tok: Vec<u32>,
     /// Rare non-BMP (`>= U+10000`, e.g. `𠮷`, `𩸽`) single-char lookup table.
-    smp_to_tok: HashMap<char, u16>,
+    smp_to_tok: HashMap<char, u32>,
     /// Precomputed reverse byte-fallback lookup (`u16::MAX` = not a byte fallback; avoids 128 KB stack init per `decode()`).
     tok_to_byte: Vec<u16>,
     merge_table: Vec<u64>,
@@ -57,7 +57,7 @@ pub struct CombuTok {
 ///   with their exact 1..4 UTF-8 bytes stored in `utf8_payloads` / `utf8_lens` (zero `mod 3` drift, 100% reversible!).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CtokV2Encoded {
-    pub ids: Vec<u16>,
+    pub ids: Vec<u32>,
     /// Exact Unicode codepoint for each `<UTF8_VEC>` occurrence (in order of appearance in `ids`).
     pub utf8_codepoints: Vec<u32>,
 }
@@ -103,7 +103,7 @@ impl CtokDirBasis {
 
     /// Returns the unified 32-dim semantic/structural direction vector for ANY discrete token OR `<UTF8_VEC>` codepoint!
     #[inline]
-    pub fn token_dir_vec(&self, tid: u16, utf8_vec_id: u16, utf8_cp: Option<u32>) -> [f32; 32] {
+    pub fn token_dir_vec(&self, tid: u32, utf8_vec_id: u32, utf8_cp: Option<u32>) -> [f32; 32] {
         if tid == utf8_vec_id {
             if let Some(cp) = utf8_cp {
                 return utf8_codepoint_to_vec(cp);
@@ -693,15 +693,128 @@ pub fn is_v5_ja_run(c: char) -> bool {
     is_v4_ja_script(c) || is_v5_ja_punct(c)
 }
 
-/// Zero-regex finite-state pretokenizer step (`ver = 5` DP + SuperToken mode):
-/// Identical ASCII rules to `pretokenize_v4_next`, while allowing Japanese clause punctuation
-/// (`、。！？「」『』（）【】・：`) to stay attached inside <= 32-codepoint Japanese runs.
+#[inline(always)]
+fn match_v5_en_contraction(bytes: &[u8], pos: usize) -> usize {
+    let n = bytes.len();
+    if pos >= n || bytes[pos] != b'\'' {
+        return 0;
+    }
+    let rem = n - pos;
+    if rem >= 3 {
+        let b1 = bytes[pos + 1].to_ascii_lowercase();
+        let b2 = bytes[pos + 2].to_ascii_lowercase();
+        let after_a = rem > 3 && bytes[pos + 3].is_ascii_alphabetic();
+        if !after_a && matches!((b1, b2), (b'r', b'e') | (b'v', b'e') | (b'l', b'l')) {
+            return 3;
+        }
+    }
+    if rem >= 2 {
+        let b1 = bytes[pos + 1].to_ascii_lowercase();
+        let after_a = rem > 2 && bytes[pos + 2].is_ascii_alphabetic();
+        if !after_a && matches!(b1, b's' | b't' | b'm' | b'd') {
+            return 2;
+        }
+    }
+    0
+}
+
+#[inline(always)]
+fn is_v5_en_sentence_punct(b: u8) -> bool {
+    matches!(b, b'.' | b',' | b'?' | b'!')
+}
+
+#[inline(always)]
+fn is_v5_ascii_ws(b: u8) -> bool {
+    matches!(b, b' ' | b'\t' | b'\n' | b'\r')
+}
+
+/// `ver = 5` ASCII pretokenizer: identical to `ver = 4` for indentation, newlines, digits, and
+/// code operators/identifiers (anything containing `_`), while grouping pure-alpha English prose
+/// words + contractions + trailing sentence punctuation (`,` `.` `?` `!` before whitespace/EOF)
+/// into <= 32-byte chunks for Minimum-Token DP English SuperTokens.
+#[inline]
+fn pretokenize_v5_ascii_next(bytes: &[u8], pos: usize, at_line_start: bool) -> (usize, bool) {
+    let n = bytes.len();
+    let b0 = bytes[pos];
+    let starts_en =
+        (!at_line_start && b0 == b' ' && pos + 1 < n && bytes[pos + 1].is_ascii_alphabetic())
+            || b0.is_ascii_alphabetic();
+    if !starts_en {
+        return pretokenize_v4_ascii_next(bytes, pos, at_line_start);
+    }
+
+    let mut cur = if b0 == b' ' { pos + 1 } else { pos };
+    let mut has_underscore = false;
+    while cur < n && (cur - pos) < 32 && is_ascii_ident(bytes[cur]) {
+        if bytes[cur] == b'_' {
+            has_underscore = true;
+        }
+        cur += 1;
+    }
+    if has_underscore {
+        return (cur - pos, false);
+    }
+
+    // Attach contraction on first word if it fits within 32 bytes.
+    let clen = match_v5_en_contraction(bytes, cur);
+    if clen > 0 && (cur + clen - pos) <= 32 {
+        cur += clen;
+    }
+    // Attach single trailing sentence punct (only before whitespace/EOF) and stop.
+    if cur < n
+        && is_v5_en_sentence_punct(bytes[cur])
+        && (cur + 1 == n || is_v5_ascii_ws(bytes[cur + 1]))
+        && (cur + 1 - pos) <= 32
+    {
+        return (cur + 1 - pos, false);
+    }
+
+    // Extend across space-separated pure-alpha English prose words while <= 32 bytes.
+    while cur + 1 < n && bytes[cur] == b' ' && bytes[cur + 1].is_ascii_alphabetic() {
+        let mut next = cur + 1;
+        let mut next_has_us = false;
+        while next < n && (next - pos) <= 32 && is_ascii_ident(bytes[next]) {
+            if bytes[next] == b'_' {
+                next_has_us = true;
+                break;
+            }
+            next += 1;
+        }
+        if next_has_us || (next - pos) > 32 {
+            break;
+        }
+        let nclen = match_v5_en_contraction(bytes, next);
+        if nclen > 0 && (next + nclen - pos) <= 32 {
+            next += nclen;
+        }
+        let mut stop_after = false;
+        if next < n
+            && is_v5_en_sentence_punct(bytes[next])
+            && (next + 1 == n || is_v5_ascii_ws(bytes[next + 1]))
+            && (next + 1 - pos) <= 32
+        {
+            next += 1;
+            stop_after = true;
+        }
+        cur = next;
+        if stop_after {
+            break;
+        }
+    }
+
+    (cur - pos, false)
+}
+
+/// Zero-regex finite-state pretokenizer step (`ver = 5` DP + Bilingual SuperToken mode):
+/// Allows Japanese clause punctuation (`、。！？「」『』（）【】・：`) inside <= 32-codepoint
+/// Japanese runs, and groups pure-alpha English prose words + contractions + trailing `, . ? !`
+/// inside <= 32-byte English runs (code identifiers with `_`, digits, and operators stay isolated).
 #[inline]
 pub fn pretokenize_v5_next(text: &str, pos: usize, at_line_start: bool) -> (usize, bool) {
     let bytes = text.as_bytes();
     let b0 = bytes[pos];
     if b0 < 128 {
-        return pretokenize_v4_ascii_next(bytes, pos, at_line_start);
+        return pretokenize_v5_ascii_next(bytes, pos, at_line_start);
     }
     let rest = &text[pos..];
     let c0 = rest.chars().next().unwrap();
@@ -961,9 +1074,10 @@ impl CombuTok {
             return Err(format!("unsupported CTOK version: {ver}"));
         }
         let vocab_size = read_u32(data, &mut off)? as usize;
-        if vocab_size == 0 || vocab_size > 65_536 {
+        let max_vocab = if ver >= 5 { 1_000_000 } else { 65_536 };
+        if vocab_size == 0 || vocab_size > max_vocab {
             return Err(format!(
-                "CTOK vocab_size out of u16 range (1..=65536): {vocab_size}"
+                "CTOK v{ver} vocab_size out of range (1..={max_vocab}): {vocab_size}"
             ));
         }
         let pad_id = read_u32(data, &mut off)? as usize;
@@ -972,14 +1086,14 @@ impl CombuTok {
         let eos_id = read_u32(data, &mut off)? as usize;
 
         let mut byte_to_tok = [0u16; 256];
-        let mut utf8_vec_id = u16::MAX;
+        let mut utf8_vec_id = u32::MAX;
         let mut flags = 0u32;
         if ver >= 4 {
             let uv = read_u32(data, &mut off)?;
             if uv as usize >= vocab_size {
                 return Err(format!("CTOK v{ver} utf8_vec_id out of range: {uv}"));
             }
-            utf8_vec_id = uv as u16;
+            utf8_vec_id = uv;
             flags = read_u32(data, &mut off)?;
         } else {
             for slot in &mut byte_to_tok {
@@ -1007,8 +1121,8 @@ impl CombuTok {
                 }
             }
         }
-        let mut ascii_to_tok = [u16::MAX; 128];
-        let mut bmp_to_tok = vec![u16::MAX; 65_536];
+        let mut ascii_to_tok = [u32::MAX; 128];
+        let mut bmp_to_tok = vec![u32::MAX; 65_536];
         let mut smp_to_tok = HashMap::with_capacity(256);
         for tid in 0..vocab_size {
             if tid == pad_id
@@ -1027,12 +1141,12 @@ impl CombuTok {
                 if let (Some(ch), None) = (it.next(), it.next()) {
                     let cp = ch as u32;
                     if cp < 128 {
-                        ascii_to_tok[cp as usize] = tid as u16;
-                        bmp_to_tok[cp as usize] = tid as u16;
+                        ascii_to_tok[cp as usize] = tid as u32;
+                        bmp_to_tok[cp as usize] = tid as u32;
                     } else if cp < 65_536 {
-                        bmp_to_tok[cp as usize] = tid as u16;
+                        bmp_to_tok[cp as usize] = tid as u32;
                     } else {
-                        smp_to_tok.insert(ch, tid as u16);
+                        smp_to_tok.insert(ch, tid as u32);
                     }
                 }
             }
@@ -1154,7 +1268,7 @@ impl CombuTok {
     /// Whole-chunk lookup for `ver = 4` (valid because every vocabulary entry is BPE-reachable):
     /// returns the token ID when the whole pretokenized chunk is itself a vocabulary entry.
     #[inline(always)]
-    pub fn lookup_whole_chunk(&self, chunk: &[u8]) -> Option<u16> {
+    pub fn lookup_whole_chunk(&self, chunk: &[u8]) -> Option<u32> {
         if self.chunk_table.is_empty() || chunk.is_empty() {
             return None;
         }
@@ -1171,7 +1285,7 @@ impl CombuTok {
                 let s = unsafe { *self.vocab_offsets.get_unchecked(tid) } as usize;
                 let e = unsafe { *self.vocab_offsets.get_unchecked(tid + 1) } as usize;
                 if &self.vocab_bytes[s..e] == chunk {
-                    return Some(tid as u16);
+                    return Some(tid as u32);
                 }
             }
             idx = (idx + 1) & mask;
@@ -1199,11 +1313,11 @@ impl CombuTok {
     }
 
     #[inline(always)]
-    pub fn lookup_char(&self, ch: char) -> Option<u16> {
+    pub fn lookup_char(&self, ch: char) -> Option<u32> {
         let code = ch as u32;
         if code < 65_536 {
             let tid = unsafe { *self.bmp_to_tok.get_unchecked(code as usize) };
-            return if tid != u16::MAX { Some(tid) } else { None };
+            return if tid != u32::MAX { Some(tid) } else { None };
         }
         self.smp_to_tok.get(&ch).copied()
     }
@@ -1355,28 +1469,28 @@ impl CombuTok {
             let code = ch as u32;
             if code < 128 {
                 let tid = unsafe { *self.ascii_to_tok.get_unchecked(code as usize) };
-                if tid != u16::MAX {
-                    tmp.push(tid);
+                if tid != u32::MAX {
+                    tmp.push(tid as u16);
                 } else if self.version == 4 {
-                    tmp.push(self.utf8_vec_id);
+                    tmp.push(self.utf8_vec_id as u16);
                 } else {
                     tmp.push(self.byte_to_tok[code as usize]);
                 }
             } else if code < 65_536 {
                 let tid = unsafe { *self.bmp_to_tok.get_unchecked(code as usize) };
-                if tid != u16::MAX {
-                    tmp.push(tid);
+                if tid != u32::MAX {
+                    tmp.push(tid as u16);
                 } else if self.version == 4 {
-                    tmp.push(self.utf8_vec_id);
+                    tmp.push(self.utf8_vec_id as u16);
                 } else {
                     for &b in ch.encode_utf8(&mut utf8_buf).as_bytes() {
                         tmp.push(self.byte_to_tok[b as usize]);
                     }
                 }
             } else if let Some(&tid) = self.smp_to_tok.get(&ch) {
-                tmp.push(tid);
+                tmp.push(tid as u16);
             } else if self.version == 4 {
-                tmp.push(self.utf8_vec_id);
+                tmp.push(self.utf8_vec_id as u16);
             } else {
                 for &b in ch.encode_utf8(&mut utf8_buf).as_bytes() {
                     tmp.push(self.byte_to_tok[b as usize]);
@@ -1400,33 +1514,33 @@ impl CombuTok {
             let code = ch as u32;
             if code < 128 {
                 let tid = unsafe { *self.ascii_to_tok.get_unchecked(code as usize) };
-                if tid != u16::MAX {
-                    tmp.push(tid);
+                if tid != u32::MAX {
+                    tmp.push(tid as u16);
                 } else {
-                    tmp.push(self.utf8_vec_id);
+                    tmp.push(self.utf8_vec_id as u16);
                     out.utf8_codepoints.push(code);
                 }
             } else if code < 65_536 {
                 let tid = unsafe { *self.bmp_to_tok.get_unchecked(code as usize) };
-                if tid != u16::MAX {
-                    tmp.push(tid);
+                if tid != u32::MAX {
+                    tmp.push(tid as u16);
                 } else {
-                    tmp.push(self.utf8_vec_id);
+                    tmp.push(self.utf8_vec_id as u16);
                     out.utf8_codepoints.push(code);
                 }
             } else if let Some(&tid) = self.smp_to_tok.get(&ch) {
-                tmp.push(tid);
+                tmp.push(tid as u16);
             } else {
-                tmp.push(self.utf8_vec_id);
+                tmp.push(self.utf8_vec_id as u16);
                 out.utf8_codepoints.push(code);
             }
         }
         self.run_bpe_on_tmp(tmp);
-        out.ids.extend_from_slice(tmp);
+        out.ids.extend(tmp.iter().map(|&x| x as u32));
     }
 
     #[inline(always)]
-    fn lookup_piece_with_fnv(&self, piece: &[u8], fnv_state: u32) -> Option<u16> {
+    fn lookup_piece_with_fnv(&self, piece: &[u8], fnv_state: u32) -> Option<u32> {
         let mut h = fnv_state;
         h ^= h >> 16;
         h = h.wrapping_mul(0x7FEB_352D);
@@ -1445,7 +1559,7 @@ impl CombuTok {
                 let s = unsafe { *self.vocab_offsets.get_unchecked(tid) } as usize;
                 let e = unsafe { *self.vocab_offsets.get_unchecked(tid + 1) } as usize;
                 if &self.vocab_bytes[s..e] == piece {
-                    return Some(tid as u16);
+                    return Some(tid as u32);
                 }
             }
             idx = (idx + 1) & mask;
@@ -1458,13 +1572,13 @@ impl CombuTok {
     fn encode_chunk_dp(
         &self,
         chunk: &str,
-        out_ids_u16: Option<&mut Vec<u16>>,
+        out_ids_u32: Option<&mut Vec<u32>>,
         out_ids_usize: Option<&mut Vec<usize>>,
         mut out_cps: Option<&mut Vec<u32>>,
     ) {
         let bytes = chunk.as_bytes();
         if let Some(tid) = self.lookup_whole_chunk(bytes) {
-            if let Some(v) = out_ids_u16 {
+            if let Some(v) = out_ids_u32 {
                 v.push(tid);
             } else if let Some(v) = out_ids_usize {
                 v.push(tid as usize);
@@ -1473,7 +1587,7 @@ impl CombuTok {
         }
         let mut offs = [0usize; 33];
         let mut cps = [0u32; 32];
-        let mut singles = [0u16; 32];
+        let mut singles = [0u32; 32];
         let mut l = 0usize;
         for (bpos, ch) in chunk.char_indices() {
             if l >= 32 {
@@ -1484,14 +1598,14 @@ impl CombuTok {
             cps[l] = cp;
             let tid = if cp < 128 {
                 let t = unsafe { *self.ascii_to_tok.get_unchecked(cp as usize) };
-                if t != u16::MAX {
+                if t != u32::MAX {
                     t
                 } else {
                     self.utf8_vec_id
                 }
             } else if cp < 65_536 {
                 let t = unsafe { *self.bmp_to_tok.get_unchecked(cp as usize) };
-                if t != u16::MAX {
+                if t != u32::MAX {
                     t
                 } else {
                     self.utf8_vec_id
@@ -1511,7 +1625,7 @@ impl CombuTok {
         }
         if l == 1 {
             let tid = singles[0];
-            if let Some(v) = out_ids_u16 {
+            if let Some(v) = out_ids_u32 {
                 v.push(tid);
             } else if let Some(v) = out_ids_usize {
                 v.push(tid as usize);
@@ -1526,7 +1640,7 @@ impl CombuTok {
 
         let mut dp_cost = [0u16; 33];
         let mut dp_len = [1u8; 32];
-        let mut dp_tid = [0u16; 32];
+        let mut dp_tid = [0u32; 32];
 
         for i in (0..l).rev() {
             let mut best_cost = 1u16 + dp_cost[i + 1];
@@ -1574,7 +1688,7 @@ impl CombuTok {
         }
 
         let mut i = 0usize;
-        if let Some(v) = out_ids_u16 {
+        if let Some(v) = out_ids_u32 {
             while i < l {
                 let tid = dp_tid[i];
                 v.push(tid);

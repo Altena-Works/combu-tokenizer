@@ -680,11 +680,11 @@ fn parse_args() -> Args {
     }
     if a.ctok.is_empty() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        for size in ["16k", "32k", "64k"] {
-            a.ctok.push((
-                format!("ctok_{size}"),
-                root.join(format!("models/ctok_{size}/ctok_{size}.ctok")),
-            ));
+        for size in ["16k", "32k", "64k", "128k"] {
+            let p = root.join(format!("models/ctok_{size}/ctok_{size}.ctok"));
+            if p.exists() {
+                a.ctok.push((format!("ctok_{size}"), p));
+            }
         }
     }
     a

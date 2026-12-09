@@ -42,7 +42,7 @@ CTOK_CUDA_API int ctok_cuda_encode_batch(
     uint32_t utf8_len,
     const uint32_t* line_offs,
     uint32_t n_lines,
-    uint16_t* out_toks,
+    uint32_t* out_toks,
     uint32_t out_toks_cap,
     uint32_t* out_line_tok_offs,
     uint32_t* out_total_toks
@@ -82,7 +82,7 @@ CTOK_CUDA_API int ctok_cuda_bench_batch(
     uint32_t n_lines,
     int iters,
     CtokCudaBenchStats* out_stats,
-    uint16_t* out_e2e_toks,
+    uint32_t* out_e2e_toks,
     uint32_t out_e2e_toks_cap
 );
 

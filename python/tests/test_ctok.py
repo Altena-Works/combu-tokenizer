@@ -8,7 +8,10 @@ from ctok import CtokDirBasis, CtokEncoded, CtokTokenizer
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
-@pytest.mark.parametrize("size,expected_v", [("16k", 16384), ("32k", 32768), ("64k", 65536)])
+@pytest.mark.parametrize(
+    "size,expected_v",
+    [("16k", 16384), ("32k", 32768), ("64k", 65536), ("128k", 131072)],
+)
 def test_lineup_load_and_basic_roundtrip(size: str, expected_v: int) -> None:
     tok = ctok.load(size)
     assert tok.vocab_size == expected_v

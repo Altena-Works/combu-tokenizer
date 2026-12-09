@@ -3,7 +3,7 @@
 The source code in this repository is licensed under the **Apache License 2.0**
 (see [`../LICENSE`](../LICENSE)).
 
-The prebuilt vocabulary and glyph files in `models/ctok_{16k,32k,64k}/` (`*.ctok`, `*.glyph`)
+The prebuilt vocabulary and glyph files in `models/ctok_{16k,32k,64k,128k}/` (`*.ctok`, `*.glyph`)
 were constructed using publicly available third-party linguistic resources. If you redistribute
 these model files, please review and comply with the upstream terms below:
 
@@ -11,6 +11,11 @@ these model files, please review and comply with the upstream terms below:
    - Used for Japanese subword frequency statistics and vocabulary training.
    - License: Creative Commons Attribution-ShareAlike (CC BY-SA 4.0)
    - Source: https://dumps.wikimedia.org/jawiki/
+
+2. **FineWeb-Edu (HuggingFaceFW)**
+   - Used for general English 2-word SuperToken and sentence-punctuation frequency statistics.
+   - License: ODC-By 1.0
+   - Source: https://huggingface.co/datasets/HuggingFaceFW/fineweb-edu
 
 2. **Mozc Open-Source Japanese Input Method Dictionary**
    - Used for single-kanji JIS coverage checks and rare/advanced kanji compound harvesting.

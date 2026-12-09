@@ -15,12 +15,13 @@ use crate::jis::{
 };
 use crate::json::JsonValue;
 
-/// Supported CTOK vocabulary size lineup (`16k`, `32k`, `64k`).
+/// Supported CTOK vocabulary size lineup (`16k`, `32k`, `64k`, `128k`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CtokSize {
     K16,
     K32,
     K64,
+    K128,
 }
 
 impl CtokSize {
@@ -29,8 +30,9 @@ impl CtokSize {
             "16k" | "16384" => Ok(Self::K16),
             "32k" | "32768" => Ok(Self::K32),
             "64k" | "65536" => Ok(Self::K64),
+            "128k" | "131072" => Ok(Self::K128),
             _ => Err(format!(
-                "unsupported CTOK size '{s}' (supported: 16k, 32k, 64k)"
+                "unsupported CTOK size '{s}' (supported: 16k, 32k, 64k, 128k)"
             )),
         }
     }
@@ -40,6 +42,7 @@ impl CtokSize {
             Self::K16 => "16k",
             Self::K32 => "32k",
             Self::K64 => "64k",
+            Self::K128 => "128k",
         }
     }
 
@@ -48,18 +51,20 @@ impl CtokSize {
             Self::K16 => 16_384,
             Self::K32 => 32_768,
             Self::K64 => 65_536,
+            Self::K128 => 131_072,
         }
     }
 
     fn include_jis3(self) -> bool {
-        matches!(self, Self::K32 | Self::K64)
+        matches!(self, Self::K32 | Self::K64 | Self::K128)
     }
 
     fn ja_bpe_merges(self) -> usize {
         match self {
-            Self::K16 => 7_200,
-            Self::K32 => 18_500,
-            Self::K64 => 46_000,
+            Self::K16 => 7_000,
+            Self::K32 => 17_800,
+            Self::K64 => 40_000,
+            Self::K128 => 72_000,
         }
     }
 
@@ -68,6 +73,7 @@ impl CtokSize {
             Self::K16 => 350_000,
             Self::K32 => 450_000,
             Self::K64 => 550_000,
+            Self::K128 => 550_000,
         }
     }
 
@@ -76,14 +82,26 @@ impl CtokSize {
             Self::K16 => 100,
             Self::K32 => 400,
             Self::K64 => 800,
+            Self::K128 => 2_000,
         }
     }
 
     fn en_reserve(self) -> usize {
         match self {
-            Self::K16 => 2_000,
-            Self::K32 => 5_600,
-            Self::K64 => 10_400,
+            Self::K16 => 2_200,
+            Self::K32 => 6_300,
+            Self::K64 => 16_400,
+            Self::K128 => 48_000,
+        }
+    }
+
+    fn en_supertoken_budgets(self) -> (usize, usize) {
+        // (max_2word_bigrams, max_word_punct)
+        match self {
+            Self::K16 => (120, 60),
+            Self::K32 => (500, 200),
+            Self::K64 => (2_200, 700),
+            Self::K128 => (5_000, 1_500),
         }
     }
 
@@ -91,6 +109,7 @@ impl CtokSize {
         match self {
             Self::K16 => 4_096,
             Self::K32 | Self::K64 => 8_192,
+            Self::K128 => 16_384,
         }
     }
 
@@ -99,6 +118,7 @@ impl CtokSize {
             Self::K16 => 500,
             Self::K32 => 1_000,
             Self::K64 => 1_400,
+            Self::K128 => 3_200,
         }
     }
 
@@ -107,6 +127,7 @@ impl CtokSize {
             Self::K16 => 800,
             Self::K32 => 1_600,
             Self::K64 => 2_400,
+            Self::K128 => 8_000,
         }
     }
 }
@@ -117,6 +138,8 @@ pub struct BuildConfig {
     pub wiki_lines: usize,
     pub extra_ja_jsonl: Option<PathBuf>,
     pub extra_ja_lines: usize,
+    pub en_jsonl: Option<PathBuf>,
+    pub en_lines: usize,
     pub mozc_dict_dir: Option<PathBuf>,
     pub mozc_single_kanji_dir: Option<PathBuf>,
     pub base_16k_json: Option<PathBuf>,
@@ -133,6 +156,8 @@ impl BuildConfig {
             wiki_lines: 400_000,
             extra_ja_jsonl: None,
             extra_ja_lines: 250_000,
+            en_jsonl: None,
+            en_lines: 50_000,
             mozc_dict_dir: None,
             mozc_single_kanji_dir: None,
             base_16k_json: None,
@@ -206,21 +231,258 @@ pub fn harvest_english_oed_and_code(
         .collect();
     items.sort_by_key(|&(_, tid)| tid);
 
-    let mut words = Vec::with_capacity(target_count);
+    let mut space_words = Vec::with_capacity(target_count);
+    let mut bare_words = Vec::with_capacity(target_count / 2);
     let mut seen = HashSet::with_capacity(target_count * 2);
+
+    // Guarantee all 52 `" a".." z"` and `" A".." Z"` single-letter space-prefixed words first!
+    for ch in ('a'..='z').chain('A'..='Z') {
+        let s = format!(" {ch}");
+        if seen.insert(s.clone()) {
+            space_words.push(s);
+        }
+    }
+
     for (raw_p, _) in items {
         let s = decode_gpt2_piece(raw_p);
         if s.len() < 2 || s.len() > 24 || !s.bytes().all(|b| (32..127).contains(&b)) {
             continue;
         }
         if is_ascii_code_or_en_word(&s) && seen.insert(s.clone()) {
-            words.push(s);
-            if words.len() >= target_count {
+            if s.starts_with(' ') {
+                space_words.push(s);
+            } else {
+                bare_words.push(s);
+            }
+            if space_words.len() + bare_words.len() >= target_count * 2 {
                 break;
             }
         }
     }
+
+    // Interleave at 75:25 (3 space-prefixed English words per 1 bare word / code identifier)
+    let mut words = Vec::with_capacity(target_count);
+    let (mut si, mut bi) = (0usize, 0usize);
+    while words.len() < target_count && (si < space_words.len() || bi < bare_words.len()) {
+        for _ in 0..3 {
+            if si < space_words.len() && words.len() < target_count {
+                words.push(std::mem::take(&mut space_words[si]));
+                si += 1;
+            }
+        }
+        if bi < bare_words.len() && words.len() < target_count {
+            words.push(std::mem::take(&mut bare_words[bi]));
+            bi += 1;
+        }
+    }
     Ok(words)
+}
+
+const EN_CONTRACTIONS: &[&str] = &[
+    "I'm",
+    "I've",
+    "I'll",
+    "I'd",
+    " I'm",
+    " I've",
+    " I'll",
+    " I'd",
+    "don't",
+    " don't",
+    "didn't",
+    " didn't",
+    "doesn't",
+    " doesn't",
+    "can't",
+    " can't",
+    "won't",
+    " won't",
+    "wouldn't",
+    " wouldn't",
+    "couldn't",
+    " couldn't",
+    "shouldn't",
+    " shouldn't",
+    "isn't",
+    " isn't",
+    "aren't",
+    " aren't",
+    "wasn't",
+    " wasn't",
+    "weren't",
+    " weren't",
+    "haven't",
+    " haven't",
+    "hasn't",
+    " hasn't",
+    "hadn't",
+    " hadn't",
+    "it's",
+    " it's",
+    "It's",
+    "that's",
+    " that's",
+    "That's",
+    "there's",
+    " there's",
+    "There's",
+    "what's",
+    " what's",
+    "What's",
+    "who's",
+    " who's",
+    "he's",
+    " he's",
+    "He's",
+    "she's",
+    " she's",
+    "She's",
+    "you're",
+    " you're",
+    "You're",
+    "we're",
+    " we're",
+    "We're",
+    "they're",
+    " they're",
+    "They're",
+    "you've",
+    " you've",
+    "we've",
+    " we've",
+    "they've",
+    " they've",
+    "you'll",
+    " you'll",
+    "we'll",
+    " we'll",
+    "they'll",
+    " they'll",
+    "he'll",
+    " he'll",
+    "she'll",
+    " she'll",
+    "you'd",
+    " you'd",
+    "we'd",
+    " we'd",
+    "they'd",
+    " they'd",
+    "he'd",
+    " he'd",
+    "she'd",
+    " she'd",
+    "let's",
+    " let's",
+    "Let's",
+];
+
+/// Harvests general English 2-word SuperTokens (`" of the"`, `" in the"`, ...) and trailing
+/// sentence-punctuation words (`" it."`, `" time."`, `" that,"`, ...) from an English JSONL or
+/// plain-text corpus (e.g. FineWeb-Edu), with zero external dependencies.
+fn harvest_english_supertokens(
+    en_path: Option<&Path>,
+    max_lines: usize,
+    max_bigrams: usize,
+    max_puncts: usize,
+) -> (Vec<String>, Vec<String>) {
+    let Some(path) = en_path else {
+        return (Vec::new(), Vec::new());
+    };
+    let Ok(f) = File::open(path) else {
+        return (Vec::new(), Vec::new());
+    };
+    let mut bigrams: HashMap<String, u32> = HashMap::new();
+    let mut puncts: HashMap<String, u32> = HashMap::new();
+    let reader = BufReader::with_capacity(1 << 20, f);
+    let mut seen_lines = 0usize;
+    for line_res in reader.lines() {
+        let Ok(raw) = line_res else {
+            break;
+        };
+        if raw.is_empty() {
+            continue;
+        }
+        let text = if raw.as_bytes().first() == Some(&b'{') {
+            match crate::json::extract_json_string_field(&raw, "\"text\"") {
+                Some(t) => t,
+                None => continue,
+            }
+        } else {
+            raw
+        };
+        let b = text.as_bytes();
+        let n = b.len();
+        let mut i = 0usize;
+        let mut prev_space_word: Option<(usize, usize)> = None;
+        while i < n {
+            let starts_space = b[i] == b' ' && i + 1 < n && b[i + 1].is_ascii_alphabetic();
+            if starts_space || b[i].is_ascii_alphabetic() {
+                let start = i;
+                if starts_space {
+                    i += 1;
+                }
+                while i < n && b[i].is_ascii_alphabetic() {
+                    i += 1;
+                }
+                // Skip code identifiers containing '_'
+                if i < n && b[i] == b'_' {
+                    while i < n && (b[i].is_ascii_alphanumeric() || b[i] == b'_') {
+                        i += 1;
+                    }
+                    prev_space_word = None;
+                    continue;
+                }
+                let word_end = i;
+                if starts_space && (word_end - start) <= 14 {
+                    if let Some((ps, pe)) = prev_space_word {
+                        if (pe - ps) + (word_end - start) <= 18 {
+                            let mut s = String::with_capacity((pe - ps) + (word_end - start));
+                            s.push_str(&text[ps..pe]);
+                            s.push_str(&text[start..word_end]);
+                            *bigrams.entry(s).or_insert(0) += 1;
+                        }
+                    }
+                    prev_space_word = Some((start, word_end));
+                } else {
+                    prev_space_word = None;
+                }
+                if i < n
+                    && matches!(b[i], b'.' | b',' | b'?' | b'!')
+                    && (i + 1 == n || matches!(b[i + 1], b' ' | b'\t' | b'\n' | b'\r'))
+                    && starts_space
+                    && (word_end - start) >= 2
+                    && (word_end - start + 1) <= 18
+                {
+                    let mut s = String::with_capacity(word_end - start + 1);
+                    s.push_str(&text[start..word_end]);
+                    s.push(b[i] as char);
+                    *puncts.entry(s).or_insert(0) += 1;
+                    prev_space_word = None;
+                    i += 1;
+                }
+            } else {
+                prev_space_word = None;
+                i += 1;
+            }
+        }
+        seen_lines += 1;
+        if seen_lines >= max_lines {
+            break;
+        }
+    }
+    let mut bi_vec: Vec<(String, u32)> = bigrams.into_iter().filter(|&(_, c)| c >= 5).collect();
+    bi_vec.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    bi_vec.truncate(max_bigrams);
+
+    let mut pu_vec: Vec<(String, u32)> = puncts.into_iter().filter(|&(_, c)| c >= 5).collect();
+    pu_vec.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    pu_vec.truncate(max_puncts);
+
+    (
+        bi_vec.into_iter().map(|(s, _)| s).collect(),
+        pu_vec.into_iter().map(|(s, _)| s).collect(),
+    )
 }
 
 /// Heuristic proxy for advanced (Kanken grade-1 level) vocabulary: 2-4 kanji Mozc dictionary
@@ -433,10 +695,36 @@ pub fn build_ctok(size: CtokSize, cfg: &BuildConfig) -> Result<(), String> {
     }
 
     let mut en_word_rank: HashMap<String, usize> = HashMap::new();
+    // 1. High-value English contractions + corpus-learned 2-word SuperTokens & punct-words
+    let (max_bi, max_pu) = size.en_supertoken_budgets();
+    let (en_bigrams, en_puncts) =
+        harvest_english_supertokens(cfg.en_jsonl.as_deref(), cfg.en_lines, max_bi, max_pu);
+    let mut en_rank_cursor = 0usize;
+    for &c in EN_CONTRACTIONS {
+        if vocab_set.len() >= target_v {
+            break;
+        }
+        if c.chars().all(|ch| base_set.contains(&ch)) && vocab_set.insert(c.to_string()) {
+            en_word_rank.insert(c.to_string(), en_rank_cursor);
+            en_rank_cursor += 1;
+        }
+    }
+    for s in en_bigrams.into_iter().chain(en_puncts) {
+        if vocab_set.len() >= target_v {
+            break;
+        }
+        if s.chars().all(|ch| base_set.contains(&ch)) && vocab_set.insert(s.clone()) {
+            en_word_rank.insert(s, en_rank_cursor);
+            en_rank_cursor += 1;
+        }
+    }
+
+    // 2. 75:25 space-prefixed / bare English words & code identifiers (incl. all 52 " a".." Z")
     if let Some(qwen_p) = &cfg.qwen_tok_json {
-        let en_words = harvest_english_oed_and_code(qwen_p, 55_000)?;
-        for (rank_i, w) in en_words.into_iter().enumerate() {
-            en_word_rank.insert(w.clone(), rank_i);
+        let en_words = harvest_english_oed_and_code(qwen_p, 65_000)?;
+        for w in en_words {
+            en_word_rank.entry(w.clone()).or_insert(en_rank_cursor);
+            en_rank_cursor += 1;
             if vocab_set.len() >= target_v {
                 break;
             }
@@ -664,6 +952,7 @@ mod tests {
         assert_eq!(CtokSize::parse("16k").unwrap().vocab_size(), 16_384);
         assert_eq!(CtokSize::parse("32k").unwrap().vocab_size(), 32_768);
         assert_eq!(CtokSize::parse("64k").unwrap().vocab_size(), 65_536);
+        assert_eq!(CtokSize::parse("128k").unwrap().vocab_size(), 131_072);
         assert!(CtokSize::parse("12k").is_err());
     }
 

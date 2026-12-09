@@ -192,8 +192,8 @@ pub fn encode_ctok_v5_bytes(
     flags: u32,
 ) -> Result<Vec<u8>, String> {
     let v = id_to_piece.len();
-    if v == 0 || v > 65_536 {
-        return Err(format!("vocab size {v} out of range 1..=65536"));
+    if v == 0 || v > 1_000_000 {
+        return Err(format!("vocab size {v} out of range 1..=1000000"));
     }
 
     let pad_id = *vocab.get("[PAD]").unwrap_or(&0) as u32;
