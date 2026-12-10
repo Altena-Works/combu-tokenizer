@@ -16,7 +16,7 @@ claimed for them (see [section 4](#4-gpu-vs-gpu-baselines-rapids-blockbpe)).
 
 ![CTOK Tokenizer Benchmark Suite](assets/ctok_benchmark_suite.svg)
 
-Raw data: [`results/ctok_v4_cpu_results.json`](results/ctok_v4_cpu_results.json), [`results/ctok_external_ja_results.json`](results/ctok_external_ja_results.json), [`results/ctok_kototok_style_benchmarks.json`](results/ctok_kototok_style_benchmarks.json) ·
+Raw data: [`results/ctok_v4_cpu_results.json`](results/ctok_v4_cpu_results.json), [`results/ctok_external_ja_results.json`](results/ctok_external_ja_results.json), [`results/ctok_kototok_style_benchmarks.json`](results/ctok_kototok_style_benchmarks.json), [`results/ctok_cjk_en_opus100.json`](results/ctok_cjk_en_opus100.json) ·
 Harnesses: [`benches/fair-bench`](../benches/fair-bench/src/main.rs), [`std_tok_bench`](../benches/fair-bench/src/bin/std_tok_bench.rs)
 
 ### Setup
@@ -270,6 +270,25 @@ suffer exact trigram sparsity; a full neural LM pretraining comparison remains f
 - **Worst-case O(N) guarantee**: On 1 MiB of unpunctuated Japanese or ASCII, CTOK finishes in **13.5–25.8 ms** (1 thread) — **13–30× faster** than HF `tokenizers` baselines (`212–673 ms`), because CTOK's finite-state pretokenizer caps every chunk at 32 codepoints/bytes with zero regex backtracking.
 - **Unicode stress test**: Covering emoji + skin tones + ZWJ families, Regional Indicator flags, NFD dakuten/combining marks, box drawing, math symbols, IVS, and CJK Ext-B (`6,614 B`), all 5 CTOK sizes pass **100% lossless roundtrip** with 12–24% fewer tokens than `LLM-jp-3-100k` and `LFM2-65k`, whereas NFC-normalizing models (`CALM3-65k`, `Qwen3.5-4B`, `Qwen2.5-3B`) irreversibly mutate NFD dakuten and compatibility ideographs (`﨑→崎`, `髙→高`).
 
+### External CJK multilingual benchmark (`OPUS-100 JA / ZH / KO` & `EN`)
+
+![External CJK Multilingual Benchmark](assets/06_cjk_benchmark.svg)
+
+Evaluated on official `Helsinki-NLP/opus-100` test splits (`en-ja`, `en-zh`, `en-ko`; 1,000 test lines each, zero overlap with CTOK training). Raw data: [`results/ctok_cjk_en_opus100.json`](results/ctok_cjk_en_opus100.json).
+
+| Tokenizer | Vocab | `OPUS-100 EN` | `OPUS-100 JA` | `OPUS-100 ZH` | `OPUS-100 KO` |
+|---|---:|---:|---:|---:|---:|
+| **`ctok_256k`** | 262,144 | **4.736** (4.74 B/t) | **2.168** (6.03 B/t) | **1.795** (4.89 B/t) | 1.090 (2.53 B/t) |
+| **`ctok_128k`** | 131,072 | 4.504 (4.51 B/t) | 2.144 (5.96 B/t) | 1.187 (3.24 B/t) | 1.089 (2.52 B/t) |
+| `kototok-global-264k` (HF) | 267,817 | 4.187 (4.19 B/t) | 1.981 (5.51 B/t) | 1.744 (4.76 B/t) | **2.066** (4.79 B/t) |
+| `kototok-v2-bko3-200k` (HF) | 268,021 | 4.254 (4.26 B/t) | 1.967 (5.47 B/t) | 1.506 (4.11 B/t) | 1.319 (3.06 B/t) |
+| `Qwen3.5-4B` | 248,070 | 3.859 (3.87 B/t) | 1.755 (4.88 B/t) | 1.703 (4.64 B/t) | 1.806 (4.19 B/t) |
+| `LLM-jp-3-100k` | 99,574 | 3.706 (3.71 B/t) | 1.960 (5.45 B/t) | 1.160 (3.16 B/t) | 1.660 (3.85 B/t) |
+| `CALM3-65k` | 65,003 | 3.668 (3.67 B/t) | 1.969 (5.47 B/t) | 0.962 (2.62 B/t) | 0.654 (1.52 B/t) |
+| `LFM2-65k` | 64,400 | 3.773 (3.78 B/t) | 1.452 (4.03 B/t) | 1.265 (3.45 B/t) | 1.366 (3.17 B/t) |
+
+*Reading CJK honestly:* `ctok_256k` ranks **#1 across EN (`4.736`), JA (`2.168`), and ZH (`1.795`, +51% over `ctok_128k`)** out of all 21 evaluated tokenizers. On Korean (`KO`), `ctok_256k` achieves 0 OOV on modern Hangul syllables (`1.090 ch/tok`), while `kototok-global-264k` (`2.066`) and `Qwen3.5-4B` (`1.806`) compress Korean further because CTOK's `ver = 5` pretokenizer intentionally isolates Hangul per syllable to keep Japanese chunking clean.
+
 ### Evaluation design & data-leakage audit
 
 - **Zero-overlap external sets**: `JGLUE v1.1.0` (`JNLI`, `JSTS`, `JSQuAD`, `JCQA`), `Google MGSM-JA`, `OPUS-100 en-ja`, `GSM8K`, and `HumanEval` are fetched directly from public releases and were never included in CTOK vocabulary training.
@@ -330,22 +349,24 @@ JA lines, 1,846 lines of Rust source (`crates/ctok/src/lib.rs`), and 8 mixed JA/
 GB/s = 10^9 UTF-8 input bytes per second. Corpus: the JA Wikipedia file from section 1
 (×1 = 100k lines, 12.68 MiB; ×4 = the same lines repeated four times, 50.72 MiB).
 
-### Results
+### Results (RTX 4080, `repeat=4`, 50.72 MiB) & GPU-vs-GPU Comparison
 
-| GPU | Model | Corpus | ordered E2E (GB/s) | ordered E2E (M tok/s) | ordered GPU-resident (GB/s) | unordered kernels (GB/s) |
-|---|---|---|---:|---:|---:|---:|
-| RTX 4080 | `ctok_8k` | ×1 | 2.93 | 661 | 5.15 | 5.76 |
-| RTX 4080 | `ctok_8k` | ×4 | 2.20 | 496 | 6.79 | 7.40 |
-| RTX 4080 | `ctok_16k` | ×1 | 2.87 | 595 | 4.91 | 5.39 |
-| RTX 4080 | `ctok_16k` | ×4 | 3.36 | 696 | 6.50 | 6.95 |
-| RTX 4080 | `ctok_32k` | ×1 | 3.01 | 544 | 5.10 | 5.61 |
-| RTX 4080 | `ctok_32k` | ×4 | 3.38 | 612 | 6.18 | 6.60 |
-| RTX 4080 | `ctok_64k` | ×1 | 2.97 | 478 | 4.97 | 5.21 |
-| RTX 4080 | `ctok_64k` | ×4 | 3.36 | 541 | 5.88 | 6.21 |
-| RTX 4080 | `ctok_128k` | ×1 | 2.94 | 434 | 4.74 | 5.14 |
-| RTX 4080 | `ctok_128k` | ×4 | 3.33 | 491 | 5.67 | 6.00 |
-| RTX 4080 | `ctok_256k` | ×1 | 2.84 | 391 | 4.38 | 4.58 |
-| RTX 4080 | `ctok_256k` | ×4 | 3.36 | 463 | 5.71 | 5.96 |
+![CUDA GPU Tokenizer Comparison](assets/07_cuda_comparison.svg)
+
+| GPU | Engine / Model | Pipeline & Transfers | Throughput (GB/s) | Throughput (M tok/s) | CPU↔GPU Parity |
+|---|---|---|---:|---:|:---:|
+| RTX 4080 | **`ctok_8k` (CUDA, GPU-res)** | ordered full pipeline (VRAM) | **7.51** | **1,644.9** | **0 diffs** |
+| RTX 4080 | **`ctok_8k` (CUDA, PCIe E2E)** | ordered + pinned H2D & D2H | **3.57** | **782.4** | **0 diffs** |
+| RTX 4080 | **`ctok_16k` (CUDA, GPU-res / E2E)** | ordered full pipeline | **7.05 / 3.54** | **1,411.4 / 709.6** | **0 diffs** |
+| RTX 4080 | **`ctok_32k` (CUDA, GPU-res / E2E)** | ordered full pipeline | **6.68 / 3.55** | **1,163.9 / 619.1** | **0 diffs** |
+| RTX 4080 | **`ctok_64k` (CUDA, GPU-res / E2E)** | ordered full pipeline | **6.27 / 3.51** | **967.5 / 541.8** | **0 diffs** |
+| RTX 4080 | **`ctok_128k` (CUDA, GPU-res / E2E)** | ordered full pipeline | **6.06 / 3.50** | **854.0 / 492.6** | **0 diffs** |
+| RTX 4080 | **`ctok_256k` (CUDA, GPU-res / E2E)** | ordered full pipeline | **5.37 / 3.38** | **739.5 / 465.5** | **0 diffs** |
+| RTX 4080 | `BlockBPE` re-impl (`chunk=128`, JA / EN) | merge kernel only, no pretok, no H2D | 1.08 / 1.13 | 377.4 / 340.1 | — |
+| RTX 4080 | `BlockBPE` re-impl (`chunk=512`, JA / EN) | merge kernel only, no pretok, no H2D | 0.38 / 0.39 | 129.5 / 114.9 | — |
+| RTX 4080 | `BlockBPE` re-impl (`chunk=2048`, EN) | merge kernel only, no pretok, no H2D | 0.12 | 34.4 | — |
+
+*BlockBPE baseline caveats:* Measured on the exact same RTX 4080 (`sm_89`, `device 0`) using [`cuda/bench_blockbpe_gpu.cu`](../cuda/bench_blockbpe_gpu.cu) (our re-implementation of ICML 2025 BlockBPE Algorithm 1 with a 49k GPT-2-style ByteLevel BPE merge table). BlockBPE timings exclude host byte→token mapping, pretokenization, and H2D/D2H transfers; even so, CTOK-CUDA's full ordered GPU-resident pipeline is **5.0×–7.0× faster** than BlockBPE (`chunk=128`) and **14×–20× faster** than `chunk=512`.
 
 Host: Ryzen 9 9950X, Windows 11, CUDA 13.3, driver 621.40 (measured on an idle RTX 4080).
 

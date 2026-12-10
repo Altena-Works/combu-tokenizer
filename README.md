@@ -38,10 +38,29 @@ reference vocabularies; see [models/NOTICE.md](models/NOTICE.md) and
 
 ## Performance at a glance
 
-![CTOK Tokenizer Benchmark Suite](docs/assets/ctok_benchmark_suite.svg)
+Measured on a Ryzen 9 9950X / RTX 4080 across 22 tokenizers (identical Rust harness & CUDA RTX 4080 harness).
+Full tables, setup, and caveats: **[docs/BENCHMARKS.md](docs/BENCHMARKS.md)**.
 
-Measured on a Ryzen 9 9950X / RTX 4080 across 20 tokenizers (identical Rust harness).
-Full tables, setup and caveats: **[docs/BENCHMARKS.md](docs/BENCHMARKS.md)**.
+### 01 · CPU Encode Throughput (1T & 16T)
+![CPU Encode Throughput](docs/assets/01_cpu_throughput.svg)
+
+### 02 · External Japanese Pareto Frontier (`JGLUE JNLI / JSTS`)
+![Japanese Pareto Frontier](docs/assets/02_ja_pareto.svg)
+
+### 03 · External English Pareto Frontier (`OPUS-100 EN`)
+![English Pareto Frontier](docs/assets/03_en_pareto.svg)
+
+### 04 · Multi-Domain Compression (EN · JA · Math · Code)
+![Multi-Domain Compression](docs/assets/04_multidomain.svg)
+
+### 05 · Academic Intrinsic & Structural Integrity
+![Intrinsic and Structural Integrity](docs/assets/05_intrinsic_integrity.svg)
+
+### 06 · External CJK Multilingual Benchmark (`OPUS-100 JA / ZH / KO`)
+![CJK Multilingual Benchmark](docs/assets/06_cjk_benchmark.svg)
+
+### 07 · CUDA GPU Tokenizer Comparison (RTX 4080)
+![CUDA GPU Tokenizer Comparison](docs/assets/07_cuda_comparison.svg)
 
 | | `ctok_8k` | `ctok_16k` | `ctok_32k` | `ctok_64k` | `ctok_128k` | `ctok_256k` | `CALM3-65k` | `Qwen3.5-4B` (248k) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -57,8 +76,8 @@ Full tables, setup and caveats: **[docs/BENCHMARKS.md](docs/BENCHMARKS.md)**.
 | Invalid UTF-8 vocab tokens | **0 (0.00%)** | **0 (0.00%)** | **0 (0.00%)** | **0 (0.00%)** | **0 (0.00%)** | **0 (0.00%)** | 1,040 (1.60%) | 944 (0.38%) |
 | Adversarial 1 MiB JA / ASCII (ms, 1T) | **8.3 / 9.5** | **8.9 / 10.9** | **9.8 / 13.2** | **11.1 / 13.6** | **12.3 / 17.2** | **13.1 / 18.6** | 277.7 / 672.8 | 299.7 / 471.0 |
 | Unicode stress (6.6 KB toks · lossless) | **2,944 · PASS** | **2,934 · PASS** | **2,934 · PASS** | **2,874 · PASS** | **2,819 · PASS** | **2,799 · PASS** | 3,100 · FAIL | 3,293 · FAIL |
-| CUDA RTX 4080, ordered E2E (GB/s, ×4) | 2.20 | 3.36 | **3.38** | 3.36 | 3.33 | 3.36 | — | — |
-| CUDA RTX 4080, GPU-resident (GB/s, ×4) | **6.79** | 6.50 | 6.18 | 5.88 | 5.67 | 5.71 | — | — |
+| CUDA RTX 4080, ordered E2E (GB/s, ×4) | **3.57** | 3.54 | 3.55 | 3.51 | 3.50 | 3.38 | — | — |
+| CUDA RTX 4080, GPU-resident (GB/s, ×4) | **7.51** | 7.05 | 6.68 | 6.27 | 6.06 | 5.37 | — | — |
 
 Full multi-axis tables — including direct comparisons against `kototok` (`8k / 200k / 264k`),
 Sudachi + UniDic morphological boundary cross-validation, Kneser-Ney trigram-LM `bits/byte`,
