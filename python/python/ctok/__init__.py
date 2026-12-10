@@ -86,9 +86,9 @@ class CtokTokenizer:
         >>> ids = tok.encode("日本語のテキスト")
         >>> tok.decode(ids)
         '日本語のテキスト'
-        >>> enc = tok.encode_v2("𠮷野家で🦀")
+        >>> enc = tok.encode_v2("𰻞𰻞亭で🦀")
         >>> tok.decode_v2(enc)
-        '𠮷野家で🦀'
+        '𰻞𰻞亭で🦀'
     """
 
     __slots__ = ("_tok", "model_path")

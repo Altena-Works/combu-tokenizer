@@ -25,8 +25,8 @@ ids = tok.encode("日本語のテキストを高速にトークナイズしま�
 text = tok.decode(ids)
 
 # Lossless v2 API (preserves emoji, IVS, CJK Ext-B via <UTF8_VEC>)
-enc = tok.encode_v2("𠮷野家で🦀を食べる。")
-assert tok.decode_v2(enc) == "𠮷野家で🦀を食べる。"
+enc = tok.encode_v2("𰻞𰻞亭で🦀を食べる。")
+assert tok.decode_v2(enc) == "𰻞𰻞亭で🦀を食べる。"
 
 # Parallel batch encoding (releases GIL, uses Rust Rayon threads)
 batch_ids = tok.encode_batch(["文1", "文2"])

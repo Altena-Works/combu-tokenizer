@@ -657,7 +657,7 @@ mod tests {
         }
         let tok = CombuTok::load(&model).expect("load ctok_16k");
         assert!(tok.version >= 4);
-        let sample = "東京🦀𠮷野家🚀";
+        let sample = "東京🦀𰻞𰻞亭🚀";
         let mut sc = CtokScratch::new();
         let mut enc = CtokV2Encoded::default();
         tok.encode_v2_with_scratch(sample, &mut sc, &mut enc);

@@ -1,75 +1,92 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="900" height="440" viewBox="0 0 900 440">
-<rect x="0" y="0" width="900" height="440" fill="#FFFFFF" rx="0"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="560" viewBox="0 0 900 560">
+<rect x="0" y="0" width="900" height="560" fill="#FFFFFF" rx="0"/>
 <rect x="20" y="18" width="28" height="22" fill="#F5F5F5" stroke="#DCDCDC" stroke-width="1" rx="0"/>
 <text x="34" y="33.5" text-anchor="middle" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="11.5" font-weight="600" fill="#1A1A1A">07</text>
-<text x="58" y="36" font-family="'Segoe UI Light', 'Segoe UI', 'Noto Sans JP', sans-serif" font-size="21" font-weight="300" fill="#1A1A1A" letter-spacing="-0.2">CUDA GPU Tokenizer Comparison (RTX 4080, GB/s)</text>
+<text x="58" y="36" font-family="'Segoe UI Light', 'Segoe UI', 'Noto Sans JP', sans-serif" font-size="21" font-weight="300" fill="#1A1A1A" letter-spacing="-0.2">CUDA GPU Tokenizer Comparison (GB/s)</text>
 <text x="600" y="31" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="14.5" font-weight="600" fill="#2F5FA8">7.51 GB/s</text>
 <text x="600" y="45" font-family="'Segoe UI', 'Meiryo UI', 'Noto Sans JP', sans-serif" font-size="9.5" fill="#636363">CTOK-CUDA GPU-res</text>
 <line x1="728" y1="16" x2="728" y2="48" stroke="#DCDCDC" stroke-width="1"/>
-<text x="740" y="31" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="14.5" font-weight="600" fill="#1A1A1A">7.0× vs BlockBPE</text>
-<text x="740" y="45" font-family="'Segoe UI', 'Meiryo UI', 'Noto Sans JP', sans-serif" font-size="9.5" fill="#636363">3.57 GB/s PCIe E2E</text>
+<text x="740" y="31" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="14.5" font-weight="600" fill="#1A1A1A">3.57 GB/s</text>
+<text x="740" y="45" font-family="'Segoe UI', 'Meiryo UI', 'Noto Sans JP', sans-serif" font-size="9.5" fill="#636363">CTOK-CUDA PCIe E2E</text>
 <line x1="20" y1="54" x2="880" y2="54" stroke="#DCDCDC" stroke-width="1"/>
-<rect x="24" y="64" width="10" height="10" fill="#2F5FA8" rx="0"/>
-<text x="39" y="73" font-family="'Segoe UI', 'Meiryo UI', 'Noto Sans JP', sans-serif" font-size="10" fill="#636363">CTOK-CUDA GPU-resident (ordered, full pipeline)</text>
-<rect x="342" y="64" width="10" height="10" fill="#8AB0E8" rx="0"/>
-<text x="357" y="73" font-family="'Segoe UI', 'Meiryo UI', 'Noto Sans JP', sans-serif" font-size="10" fill="#636363">CTOK-CUDA PCIe E2E (H2D + D2H)</text>
-<rect x="572" y="64" width="10" height="10" fill="#E58343" rx="0"/>
-<text x="587" y="73" font-family="'Segoe UI', 'Meiryo UI', 'Noto Sans JP', sans-serif" font-size="10" fill="#636363">BlockBPE CUDA (merge kernel only, no pretok)</text>
-<line x1="186.0" y1="86" x2="186.0" y2="408" stroke="#ECECEC" stroke-width="1"/>
-<text x="186.0" y="425" text-anchor="middle" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.5" fill="#9A9A9A">0 GB/s</text>
-<line x1="258.7" y1="86" x2="258.7" y2="408" stroke="#ECECEC" stroke-width="1"/>
-<text x="258.7" y="425" text-anchor="middle" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.5" fill="#9A9A9A">1 GB/s</text>
-<line x1="331.4" y1="86" x2="331.4" y2="408" stroke="#ECECEC" stroke-width="1"/>
-<text x="331.4" y="425" text-anchor="middle" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.5" fill="#9A9A9A">2 GB/s</text>
-<line x1="404.0" y1="86" x2="404.0" y2="408" stroke="#ECECEC" stroke-width="1"/>
-<text x="404.0" y="425" text-anchor="middle" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.5" fill="#9A9A9A">3 GB/s</text>
-<line x1="476.7" y1="86" x2="476.7" y2="408" stroke="#ECECEC" stroke-width="1"/>
-<text x="476.7" y="425" text-anchor="middle" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.5" fill="#9A9A9A">4 GB/s</text>
-<line x1="549.4" y1="86" x2="549.4" y2="408" stroke="#ECECEC" stroke-width="1"/>
-<text x="549.4" y="425" text-anchor="middle" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.5" fill="#9A9A9A">5 GB/s</text>
-<line x1="622.1" y1="86" x2="622.1" y2="408" stroke="#ECECEC" stroke-width="1"/>
-<text x="622.1" y="425" text-anchor="middle" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.5" fill="#9A9A9A">6 GB/s</text>
-<line x1="694.8" y1="86" x2="694.8" y2="408" stroke="#ECECEC" stroke-width="1"/>
-<text x="694.8" y="425" text-anchor="middle" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.5" fill="#9A9A9A">7 GB/s</text>
-<line x1="767.5" y1="86" x2="767.5" y2="408" stroke="#ECECEC" stroke-width="1"/>
-<text x="767.5" y="425" text-anchor="middle" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.5" fill="#9A9A9A">8 GB/s</text>
-<text x="176" y="106.0" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.2" font-weight="600" fill="#1A1A1A">ctok_8k (CUDA)</text>
-<rect x="186" y="93.0" width="545.8" height="9.5" fill="#2F5FA8" rx="0"/>
-<rect x="186" y="103.5" width="259.5" height="7.5" fill="#8AB0E8" rx="0"/>
-<text x="738.8" y="105.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.5" font-weight="600" fill="#2F5FA8">7.51 / 3.57</text>
-<text x="176" y="134.5" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.2" font-weight="600" fill="#1A1A1A">ctok_16k (CUDA)</text>
-<rect x="186" y="121.5" width="512.4" height="9.5" fill="#2F5FA8" rx="0"/>
-<rect x="186" y="132.0" width="257.3" height="7.5" fill="#8AB0E8" rx="0"/>
-<text x="705.4" y="133.5" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.5" font-weight="600" fill="#2F5FA8">7.05 / 3.54</text>
-<text x="176" y="163.0" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.2" font-weight="600" fill="#1A1A1A">ctok_32k (CUDA)</text>
-<rect x="186" y="150.0" width="485.5" height="9.5" fill="#2F5FA8" rx="0"/>
-<rect x="186" y="160.5" width="258.0" height="7.5" fill="#8AB0E8" rx="0"/>
-<text x="678.5" y="162.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.5" font-weight="600" fill="#2F5FA8">6.68 / 3.55</text>
-<text x="176" y="191.5" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.2" font-weight="600" fill="#1A1A1A">ctok_64k (CUDA)</text>
-<rect x="186" y="178.5" width="455.7" height="9.5" fill="#2F5FA8" rx="0"/>
-<rect x="186" y="189.0" width="255.1" height="7.5" fill="#8AB0E8" rx="0"/>
-<text x="648.7" y="190.5" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.5" font-weight="600" fill="#2F5FA8">6.27 / 3.51</text>
-<text x="176" y="220.0" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.2" font-weight="600" fill="#1A1A1A">ctok_128k (CUDA)</text>
-<rect x="186" y="207.0" width="440.5" height="9.5" fill="#2F5FA8" rx="0"/>
-<rect x="186" y="217.5" width="254.4" height="7.5" fill="#8AB0E8" rx="0"/>
-<text x="633.5" y="219.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.5" font-weight="600" fill="#2F5FA8">6.06 / 3.50</text>
-<text x="176" y="248.5" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.2" font-weight="600" fill="#1A1A1A">ctok_256k (CUDA)</text>
-<rect x="186" y="235.5" width="390.3" height="9.5" fill="#2F5FA8" rx="0"/>
-<rect x="186" y="246.0" width="245.7" height="7.5" fill="#8AB0E8" rx="0"/>
-<text x="583.3" y="247.5" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.5" font-weight="600" fill="#2F5FA8">5.37 / 3.38</text>
-<text x="176" y="277.0" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.2" font-weight="600" fill="#1A1A1A">BlockBPE (chunk=128)</text>
-<rect x="186" y="266.0" width="78.5" height="12" fill="#E58343" rx="0"/>
-<text x="271.5" y="276.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.5" font-weight="600" fill="#1A1A1A">1.080 GB/s</text>
-<text x="176" y="305.5" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.2" font-weight="600" fill="#1A1A1A">BlockBPE (chunk=512)</text>
-<rect x="186" y="294.5" width="27.6" height="12" fill="#E58343" rx="0"/>
-<text x="220.6" y="304.5" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.5" font-weight="600" fill="#1A1A1A">0.380 GB/s</text>
-<text x="176" y="334.0" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.2" font-weight="400" fill="#636363">ctok_64k (CPU 16T)</text>
-<rect x="186" y="323.0" width="23.6" height="12" fill="#B8B8B8" rx="0"/>
-<text x="216.6" y="333.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.5" font-weight="400" fill="#636363">0.325 GB/s</text>
-<text x="176" y="362.5" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.2" font-weight="400" fill="#636363">CALM3-65k (CPU 16T)</text>
-<rect x="186" y="351.5" width="2.9" height="12" fill="#B8B8B8" rx="0"/>
-<text x="195.9" y="361.5" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.5" font-weight="400" fill="#636363">0.040 GB/s</text>
-<text x="176" y="391.0" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.2" font-weight="400" fill="#636363">Qwen3.5-4B (CPU 16T)</text>
-<rect x="186" y="380.0" width="2.5" height="12" fill="#B8B8B8" rx="0"/>
-<text x="195.5" y="390.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.5" font-weight="400" fill="#636363">0.035 GB/s</text>
+<rect x="24" y="63" width="9" height="9" fill="#2F5FA8" rx="0"/>
+<text x="38" y="71.5" font-family="'Segoe UI', 'Meiryo UI', 'Noto Sans JP', sans-serif" font-size="9.8" fill="#636363">CTOK-CUDA GPU-res (RTX 4080, ordered)</text>
+<rect x="332" y="63" width="9" height="9" fill="#8AB0E8" rx="0"/>
+<text x="346" y="71.5" font-family="'Segoe UI', 'Meiryo UI', 'Noto Sans JP', sans-serif" font-size="9.8" fill="#636363">CTOK-CUDA PCIe E2E (RTX 4080, H2D+D2H)</text>
+<rect x="638" y="63" width="9" height="9" fill="#E58343" rx="0"/>
+<text x="652" y="71.5" font-family="'Segoe UI', 'Meiryo UI', 'Noto Sans JP', sans-serif" font-size="9.8" fill="#636363">BlockBPE (same RTX 4080, kernel)</text>
+<rect x="24" y="79" width="9" height="9" fill="#7E6BC4" rx="0"/>
+<text x="38" y="87.5" font-family="'Segoe UI', 'Meiryo UI', 'Noto Sans JP', sans-serif" font-size="9.8" fill="#636363">Published GPU tokenizers* (H100 / A100 papers, EN &amp; multilingual)</text>
+<rect x="468" y="79" width="9" height="9" fill="#B8B8B8" rx="0"/>
+<text x="482" y="87.5" font-family="'Segoe UI', 'Meiryo UI', 'Noto Sans JP', sans-serif" font-size="9.8" fill="#636363">CPU 16T baselines (Ryzen 9 9950X)</text>
+<line x1="198.0" y1="98" x2="198.0" y2="514" stroke="#ECECEC" stroke-width="1"/>
+<text x="198.0" y="530" text-anchor="middle" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.5" fill="#9A9A9A">0 GB/s</text>
+<line x1="268.7" y1="98" x2="268.7" y2="514" stroke="#ECECEC" stroke-width="1"/>
+<text x="268.7" y="530" text-anchor="middle" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.5" fill="#9A9A9A">1 GB/s</text>
+<line x1="339.5" y1="98" x2="339.5" y2="514" stroke="#ECECEC" stroke-width="1"/>
+<text x="339.5" y="530" text-anchor="middle" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.5" fill="#9A9A9A">2 GB/s</text>
+<line x1="410.2" y1="98" x2="410.2" y2="514" stroke="#ECECEC" stroke-width="1"/>
+<text x="410.2" y="530" text-anchor="middle" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.5" fill="#9A9A9A">3 GB/s</text>
+<line x1="480.9" y1="98" x2="480.9" y2="514" stroke="#ECECEC" stroke-width="1"/>
+<text x="480.9" y="530" text-anchor="middle" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.5" fill="#9A9A9A">4 GB/s</text>
+<line x1="551.7" y1="98" x2="551.7" y2="514" stroke="#ECECEC" stroke-width="1"/>
+<text x="551.7" y="530" text-anchor="middle" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.5" fill="#9A9A9A">5 GB/s</text>
+<line x1="622.4" y1="98" x2="622.4" y2="514" stroke="#ECECEC" stroke-width="1"/>
+<text x="622.4" y="530" text-anchor="middle" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.5" fill="#9A9A9A">6 GB/s</text>
+<line x1="693.1" y1="98" x2="693.1" y2="514" stroke="#ECECEC" stroke-width="1"/>
+<text x="693.1" y="530" text-anchor="middle" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.5" fill="#9A9A9A">7 GB/s</text>
+<line x1="763.9" y1="98" x2="763.9" y2="514" stroke="#ECECEC" stroke-width="1"/>
+<text x="763.9" y="530" text-anchor="middle" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.5" fill="#9A9A9A">8 GB/s</text>
+<text x="188" y="117.0" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.8" font-weight="600" fill="#1A1A1A">ctok_8k (RTX 4080)</text>
+<rect x="198" y="105.0" width="531.2" height="9" fill="#2F5FA8" rx="0"/>
+<rect x="198" y="115.0" width="252.5" height="7" fill="#8AB0E8" rx="0"/>
+<text x="736.2" y="116.5" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="600" fill="#2F5FA8">7.51 / 3.57</text>
+<text x="188" y="144.0" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.8" font-weight="600" fill="#1A1A1A">ctok_16k (RTX 4080)</text>
+<rect x="198" y="132.0" width="498.7" height="9" fill="#2F5FA8" rx="0"/>
+<rect x="198" y="142.0" width="250.4" height="7" fill="#8AB0E8" rx="0"/>
+<text x="703.7" y="143.5" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="600" fill="#2F5FA8">7.05 / 3.54</text>
+<text x="188" y="171.0" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.8" font-weight="600" fill="#1A1A1A">ctok_32k (RTX 4080)</text>
+<rect x="198" y="159.0" width="472.5" height="9" fill="#2F5FA8" rx="0"/>
+<rect x="198" y="169.0" width="251.1" height="7" fill="#8AB0E8" rx="0"/>
+<text x="677.5" y="170.5" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="600" fill="#2F5FA8">6.68 / 3.55</text>
+<text x="188" y="198.0" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.8" font-weight="600" fill="#1A1A1A">ctok_64k (RTX 4080)</text>
+<rect x="198" y="186.0" width="443.5" height="9" fill="#2F5FA8" rx="0"/>
+<rect x="198" y="196.0" width="248.3" height="7" fill="#8AB0E8" rx="0"/>
+<text x="648.5" y="197.5" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="600" fill="#2F5FA8">6.27 / 3.51</text>
+<text x="188" y="225.0" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.8" font-weight="600" fill="#1A1A1A">ctok_128k (RTX 4080)</text>
+<rect x="198" y="213.0" width="428.6" height="9" fill="#2F5FA8" rx="0"/>
+<rect x="198" y="223.0" width="247.6" height="7" fill="#8AB0E8" rx="0"/>
+<text x="633.6" y="224.5" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="600" fill="#2F5FA8">6.06 / 3.50</text>
+<text x="188" y="252.0" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.8" font-weight="600" fill="#1A1A1A">ctok_256k (RTX 4080)</text>
+<rect x="198" y="240.0" width="372.8" height="9" fill="#2F5FA8" rx="0"/>
+<rect x="198" y="250.0" width="240.5" height="7" fill="#8AB0E8" rx="0"/>
+<text x="577.8" y="251.5" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="600" fill="#2F5FA8">5.27 / 3.40</text>
+<text x="188" y="279.0" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.8" font-weight="600" fill="#1A1A1A">GraphTok Llama3 (H100*)</text>
+<rect x="198" y="269.0" width="158.4" height="11.5" fill="#7E6BC4" rx="0"/>
+<text x="363.4" y="278.5" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="600" fill="#1A1A1A">2.24 GB/s</text>
+<text x="188" y="306.0" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.8" font-weight="600" fill="#1A1A1A">GraphTok Qwen2.5 (H100*)</text>
+<rect x="198" y="296.0" width="84.2" height="11.5" fill="#7E6BC4" rx="0"/>
+<text x="289.2" y="305.5" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="600" fill="#1A1A1A">1.19 GB/s</text>
+<text x="188" y="333.0" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.8" font-weight="600" fill="#1A1A1A">BlockBPE c=128 (4080)</text>
+<rect x="198" y="323.0" width="76.4" height="11.5" fill="#E58343" rx="0"/>
+<text x="281.4" y="332.5" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="600" fill="#1A1A1A">1.08 GB/s</text>
+<text x="188" y="360.0" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.8" font-weight="600" fill="#1A1A1A">BlockBPE c=512 (4080)</text>
+<rect x="198" y="350.0" width="26.9" height="11.5" fill="#E58343" rx="0"/>
+<text x="231.9" y="359.5" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="600" fill="#1A1A1A">0.38 GB/s</text>
+<text x="188" y="387.0" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.8" font-weight="600" fill="#1A1A1A">LLBPE seq128 (A100*)</text>
+<rect x="198" y="377.0" width="26.2" height="11.5" fill="#7E6BC4" rx="0"/>
+<text x="231.2" y="386.5" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="600" fill="#1A1A1A">0.37 GB/s</text>
+<text x="188" y="414.0" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.8" font-weight="400" fill="#636363">ctok_64k (CPU 16T)</text>
+<rect x="198" y="404.0" width="23.0" height="11.5" fill="#B8B8B8" rx="0"/>
+<text x="228.0" y="413.5" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="400" fill="#636363">0.325 GB/s</text>
+<text x="188" y="441.0" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.8" font-weight="600" fill="#1A1A1A">TokTier Llama3 (H100*)</text>
+<rect x="198" y="431.0" width="14.4" height="11.5" fill="#7E6BC4" rx="0"/>
+<text x="219.4" y="440.5" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="600" fill="#1A1A1A">0.204 GB/s</text>
+<text x="188" y="468.0" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.8" font-weight="600" fill="#1A1A1A">GPUTOK (A100*)</text>
+<rect x="198" y="458.0" width="5.0" height="11.5" fill="#7E6BC4" rx="0"/>
+<text x="210.0" y="467.5" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="600" fill="#1A1A1A">0.071 GB/s</text>
+<text x="188" y="495.0" text-anchor="end" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.8" font-weight="400" fill="#636363">Qwen3.5-4B (CPU 16T)</text>
+<rect x="198" y="485.0" width="2.5" height="11.5" fill="#B8B8B8" rx="0"/>
+<text x="207.5" y="494.5" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.3" font-weight="400" fill="#636363">0.035 GB/s</text>
+<text x="20" y="550" font-family="'Segoe UI', 'Meiryo UI', 'Noto Sans JP', sans-serif" font-size="8.8" fill="#636363">*Published paper figures on H100 NVL (GraphTok arXiv:2610.13325 E2E 3.8 MB; TokTier v0.2.9) and A100 80GB (LLBPE arXiv:2610.04951; GPUTOK); cross-GPU reference only.</text>
 </svg>

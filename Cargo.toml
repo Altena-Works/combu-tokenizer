@@ -12,7 +12,7 @@ exclude = [
 ]
 
 [workspace.package]
-version = "1.0.0"
+version = "1.2.0"
 edition = "2021"
 license = "Apache-2.0"
 authors = ["4ltena / Combu-IME Contributors"]

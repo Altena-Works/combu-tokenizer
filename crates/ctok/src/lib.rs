@@ -127,6 +127,96 @@ impl CtokDirBasis {
 /// - bits 0..27  : 7 × 4-bit BCD nibbles (`nibble 0` = ones place, `nibble len-1` = MSD)
 pub const PACKED_RANGE_TAG: u32 = 0x8000_0000;
 
+/// Bit 30 tag (`0x4000_0000`, bit 31 == 0) in `CtokV2Encoded::utf8_codepoints` indicating a
+/// bit-packed Korean Hangul payload (`U+AC00..=U+D7A3`, 14 bits × up to 2 syllables = 28 bits).
+/// Zero extra vocab slots; decomposes into `(L, V, T)` aligned with Japanese 50-on phonology in `KGLY`.
+pub const PACKED_HANGUL_TAG: u32 = 0x4000_0000;
+
+/// Returns `true` if `cp` is a modern Hangul syllable (`U+AC00..=U+D7A3`, 11,172 syllables).
+#[inline(always)]
+pub fn is_hangul_cp(cp: u32) -> bool {
+    cp.wrapping_sub(0xAC00) < 11_172
+}
+
+/// Returns `true` if a `CtokV2Encoded::utf8_codepoints` payload is a bit-packed Hangul payload.
+#[inline(always)]
+pub fn is_packed_hangul_pair(payload: u32) -> bool {
+    (payload & (PACKED_RANGE_TAG | PACKED_HANGUL_TAG)) == PACKED_HANGUL_TAG
+}
+
+/// Pack two contiguous Hangul syllables (`U+AC00..=U+D7A3`) into ONE `u32` (14 bits each, 0 vocab slots).
+#[inline(always)]
+pub fn pack_hangul_pair(c0: u32, c1: u32) -> u32 {
+    debug_assert!(is_hangul_cp(c0) && is_hangul_cp(c1));
+    let i0 = c0.saturating_sub(0xAC00).min(11_171);
+    let i1 = c1.saturating_sub(0xAC00).min(11_171);
+    PACKED_HANGUL_TAG | (i0 << 14) | i1
+}
+
+/// Pack `' '` + two contiguous Hangul syllables (3 chars / 7 UTF-8 bytes) into ONE `u32` (`bit 28` set).
+#[inline(always)]
+pub fn pack_space_hangul_pair(c0: u32, c1: u32) -> u32 {
+    debug_assert!(is_hangul_cp(c0) && is_hangul_cp(c1));
+    let i0 = c0.saturating_sub(0xAC00).min(11_171);
+    let i1 = c1.saturating_sub(0xAC00).min(11_171);
+    PACKED_HANGUL_TAG | 0x1000_0000 | (i0 << 14) | i1
+}
+
+/// Pack `' '` + one Hangul syllable (2 chars / 4 UTF-8 bytes) into ONE `u32` (`bit 29` set).
+#[inline(always)]
+pub fn pack_space_hangul_single(c0: u32) -> u32 {
+    debug_assert!(is_hangul_cp(c0));
+    let i0 = c0.saturating_sub(0xAC00).min(11_171);
+    PACKED_HANGUL_TAG | 0x2000_0000 | i0
+}
+
+/// Unpack a bit-packed Hangul `u32` (bare pair, space+pair, or space+single) back to exact UTF-8.
+/// Returns `false` if the payload has an invalid flag (`flags == 3`) or out-of-range syllable index.
+#[inline(always)]
+pub fn unpack_hangul_pair(payload: u32, out: &mut String) -> bool {
+    let flags = (payload >> 28) & 0x3;
+    match flags {
+        2 => {
+            let i0 = payload & 0x3FFF;
+            if i0 >= 11_172 {
+                return false;
+            }
+            out.push(' ');
+            out.push(char::from_u32(0xAC00 + i0).unwrap());
+            true
+        }
+        0 | 1 => {
+            let i0 = (payload >> 14) & 0x3FFF;
+            let i1 = payload & 0x3FFF;
+            if i0 >= 11_172 || i1 >= 11_172 {
+                return false;
+            }
+            if flags == 1 {
+                out.push(' ');
+            }
+            out.push(char::from_u32(0xAC00 + i0).unwrap());
+            out.push(char::from_u32(0xAC00 + i1).unwrap());
+            true
+        }
+        _ => false,
+    }
+}
+
+#[inline(always)]
+fn is_hangul_utf8_at(bytes: &[u8], pos: usize) -> bool {
+    if pos + 2 >= bytes.len() {
+        return false;
+    }
+    let b0 = bytes[pos];
+    if !(0xEA..=0xED).contains(&b0) {
+        return false;
+    }
+    let cp = (((b0 & 0x0F) as u32) << 12)
+        | (((bytes[pos + 1] & 0x3F) as u32) << 6)
+        | ((bytes[pos + 2] & 0x3F) as u32);
+    is_hangul_cp(cp)
+}
+
 /// Returns `true` if a `CtokV2Encoded::utf8_codepoints` payload is a bit-packed ASCII digit run.
 #[inline(always)]
 pub fn is_packed_digit_run(payload: u32) -> bool {
@@ -155,18 +245,12 @@ pub fn scan_ascii_digit_run(bytes: &[u8], pos: usize) -> usize {
     cur - pos
 }
 
-/// Pack a contiguous 2..=7 ASCII digit slice (`'0'..='9'`) into one `u32` (R2L nibble-aligned).
-/// Zero vocabulary slots, zero division, preserves leading zeros losslessly.
 #[inline(always)]
-pub fn pack_ascii_digit_run(bytes: &[u8]) -> Option<u32> {
-    let len = bytes.len();
-    if !(2..=7).contains(&len) {
-        return None;
-    }
-    let mut packed = PACKED_RANGE_TAG | ((len as u32) << 28);
+fn pack_bcd_nibbles(digits: &[u8], mut packed: u32) -> Option<u32> {
+    let len = digits.len();
     let mut i = 0usize;
     while i < len {
-        let d = bytes[len - 1 - i].wrapping_sub(b'0');
+        let d = digits[len - 1 - i].wrapping_sub(b'0');
         if d >= 10 {
             return None;
         }
@@ -176,13 +260,115 @@ pub fn pack_ascii_digit_run(bytes: &[u8]) -> Option<u32> {
     Some(packed)
 }
 
-/// Unpack a bit-packed ASCII digit-run `u32` back to its exact UTF-8 digits.
+/// Pack a contiguous 2..=7 ASCII digit slice (`'0'..='9'`) into one `u32` (R2L nibble-aligned).
+/// Zero vocabulary slots, zero division, preserves leading zeros losslessly.
 #[inline(always)]
-pub fn unpack_ascii_digit_run(payload: u32, out: &mut String) {
-    let len = ((payload >> 28) & 0x7) as usize;
+pub fn pack_ascii_digit_run(bytes: &[u8]) -> Option<u32> {
+    let len = bytes.len();
+    if !(2..=7).contains(&len) {
+        return None;
+    }
+    pack_bcd_nibbles(bytes, PACKED_RANGE_TAG | ((len as u32) << 28))
+}
+
+/// Pack `' '` + 1..=6 ASCII digits (`'0'..='9'`) into one `u32` (tag `0x9000_0000`, `len` in bits 24..26,
+/// R2L 4-bit nibbles in bits 0..23). Zero vocab slots, zero division, preserves leading zeros.
+#[inline(always)]
+pub fn pack_space_ascii_digit_run(digits: &[u8]) -> Option<u32> {
+    let len = digits.len();
+    if !(1..=6).contains(&len) {
+        return None;
+    }
+    pack_bcd_nibbles(
+        digits,
+        PACKED_RANGE_TAG | (1u32 << 28) | ((len as u32) << 24),
+    )
+}
+
+/// Try to bit-pack a 2..=7-byte ASCII digit chunk (bare 2..=7 digits OR `' '` + 1..=6 digits).
+#[inline(always)]
+fn try_pack_digit_chunk(bytes: &[u8]) -> Option<u32> {
+    if !(2..=7).contains(&bytes.len()) {
+        return None;
+    }
+    if bytes[0].wrapping_sub(b'0') < 10 {
+        pack_ascii_digit_run(bytes)
+    } else if bytes[0] == b' ' && bytes[1].wrapping_sub(b'0') < 10 {
+        pack_space_ascii_digit_run(&bytes[1..])
+    } else {
+        None
+    }
+}
+
+/// Decode `(has_space, len)` from a bit-packed ASCII digit-run header, returning `None` if invalid.
+#[inline(always)]
+fn decode_packed_digit_header(payload: u32) -> Option<(bool, usize)> {
+    let hdr = ((payload >> 28) & 0x7) as usize;
+    if hdr == 1 {
+        let len = ((payload >> 24) & 0x7) as usize;
+        (1..=6).contains(&len).then_some((true, len))
+    } else {
+        (2..=7).contains(&hdr).then_some((false, hdr))
+    }
+}
+
+/// Strictly validate and unpack a bit-packed ASCII digit-run `u32` back to exact UTF-8.
+#[inline(always)]
+pub fn try_unpack_ascii_digit_run(payload: u32, out: &mut String) -> bool {
+    let Some((has_space, len)) = decode_packed_digit_header(payload) else {
+        return false;
+    };
+    for i in 0..len {
+        if ((payload >> (i * 4)) & 0xF) >= 10 {
+            return false;
+        }
+    }
+    if has_space {
+        out.push(' ');
+    }
     for i in (0..len).rev() {
         let d = ((payload >> (i * 4)) & 0xF) as u8;
         out.push((b'0' + d) as char);
+    }
+    true
+}
+
+/// Unpack a bit-packed ASCII digit-run `u32` (bare 2..=7 digits OR space + 1..=6 digits) back to exact UTF-8.
+#[inline(always)]
+pub fn unpack_ascii_digit_run(payload: u32, out: &mut String) {
+    let _ = try_unpack_ascii_digit_run(payload, out);
+}
+
+/// Strictly unpack any `<UTF8_VEC>` side-channel `u32` payload (bit-packed digit run, bit-packed
+/// Hangul, or plain Unicode scalar value) into `out`.
+#[inline]
+pub fn try_unpack_side_channel_payload(cp: u32, out: &mut String) -> Result<(), String> {
+    if is_packed_digit_run(cp) {
+        if !try_unpack_ascii_digit_run(cp, out) {
+            return Err(format!("invalid packed digit-run payload: 0x{cp:08X}"));
+        }
+        Ok(())
+    } else if is_packed_hangul_pair(cp) {
+        if !unpack_hangul_pair(cp, out) {
+            return Err(format!("invalid packed Hangul payload: 0x{cp:08X}"));
+        }
+        Ok(())
+    } else if let Some(ch) = char::from_u32(cp) {
+        out.push(ch);
+        Ok(())
+    } else {
+        Err(format!(
+            "invalid Unicode scalar in side-channel: 0x{cp:08X}"
+        ))
+    }
+}
+
+#[inline(always)]
+fn normalize_unit_rms_32(v: &mut [f32; 32]) {
+    let ms = v.iter().map(|&x| x * x).sum::<f32>() / 32.0;
+    let inv_rms = 1.0 / (ms.sqrt() + 1e-8);
+    for x in v.iter_mut() {
+        *x *= inv_rms;
     }
 }
 
@@ -192,9 +378,51 @@ pub fn unpack_ascii_digit_run(payload: u32, out: &mut String) {
 /// (`Script[0..4] | Unicode-Block[4..16] | Multi-Scale Harmonics[16..26] | Fine UTF-8/Gray[26..32]`).
 #[inline]
 pub fn utf8_codepoint_to_vec(cp: u32) -> [f32; 32] {
+    if is_packed_hangul_pair(cp) {
+        // Project bit-packed Hangul (bare pair, space+pair, or space+single) onto Japanese 50-on subspace
+        let mut v = [0.0f32; 32];
+        let flags = (cp >> 28) & 0x3;
+        let has_space = flags == 1 || flags == 2;
+        let is_single = flags == 2;
+        const VOWEL_50ON: [usize; 21] = [
+            0, 3, 0, 3, 4, 3, 4, 3, 4, 0, 3, 1, 4, 2, 4, 3, 1, 2, 2, 1, 1,
+        ];
+        const CONS_50ON: [usize; 19] = [0, 0, 1, 2, 2, 3, 4, 5, 5, 6, 6, 7, 8, 8, 8, 0, 2, 5, 9];
+        v[0] = if has_space { 0.35 } else { -0.25 }; // Matches packed-digit leading-space channel
+        v[1] = 0.85; // Phonetic syllabary alignment (shared with Japanese Kana 50-on)
+        v[2] = -0.25;
+        v[3] = if is_single { 0.35 } else { 1.0 }; // 1-syllable vs 2-syllable length
+        v[6] = 2.2; // Hangul block activation
+        v[7] = if has_space { 0.7 } else { -0.35 };
+        let fill_slot = |v: &mut [f32; 32], slot: usize, idx: u32| {
+            let idx = idx.min(11_171);
+            let l = (idx / 588) as usize;
+            let vw = ((idx % 588) / 28) as usize;
+            let t = (idx % 28) as usize;
+            let base = 16 + slot * 8;
+            v[base] = (CONS_50ON[l.min(18)] as f32 / 4.5) - 1.0;
+            v[base + 1] = (VOWEL_50ON[vw.min(20)] as f32 / 2.0) - 1.0;
+            v[base + 2] = if t > 0 { 0.8 } else { -0.5 };
+            v[base + 3] = (t as f32 / 13.5) - 1.0;
+            let ang = std::f32::consts::TAU * (idx as f32 / 588.0);
+            v[base + 4] = ang.cos() * 0.6;
+            v[base + 5] = ang.sin() * 0.6;
+            v[base + 6] = if (idx & 1) != 0 { 0.55 } else { -0.55 };
+            v[base + 7] = if (idx & 2) != 0 { 0.55 } else { -0.55 };
+        };
+        if flags == 2 {
+            // Single Hangul syllable with leading space: populate slot 0 only (leave slot 1 zeroed)
+            fill_slot(&mut v, 0, cp & 0x3FFF);
+        } else if flags == 0 || flags == 1 {
+            fill_slot(&mut v, 0, (cp >> 14) & 0x3FFF);
+            fill_slot(&mut v, 1, cp & 0x3FFF);
+        }
+        normalize_unit_rms_32(&mut v);
+        return v;
+    }
     if is_packed_digit_run(cp) {
         let mut v = [0.0f32; 32];
-        let len = ((cp >> 28) & 0x7) as usize;
+        let (has_space, len) = decode_packed_digit_header(cp).unwrap_or((false, 0));
         let mut val: u32 = 0;
         let mut digit_sum: u32 = 0;
         let mut pow10: u32 = 1;
@@ -203,7 +431,6 @@ pub fn utf8_codepoint_to_vec(cp: u32) -> [f32; 32] {
             val += d * pow10;
             digit_sum += d;
             pow10 *= 10;
-            // Subspace C (dims 16..23): exact R2L place-value-aligned digit channels (1s..10^6s)
             v[16 + i] = (d as f32 / 4.5) - 1.0;
         }
         let msd = if len > 0 {
@@ -211,8 +438,7 @@ pub fn utf8_codepoint_to_vec(cp: u32) -> [f32; 32] {
         } else {
             0
         };
-        // Subspace A (dims 0..4): ASCII numeric signature & length
-        v[0] = -0.25;
+        v[0] = if has_space { 0.35 } else { -0.25 };
         v[1] = -0.25;
         v[2] = 0.8;
         v[3] = (len as f32 - 1.0) / 6.0;
@@ -235,11 +461,7 @@ pub fn utf8_codepoint_to_vec(cp: u32) -> [f32; 32] {
         v[30] = if (val & 1) != 0 { 0.55 } else { -0.55 };
         v[31] = if (val & 2) != 0 { 0.55 } else { -0.55 };
 
-        let ms = v.iter().map(|&x| x * x).sum::<f32>() / 32.0;
-        let inv_rms = 1.0 / (ms.sqrt() + 1e-8);
-        for x in &mut v {
-            *x *= inv_rms;
-        }
+        normalize_unit_rms_32(&mut v);
         return v;
     }
     let mut v = [0.0f32; 32];
@@ -327,11 +549,7 @@ pub fn utf8_codepoint_to_vec(cp: u32) -> [f32; 32] {
     v[31] = if (cp & 2) != 0 { 0.55 } else { -0.55 };
 
     // Normalize to unit RMS (exact scale match with `KGLY` basis!)
-    let ms = v.iter().map(|&x| x * x).sum::<f32>() / 32.0;
-    let inv_rms = 1.0 / (ms.sqrt() + 1e-8);
-    for x in &mut v {
-        *x *= inv_rms;
-    }
+    normalize_unit_rms_32(&mut v);
     v
 }
 
@@ -786,7 +1004,7 @@ pub fn pretokenize_v4_next(text: &str, pos: usize, at_line_start: bool) -> (usiz
     (c0.len_utf8(), false)
 }
 
-/// Japanese clause/sentence punctuation allowed to attach inside `ver = 5` SuperToken runs.
+/// Japanese & Chinese clause/sentence punctuation allowed to attach inside `ver = 5` SuperToken runs.
 #[inline(always)]
 pub fn is_v5_ja_punct(c: char) -> bool {
     matches!(
@@ -804,6 +1022,12 @@ pub fn is_v5_ja_punct(c: char) -> bool {
             | '】'
             | '・'
             | '：'
+            | '，'
+            | '；'
+            | '“'
+            | '”'
+            | '《'
+            | '》'
     )
 }
 
@@ -812,53 +1036,11 @@ pub fn is_v5_ja_run(c: char) -> bool {
     is_v4_ja_script(c) || is_v5_ja_punct(c)
 }
 
-#[inline(always)]
-fn match_v5_en_contraction(bytes: &[u8], pos: usize) -> usize {
-    let n = bytes.len();
-    if pos >= n || bytes[pos] != b'\'' {
-        return 0;
-    }
-    let rem = n - pos;
-    if rem >= 3 {
-        let b1 = bytes[pos + 1].to_ascii_lowercase();
-        let b2 = bytes[pos + 2].to_ascii_lowercase();
-        let after_a = rem > 3 && bytes[pos + 3].is_ascii_alphabetic();
-        if !after_a && matches!((b1, b2), (b'r', b'e') | (b'v', b'e') | (b'l', b'l')) {
-            return 3;
-        }
-    }
-    if rem >= 2 {
-        let b1 = bytes[pos + 1].to_ascii_lowercase();
-        let after_a = rem > 2 && bytes[pos + 2].is_ascii_alphabetic();
-        if !after_a && matches!(b1, b's' | b't' | b'm' | b'd') {
-            return 2;
-        }
-    }
-    0
-}
-
-#[inline(always)]
-fn is_v5_en_sentence_punct(b: u8) -> bool {
-    matches!(b, b'.' | b',' | b'?' | b'!')
-}
-
-#[inline(always)]
-fn is_v5_ascii_ws(b: u8) -> bool {
-    matches!(b, b' ' | b'\t' | b'\n' | b'\r')
-}
-
-/// `ver = 5` ASCII pretokenizer: identical to `ver = 4` for indentation, newlines, digits, and
-/// code operators/identifiers (anything containing `_`), while grouping pure-alpha English prose
-/// words + contractions + trailing sentence punctuation (`,` `.` `?` `!` before whitespace/EOF)
-/// into <= 32-byte chunks for Minimum-Token DP English SuperTokens.
 #[inline]
 fn pretokenize_v5_ascii_next(bytes: &[u8], pos: usize, at_line_start: bool) -> (usize, bool) {
     let n = bytes.len();
     let b0 = bytes[pos];
-    // Bit-parallel SWAR digit-run segmentation:
-    // - 1 digit   -> single vocab digit token ('0'..'9')
-    // - 2..=7     -> single bit-packed R2L digit-run chunk (0 extra vocab slots, O(1) pack)
-    // - >= 8      -> R2L 6-digit aligned chunks (e.g. 8 -> 2|6, 10 -> 4|6, 13 -> 1|6|6)
+    // 1. SWAR bit-parallel ASCII digit-run segmentation (2..=7 -> 1 packed tok, >=8 -> R2L 6-digit)
     if b0.wrapping_sub(b'0') < 10 {
         let run_len = scan_ascii_digit_run(bytes, pos);
         if run_len <= 7 {
@@ -867,72 +1049,83 @@ fn pretokenize_v5_ascii_next(bytes: &[u8], pos: usize, at_line_start: bool) -> (
         let rem = run_len % 6;
         return (if rem == 0 { 6 } else { rem }, false);
     }
-    let starts_en =
-        (!at_line_start && b0 == b' ' && pos + 1 < n && bytes[pos + 1].is_ascii_alphabetic())
-            || b0.is_ascii_alphabetic();
-    if !starts_en {
-        return pretokenize_v4_ascii_next(bytes, pos, at_line_start);
+    // 1b. Leading-space ASCII digit run (`' '` + 1..=6 digits -> 1 packed token, 0 vocab slots!)
+    if !at_line_start && b0 == b' ' && pos + 1 < n && bytes[pos + 1].wrapping_sub(b'0') < 10 {
+        let dlen = scan_ascii_digit_run(bytes, pos + 1);
+        if dlen <= 6 {
+            return (1 + dlen, false);
+        }
+        return (1, false);
     }
-
-    let mut cur = if b0 == b' ' { pos + 1 } else { pos };
-    let mut has_underscore = false;
-    while cur < n && (cur - pos) < 32 && is_ascii_ident(bytes[cur]) {
-        if bytes[cur] == b'_' {
-            has_underscore = true;
+    // 2. Leading-space Hangul run (`' '` + up to 31 Hangul syllables)
+    if !at_line_start && b0 == b' ' && is_hangul_utf8_at(bytes, pos + 1) {
+        let mut cur = pos + 1;
+        let mut cnt = 1usize;
+        while cnt < 32 && is_hangul_utf8_at(bytes, cur) {
+            cur += 3;
+            cnt += 1;
+        }
+        return (cur - pos, false);
+    }
+    // 3. Newlines + following indentation spaces/tabs (`"\n    "`, `"\n\n"`, up to 17 bytes)
+    if b0 == b'\r' {
+        let len = if pos + 1 < n && bytes[pos + 1] == b'\n' {
+            2
+        } else {
+            1
+        };
+        return (len, true);
+    }
+    if b0 == b'\n' {
+        let mut cur = pos + 1;
+        if cur < n && (bytes[cur] == b' ' || bytes[cur] == b'\t') {
+            let ws = bytes[cur];
+            let cap = if ws == b' ' { 16 } else { 8 };
+            let start_ws = cur;
+            while cur < n && (cur - start_ws) < cap && bytes[cur] == ws {
+                cur += 1;
+            }
+            return (cur - pos, false);
+        }
+        while cur < n && (cur - pos) < 4 && bytes[cur] == b'\n' {
+            cur += 1;
+        }
+        return (cur - pos, true);
+    }
+    // 4. Unified Code & English ASCII run (up to 32 bytes; stops at \r, \n, non-ASCII,
+    //    leading-space Hangul, or 2+ contiguous ASCII digits; backtracks to last space/boundary
+    //    when hitting the 32-byte cap mid-word so leading-space words NEVER split!)
+    let mut cur = pos + 1;
+    let mut last_space = 0usize;
+    while cur < n && (cur - pos) < 32 {
+        let b = bytes[cur];
+        if b >= 128 || b == b'\n' || b == b'\r' {
+            break;
+        }
+        if b.wrapping_sub(b'0') < 10 && cur + 1 < n && bytes[cur + 1].wrapping_sub(b'0') < 10 {
+            break;
+        }
+        if b == b' ' && cur + 1 < n && bytes[cur + 1].wrapping_sub(b'0') < 10 {
+            break;
+        }
+        if b == b' ' && is_hangul_utf8_at(bytes, cur + 1) {
+            break;
+        }
+        if b == b' ' && cur > pos + 1 {
+            last_space = cur;
         }
         cur += 1;
     }
-    if has_underscore {
-        return (cur - pos, false);
-    }
-
-    // Attach contraction on first word if it fits within 32 bytes.
-    let clen = match_v5_en_contraction(bytes, cur);
-    if clen > 0 && (cur + clen - pos) <= 32 {
-        cur += clen;
-    }
-    // Attach single trailing sentence punct (only before whitespace/EOF) and stop.
-    if cur < n
-        && is_v5_en_sentence_punct(bytes[cur])
-        && (cur + 1 == n || is_v5_ascii_ws(bytes[cur + 1]))
-        && (cur + 1 - pos) <= 32
+    if cur - pos == 32
+        && cur < n
+        && bytes[cur] < 128
+        && bytes[cur] != b' '
+        && bytes[cur] != b'\n'
+        && bytes[cur] != b'\r'
+        && last_space > pos
     {
-        return (cur + 1 - pos, false);
+        cur = last_space;
     }
-
-    // Extend across space-separated pure-alpha English prose words while <= 32 bytes.
-    while cur + 1 < n && bytes[cur] == b' ' && bytes[cur + 1].is_ascii_alphabetic() {
-        let mut next = cur + 1;
-        let mut next_has_us = false;
-        while next < n && (next - pos) <= 32 && is_ascii_ident(bytes[next]) {
-            if bytes[next] == b'_' {
-                next_has_us = true;
-                break;
-            }
-            next += 1;
-        }
-        if next_has_us || (next - pos) > 32 {
-            break;
-        }
-        let nclen = match_v5_en_contraction(bytes, next);
-        if nclen > 0 && (next + nclen - pos) <= 32 {
-            next += nclen;
-        }
-        let mut stop_after = false;
-        if next < n
-            && is_v5_en_sentence_punct(bytes[next])
-            && (next + 1 == n || is_v5_ascii_ws(bytes[next + 1]))
-            && (next + 1 - pos) <= 32
-        {
-            next += 1;
-            stop_after = true;
-        }
-        cur = next;
-        if stop_after {
-            break;
-        }
-    }
-
     (cur - pos, false)
 }
 
@@ -954,6 +1147,15 @@ pub fn pretokenize_v5_next(text: &str, pos: usize, at_line_start: bool) -> (usiz
             .chars()
             .take(32)
             .take_while(|&c| is_v5_ja_run(c))
+            .map(|c| c.len_utf8())
+            .sum();
+        return (len.max(c0.len_utf8()), false);
+    }
+    if is_hangul_cp(c0 as u32) {
+        let len: usize = rest
+            .chars()
+            .take(32)
+            .take_while(|&c| is_hangul_cp(c as u32))
             .map(|c| c.len_utf8())
             .sum();
         return (len.max(c0.len_utf8()), false);
@@ -1711,8 +1913,8 @@ impl CombuTok {
         // Zero-latency O(1) bit-packed multi-digit fast path (skips hash LUT & DP completely!)
         // Active in lossless `encode_v2` (where `out_cps` carries the packed u32 side-channel);
         // IDs-only `encode()` falls through to discrete digits so `decode(encode(x))` stays lossless.
-        if out_cps.is_some() && (2..=7).contains(&bytes.len()) && bytes[0].wrapping_sub(b'0') < 10 {
-            if let Some(packed) = pack_ascii_digit_run(bytes) {
+        if out_cps.is_some() {
+            if let Some(packed) = try_pack_digit_chunk(bytes) {
                 if let Some(v) = out_ids_u32 {
                     v.push(self.utf8_vec_id);
                 } else if let Some(v) = out_ids_usize {
@@ -1736,11 +1938,13 @@ impl CombuTok {
         let mut cps = [0u32; 32];
         let mut singles = [0u32; 32];
         let mut l = 0usize;
+        let mut has_hangul = false;
         for (bpos, ch) in chunk.char_indices() {
             if l >= 32 {
                 break;
             }
             let cp = ch as u32;
+            has_hangul |= is_hangul_cp(cp);
             offs[l] = bpos;
             cps[l] = cp;
             let tid = if cp < 128 {
@@ -1829,6 +2033,37 @@ impl CombuTok {
                     }
                 }
             }
+            // Zero-vocab-slot Hangul bit-pack (strictly fewer tokens than discrete lookup):
+            // - `' '` + 2 Hangul syllables (len=3, bit 28)
+            // - `' '` + 1 Hangul syllable  (len=2, bit 29)
+            // - 2 bare Hangul syllables    (len=2, bit 30 only)
+            if out_cps.is_some() && has_hangul {
+                if cp0 == b' ' as u32 {
+                    if i + 1 < l && is_hangul_cp(cps[i + 1]) {
+                        if i + 2 < l && is_hangul_cp(cps[i + 2]) {
+                            let cand_cost = 1u16 + dp_cost[i + 3];
+                            if cand_cost < best_cost {
+                                best_cost = cand_cost;
+                                best_len = 3;
+                                best_tid = self.utf8_vec_id;
+                            }
+                        }
+                        let cand_cost = 1u16 + dp_cost[i + 2];
+                        if cand_cost < best_cost {
+                            best_cost = cand_cost;
+                            best_len = 2;
+                            best_tid = self.utf8_vec_id;
+                        }
+                    }
+                } else if i + 1 < l && is_hangul_cp(cp0) && is_hangul_cp(cps[i + 1]) {
+                    let cand_cost = 1u16 + dp_cost[i + 2];
+                    if cand_cost < best_cost {
+                        best_cost = cand_cost;
+                        best_len = 2;
+                        best_tid = self.utf8_vec_id;
+                    }
+                }
+            }
             dp_cost[i] = best_cost;
             dp_len[i] = best_len;
             dp_tid[i] = best_tid;
@@ -1841,15 +2076,39 @@ impl CombuTok {
                 v.push(tid);
                 if tid == self.utf8_vec_id {
                     if let Some(ref mut vcp) = out_cps {
-                        vcp.push(cps[i]);
+                        let dlen = dp_len[i];
+                        vcp.push(if dlen == 3 {
+                            pack_space_hangul_pair(cps[i + 1], cps[i + 2])
+                        } else if dlen == 2 && cps[i] == b' ' as u32 {
+                            pack_space_hangul_single(cps[i + 1])
+                        } else if dlen == 2 {
+                            pack_hangul_pair(cps[i], cps[i + 1])
+                        } else {
+                            cps[i]
+                        });
                     }
                 }
                 i += dp_len[i] as usize;
             }
         } else if let Some(v) = out_ids_usize {
             while i < l {
-                let tid = dp_tid[i];
-                v.push(tid as usize);
+                v.push(dp_tid[i] as usize);
+                i += dp_len[i] as usize;
+            }
+        } else if let Some(ref mut vcp) = out_cps {
+            while i < l {
+                if dp_tid[i] == self.utf8_vec_id {
+                    let dlen = dp_len[i];
+                    vcp.push(if dlen == 3 {
+                        pack_space_hangul_pair(cps[i + 1], cps[i + 2])
+                    } else if dlen == 2 && cps[i] == b' ' as u32 {
+                        pack_space_hangul_single(cps[i + 1])
+                    } else if dlen == 2 {
+                        pack_hangul_pair(cps[i], cps[i + 1])
+                    } else {
+                        cps[i]
+                    });
+                }
                 i += dp_len[i] as usize;
             }
         }
@@ -2026,9 +2285,9 @@ impl CombuTok {
         out
     }
 
-    /// Collect exact `<UTF8_VEC>` side-channel payloads (both OOV Unicode codepoints and
-    /// bit-packed multi-digit range runs) for a line in `ver >= 5` chunk order.
-    /// Used by `ctok-cuda::encode_batch_v2` to stay 100% lossless and bit-exact with CPU.
+    /// Collect exact `<UTF8_VEC>` side-channel payloads (OOV Unicode codepoints, bit-packed
+    /// multi-digit runs, and bit-packed Hangul pairs/space-singles) for a line in `ver >= 5` chunk
+    /// order without running DP on normal non-Hangul/in-vocab chunks.
     pub fn collect_side_channel_v5(&self, text: &str, out_cps: &mut Vec<u32>) {
         let bytes = text.as_bytes();
         let mut pos = 0usize;
@@ -2036,26 +2295,64 @@ impl CombuTok {
         while pos < bytes.len() {
             let (chunk_len, next_ls) = pretokenize_v5_next(text, pos, at_line_start);
             let chunk = &text[pos..pos + chunk_len];
-            let cb = chunk.as_bytes();
-            if (2..=7).contains(&cb.len()) && cb[0].wrapping_sub(b'0') < 10 {
-                if let Some(packed) = pack_ascii_digit_run(cb) {
-                    out_cps.push(packed);
-                    pos += chunk_len;
-                    at_line_start = next_ls;
-                    continue;
-                }
-            }
-            for ch in chunk.chars() {
-                if self.lookup_char(ch).is_none() {
-                    out_cps.push(ch as u32);
-                }
-            }
             pos += chunk_len;
             at_line_start = next_ls;
+            if let Some(packed) = try_pack_digit_chunk(chunk.as_bytes()) {
+                out_cps.push(packed);
+                continue;
+            }
+            let needs_dp = chunk
+                .chars()
+                .any(|ch| is_hangul_cp(ch as u32) || self.lookup_char(ch).is_none());
+            if needs_dp {
+                self.encode_chunk_dp(chunk, None, None, Some(out_cps));
+            }
         }
     }
 
-    /// 100% lossless decode for `CTOK v2` (`ver=4`) reconstructing both discrete pieces AND `<UTF8_VEC>` codepoints!
+    /// Strict lossless decode for `CTOK v2` (`ver >= 4`): returns an error if the `<UTF8_VEC>`
+    /// side-channel count mismatches or contains an invalid packed payload / codepoint.
+    pub fn try_decode_v2(&self, enc: &CtokV2Encoded) -> Result<String, String> {
+        let mut out = String::with_capacity(enc.ids.len() * 4);
+        let mut cp_idx = 0usize;
+        for &id16 in &enc.ids {
+            let id = id16 as usize;
+            if id == self.pad_id || id == self.bos_id || id == self.rev_bos_id || id == self.eos_id
+            {
+                continue;
+            }
+            if id >= self.vocab_size {
+                return Err(format!(
+                    "token id {id} out of range (vocab_size={})",
+                    self.vocab_size
+                ));
+            }
+            if id16 == self.utf8_vec_id {
+                let Some(&cp) = enc.utf8_codepoints.get(cp_idx) else {
+                    return Err(format!(
+                        "missing side-channel entry at index {cp_idx} for <UTF8_VEC>"
+                    ));
+                };
+                cp_idx += 1;
+                try_unpack_side_channel_payload(cp, &mut out)?;
+            } else {
+                let s = self.vocab_offsets[id] as usize;
+                let e = self.vocab_offsets[id + 1] as usize;
+                let piece = std::str::from_utf8(&self.vocab_bytes[s..e])
+                    .map_err(|_| format!("invalid UTF-8 in vocab piece {id}"))?;
+                out.push_str(piece);
+            }
+        }
+        if cp_idx != enc.utf8_codepoints.len() {
+            return Err(format!(
+                "unused side-channel entries: consumed {cp_idx}, got {}",
+                enc.utf8_codepoints.len()
+            ));
+        }
+        Ok(out)
+    }
+
+    /// 100% lossless decode for `CTOK v2` (`ver >= 4`) reconstructing both discrete pieces AND `<UTF8_VEC>` codepoints!
     pub fn decode_v2(&self, enc: &CtokV2Encoded) -> String {
         let mut out = String::with_capacity(enc.ids.len() * 4);
         let mut cp_idx = 0usize;
@@ -2071,11 +2368,7 @@ impl CombuTok {
             }
             if id16 == self.utf8_vec_id {
                 if let Some(&cp) = enc.utf8_codepoints.get(cp_idx) {
-                    if is_packed_digit_run(cp) {
-                        unpack_ascii_digit_run(cp, &mut out);
-                    } else if let Some(ch) = char::from_u32(cp) {
-                        out.push(ch);
-                    }
+                    let _ = try_unpack_side_channel_payload(cp, &mut out);
                     cp_idx += 1;
                 }
             } else {
@@ -2134,7 +2427,7 @@ mod tests {
             "2026年12月8日 12:34:56",
             "令和8年度予算案は115兆円です。",
             "DeltaStream v2 (Combu v4) は0.73msで動作する🚀✨",
-            "𠮷野家・𩸽・髙橋・﨑山・鷗外",
+            "𰻞𰻞亭・𩸽・髙橋・﨑山・鷗外",
             "全角１２３と半角123、ｶﾀｶﾅとカタカナ。",
             "コーヒーとラーメン、時々「ー」と々。",
         ];
@@ -2232,7 +2525,7 @@ mod tests {
         // 5. Exact lossless concatenation invariant across adversarial inputs
         let samples = [
             "    def run(a, b):\r\n        return a != b and x >= 10\n",
-            "𠮷野家・髙橋・﨑山👨‍👩‍👧‍👦 TypeScript's `foo_bar` == true!?",
+            "𰻞𰻞亭・髙橋・﨑山👨‍👩‍👧‍👦 TypeScript's `foo_bar` == true!?",
             "   hello  world\t\t日本語 １２３",
         ];
         for s in samples {
@@ -2482,7 +2775,7 @@ mod tests {
             "髙橋さんと﨑山さんは鷗外の小説について議論し、曖昧な表現を修正した。",
             "今日 meeting の schedule を共有して PR を review してもらいます。",
             "    fn foo<'a>(x: &'static str) -> bool {\n        x == \"ok\"\n    }",
-            "ありがとう🎉🚀🦀✨ 𠮷野家で𩸽定食を食べた後に한국어とМоскваを入力。",
+            "ありがとう🎉🚀🦀✨ 𰻞𰻞亭で𩸽定食を食べた後に한국어とМоскваを入力。",
         ];
 
         for (ctok_rel, glyph_rel, expected_v) in specs {
@@ -2587,5 +2880,141 @@ mod tests {
         let enc_8 = tok.encode_v2("12345678");
         assert_eq!(enc_8.ids, vec![tok.utf8_vec_id, tok.utf8_vec_id]);
         assert_eq!(tok.decode_v2(&enc_8), "12345678");
+    }
+
+    #[test]
+    fn test_packed_hangul_space_digits_embeddings_and_side_channel_parity() {
+        // 1. Hangul boundary checks (U+AC00..=U+D7A3 only; U+ABFF and U+D7A4..=U+D7AF excluded)
+        assert!(!is_hangul_cp(0xABFF));
+        assert!(is_hangul_cp(0xAC00));
+        assert!(is_hangul_cp(0xD7A3));
+        assert!(!is_hangul_cp(0xD7A4));
+        assert!(!is_hangul_cp(0xD7AF));
+
+        // 2. Hangul pack/unpack (bare pair, space+pair, space+single) & flags==3 rejection
+        let p_bare = pack_hangul_pair('한' as u32, '국' as u32);
+        let p_sp_pair = pack_space_hangul_pair('한' as u32, '국' as u32);
+        let p_sp_one = pack_space_hangul_single('국' as u32);
+        let p_ga_guk = pack_space_hangul_pair('가' as u32, '국' as u32);
+        assert!(is_packed_hangul_pair(p_bare));
+        assert!(is_packed_hangul_pair(p_sp_pair));
+        assert!(is_packed_hangul_pair(p_sp_one));
+        assert!(!is_packed_digit_run(p_bare));
+
+        for (payload, expected) in [
+            (p_bare, "한국"),
+            (p_sp_pair, " 한국"),
+            (p_sp_one, " 국"),
+            (pack_hangul_pair(0xAC00, 0xD7A3), "가힣"),
+        ] {
+            let mut s = String::new();
+            assert!(unpack_hangul_pair(payload, &mut s));
+            assert_eq!(s, expected);
+        }
+        // Invalid flags == 3 and out-of-range syllable index (>= 11_172) must be rejected
+        let mut bad = String::new();
+        assert!(!unpack_hangul_pair(
+            PACKED_HANGUL_TAG | 0x3000_0000,
+            &mut bad
+        ));
+        assert!(bad.is_empty());
+        assert!(!unpack_hangul_pair(
+            PACKED_HANGUL_TAG | (11_172u32 << 14),
+            &mut bad
+        ));
+        assert!(bad.is_empty());
+
+        // 3. KGLY embeddings: bare vs space+pair MUST differ, and space+single MUST NOT alias '가'+ch
+        let v_bare = utf8_codepoint_to_vec(p_bare);
+        let v_sp_pair = utf8_codepoint_to_vec(p_sp_pair);
+        let v_sp_one = utf8_codepoint_to_vec(p_sp_one);
+        let v_ga_guk = utf8_codepoint_to_vec(p_ga_guk);
+        assert_ne!(
+            v_bare, v_sp_pair,
+            "leading space must change Hangul embedding"
+        );
+        assert_ne!(
+            v_sp_one, v_ga_guk,
+            "space+single must not alias space+('가', syllable)"
+        );
+        for v in [v_bare, v_sp_pair, v_sp_one, v_ga_guk] {
+            let rms = (v.iter().map(|x| x * x).sum::<f32>() / 32.0).sqrt();
+            assert!(rms.is_finite() && (rms - 1.0).abs() < 1e-4, "rms={rms}");
+        }
+
+        // 4. Space+digit pack/unpack (1..=6 digits) and bounds
+        for d in ["0", "5", "007", "2026", "123456"] {
+            let packed = pack_space_ascii_digit_run(d.as_bytes()).expect("pack space digits");
+            assert!(is_packed_digit_run(packed));
+            assert!(!is_packed_hangul_pair(packed));
+            let mut out = String::new();
+            unpack_ascii_digit_run(packed, &mut out);
+            assert_eq!(out, format!(" {d}"));
+        }
+        assert!(pack_space_ascii_digit_run(b"").is_none());
+        assert!(pack_space_ascii_digit_run(b"1234567").is_none());
+
+        // 5. Pretokenizer edge cases: CRLF + space+digit + 32-byte cap right before \r + 33+ Hangul
+        let exact_32_crlf = "abcdefghijklmnopqrstuvwxyz 12345\r\nnext";
+        let chunks = pretokenize_v5(exact_32_crlf);
+        assert_eq!(chunks.concat(), exact_32_crlf);
+        let exact_32_word_crlf = "alpha beta gamma delta epsilon!!\r\n";
+        assert_eq!(exact_32_word_crlf.find('\r'), Some(32));
+        let chunks_crlf = pretokenize_v5(exact_32_word_crlf);
+        assert_eq!(chunks_crlf[0], "alpha beta gamma delta epsilon!!");
+        assert_eq!(chunks_crlf[1], "\r\n");
+
+        // 6. All 6 bundled models: encode_v2, try_decode_v2, and lightweight collect_side_channel_v5 parity
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let models = [
+            "models/ctok_8k/ctok_8k.ctok",
+            "models/ctok_16k/ctok_16k.ctok",
+            "models/ctok_32k/ctok_32k.ctok",
+            "models/ctok_64k/ctok_64k.ctok",
+            "models/ctok_128k/ctok_128k.ctok",
+            "models/ctok_256k/ctok_256k.ctok",
+        ];
+        let cases = [
+            "a 5 b 007 c 123456 d 1234567 e 12345678 f 1234567890123",
+            "line1\r\n 5\r\n 123456\r\n 한\r\n 한국\r\n    let x = 42;\r\n",
+            "안녕하세요 대한민국 한 한국 한국어 가힣 \u{ABFF}\u{AC00}\u{D7A3}\u{D7A4}",
+            "가나다라마바사아자차카타파하가나다라마바사아자차카타파하가나다라마바사아자차카타파하",
+            " 가나다라마바사아자차카타파하가나다라마바사아자차카타파하가나다라마바사아자차카타파하",
+            "自然语言处理，机器学习；“深度”学习与《算法》导论。",
+            "東京🦀𩸽한글 2026年 42% <UTF8_VEC>",
+        ];
+        for rel in models {
+            let tok = CombuTok::load(root.join(rel)).expect("load bundled model");
+            for s in cases {
+                let enc = tok.encode_v2(s);
+                assert_eq!(
+                    tok.try_decode_v2(&enc).expect("strict decode_v2"),
+                    s,
+                    "{rel} failed on {s:?}"
+                );
+                let mut sc = Vec::new();
+                tok.collect_side_channel_v5(s, &mut sc);
+                assert_eq!(
+                    sc, enc.utf8_codepoints,
+                    "{rel} collect_side_channel_v5 mismatch on {s:?}"
+                );
+            }
+            // Verify try_decode_v2 rejects corrupted side-channels
+            let bad_missing = CtokV2Encoded {
+                ids: vec![tok.utf8_vec_id],
+                utf8_codepoints: vec![],
+            };
+            assert!(tok.try_decode_v2(&bad_missing).is_err());
+            let bad_extra = CtokV2Encoded {
+                ids: vec![],
+                utf8_codepoints: vec!['🦀' as u32],
+            };
+            assert!(tok.try_decode_v2(&bad_extra).is_err());
+            let bad_flags = CtokV2Encoded {
+                ids: vec![tok.utf8_vec_id],
+                utf8_codepoints: vec![PACKED_HANGUL_TAG | 0x3000_0000],
+            };
+            assert!(tok.try_decode_v2(&bad_flags).is_err());
+        }
     }
 }

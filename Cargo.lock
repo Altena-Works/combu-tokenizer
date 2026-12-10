@@ -4,11 +4,11 @@ version = 4
 
 [[package]]
 name = "ctok"
-version = "1.0.0"
+version = "1.2.0"
 
 [[package]]
 name = "ctok-cli"
-version = "1.0.0"
+version = "1.2.0"
 dependencies = [
  "ctok",
  "ctok-cuda",
@@ -17,14 +17,14 @@ dependencies = [
 
 [[package]]
 name = "ctok-cuda"
-version = "1.0.0"
+version = "1.2.0"
 dependencies = [
  "ctok",
 ]
 
 [[package]]
 name = "ctok-train"
-version = "1.0.0"
+version = "1.2.0"
 dependencies = [
  "ctok",
 ]

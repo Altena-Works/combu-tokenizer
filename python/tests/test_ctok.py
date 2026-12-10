@@ -38,7 +38,7 @@ def test_lineup_load_and_basic_roundtrip(size: str, expected_v: int) -> None:
 def test_lossless_v2_roundtrip_emoji_and_oov() -> None:
     tok = CtokTokenizer.from_pretrained("64k")
     cases = [
-        "𠮷野家で🦀を食べる。",
+        "𰻞𰻞亭で🦀を食べる。",
         "家族👨‍👩‍👧‍👦とカフェ☕へ行く\r\nタブ\t区切り",
         "が\u3099 (NFD) と 葛\U000E0100 (IVS) と \u200bZWSP",
         "fn main() -> Result<(), Box<dyn Error>> { Ok(()) }",
@@ -72,7 +72,7 @@ def test_parallel_batch_matches_single() -> None:
     texts = [
         "東京都渋谷区で会議があります。",
         "Rust + CUDA で高速に動作します。",
-        "𠮷野家で🦀を食べる。",
+        "𰻞𰻞亭で🦀を食べる。",
         "",
     ]
     batch_ids = tok.encode_batch(texts)
@@ -133,6 +133,25 @@ def test_bit_packed_multi_digit_arithmetic_v2() -> None:
     for expr in [
         "12345 + 67890 = 80235",
         "007 0000 3.1415926535 12345678 1234567890123",
+        "a 5 b 123456 c 1234567 d 12345678",
     ]:
         e = tok.encode_v2(expr)
         assert tok.decode_v2(e) == expr
+        assert "".join(tok.tokenize(expr)) == expr
+
+
+def test_hangul_bit_pack_crlf_and_edge_cases() -> None:
+    for size in ("8k", "64k", "256k"):
+        tok = ctok.load(size)
+        assert tok.piece_to_id("") is None
+        cases = [
+            "안녕하세요 대한민국 한 한국 한국어",
+            " 가나다라마바사아자차카타파하가나다라마바사아자차카타파하가나다라마바사아자차카타파하",
+            "line1\r\n 5\r\n 123456\r\n 한\r\n    let x = 42;\r\n",
+            "自然语言处理，机器学习；“深度”学习与《算法》导论。",
+            "가힣 \uABFF\uAC00\uD7A3\uD7A4",
+        ]
+        for s in cases:
+            enc = tok.encode_v2(s)
+            assert tok.decode_v2(enc) == s
+            assert "".join(tok.tokenize(s)) == s

@@ -174,12 +174,18 @@ impl PyCtokTokenizer {
     }
 
     /// Encode text into a list of token IDs (standard `tiktoken` / HF style).
+    ///
+    /// Note: for `ver >= 4` models, out-of-vocabulary characters map to `utf8_vec_token_id`
+    /// without returning the side-channel codepoints (so `decode(encode(x))` is lossy for OOV).
+    /// Use `encode_v2` / `decode_v2` for 100% lossless roundtrip across all Unicode, digit runs,
+    /// and bit-packed Hangul.
     #[pyo3(signature = (text, add_special_tokens = false))]
     fn encode(&self, text: &str, add_special_tokens: bool) -> Vec<usize> {
         self.encode_ids_one(text, add_special_tokens)
     }
 
-    /// Decode a list of token IDs back to a string.
+    /// Decode a list of token IDs back to a string (OOV `<UTF8_VEC>` tokens render literally;
+    /// use `decode_v2` with `CtokEncoded` for lossless reconstruction).
     #[pyo3(signature = (ids, skip_special_tokens = false))]
     fn decode(&self, ids: Vec<usize>, skip_special_tokens: bool) -> String {
         self.decode_ids_one(&ids, skip_special_tokens)
@@ -254,14 +260,9 @@ impl PyCtokTokenizer {
             if tid == self.inner.utf8_vec_id {
                 if let Some(&cp) = enc.utf8_codepoints.get(cp_idx) {
                     cp_idx += 1;
-                    if ctok::is_packed_digit_run(cp) {
-                        let mut s = String::with_capacity(7);
-                        ctok::unpack_ascii_digit_run(cp, &mut s);
+                    let mut s = String::with_capacity(7);
+                    if ctok::try_unpack_side_channel_payload(cp, &mut s).is_ok() {
                         out.push(s);
-                        continue;
-                    }
-                    if let Some(ch) = char::from_u32(cp) {
-                        out.push(ch.to_string());
                         continue;
                     }
                 }
@@ -286,6 +287,9 @@ impl PyCtokTokenizer {
 
     /// Look up the token ID for an exact vocabulary piece, or `None` if absent.
     fn piece_to_id(&self, piece: &str) -> Option<usize> {
+        if piece.is_empty() {
+            return None;
+        }
         if let Some(tid) = self.inner.lookup_whole_chunk(piece.as_bytes()) {
             return Some(tid as usize);
         }

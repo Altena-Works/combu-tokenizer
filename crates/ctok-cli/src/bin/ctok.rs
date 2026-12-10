@@ -27,7 +27,7 @@ fn usage() -> ! {
   ctok export     <tokenizer.json> <out.ctok> [--version 1|2]
   ctok chart      <ctok_fair_results.json> <out.svg>
   ctok glyph      <tokenizer.json> <out.glyph> [--kanji-dims 20] [--kana-dims 8] [--mozc-single-kanji <dir>]
-  ctok train      --size 8k|16k|32k|64k|128k --wiki-jsonl <path> [--wiki-lines 400000] [--extra-ja-jsonl <path>] [--extra-ja-lines 250000] [--en-jsonl <path>] [--en-lines 50000] [--mozc-dict <dir>] [--mozc-single-kanji <dir>] [--base-16k <json>] [--qwen-tok <json>] [--out-dir <dir>]"
+  ctok train      --size 8k|16k|32k|64k|128k|256k --wiki-jsonl <path> [--wiki-lines 400000] [--extra-ja-jsonl <path>] [--extra-ja-lines 250000] [--en-jsonl <path>] [--en-lines 50000] [--zh-jsonl <path>] [--zh-lines 50000] [--mozc-dict <dir>] [--mozc-single-kanji <dir>] [--base-16k <json>] [--base-ctok <ctok>] [--qwen-tok <json>] [--code-tok <json>] [--out-dir <dir>]"
     );
     process::exit(2);
 }
@@ -70,6 +70,14 @@ fn parse_train_args(args: &[String]) -> (CtokSize, BuildConfig) {
                 cfg.en_lines = args[i + 1].parse().unwrap_or_else(|_| usage());
                 i += 2;
             }
+            "--zh-jsonl" if i + 1 < args.len() => {
+                cfg.zh_jsonl = Some(PathBuf::from(&args[i + 1]));
+                i += 2;
+            }
+            "--zh-lines" if i + 1 < args.len() => {
+                cfg.zh_lines = args[i + 1].parse().unwrap_or_else(|_| usage());
+                i += 2;
+            }
             "--mozc-dict" if i + 1 < args.len() => {
                 cfg.mozc_dict_dir = Some(PathBuf::from(&args[i + 1]));
                 i += 2;
@@ -110,6 +118,30 @@ fn parse_train_args(args: &[String]) -> (CtokSize, BuildConfig) {
     (size, cfg)
 }
 
+fn print_v2_encoded(tok: &CombuTok, enc: &ctok::CtokV2Encoded, expected: &str, label: &str) {
+    let roundtrip = tok.try_decode_v2(enc).unwrap_or_else(|e| {
+        eprintln!("{label} lossless decode error: {e}");
+        process::exit(1);
+    });
+    println!("tokens ({}): {:?}", enc.ids.len(), enc.ids);
+    if !enc.utf8_codepoints.is_empty() {
+        println!("utf8_codepoints: {:X?}", enc.utf8_codepoints);
+    }
+    let pieces: Vec<String> = enc
+        .ids
+        .iter()
+        .map(|&id| {
+            if id == tok.utf8_vec_id {
+                "<UTF8_VEC>".to_string()
+            } else {
+                tok.piece_str(id as usize).to_string()
+            }
+        })
+        .collect();
+    println!("pieces: {:?}", pieces);
+    assert_eq!(roundtrip, expected, "{label} lossless roundtrip mismatch");
+}
+
 fn default_verify_samples() -> Vec<String> {
     vec![
         "2026年12月9日の会議で令和8年度予算案について詳細を確認しました。".into(),
@@ -118,9 +150,13 @@ fn default_verify_samples() -> Vec<String> {
         "    fn foo_bar<'a>(vocab_size: &'static str) -> Vec<u8> {\n        if x != \"ok\" && x == \"yes\" { return vec![]; }\n        foo_bar();\n    }"
             .into(),
         "I don't think 2026年 is far; we're building zero-dep CTOK!".into(),
-        "ありがとう🎉🚀🦀✨ 𠮷野家で𩸽定食を食べた後に한국어とМоскваを入力。".into(),
+        "ありがとう🎉🚀🦀✨ 𰻞𰻞亭で𩸽定食を食べた後に한국어とМоскваを入力。".into(),
         "   hello  world\t\t日本語 １２３ ￥1,000 -> 100%".into(),
         "aaa aaaa 日本の会議で取り扱う... ..= <= >= :: && || += // /* */".into(),
+        "0 1 007 123456 1234567 12345678 1234567890123 a 5 b 123456 c 1234567 d 12345678".into(),
+        "안녕하세요 대한민국 한 한국 한국어 가힣 \u{D7A3}\u{D7A4} 가나다라마바사아자차카타파하가나다라마바사아자차카타파하가나다라마바".into(),
+        "line1\r\n 5\r\n 123456\r\n 한\r\n    let x = 42;\r\n".into(),
+        "自然语言处理，机器学习；“深度”学习与《算法》导论。".into(),
     ]
 }
 
@@ -180,12 +216,24 @@ fn main() {
                     eprintln!("Error opening {}: {e}", fp.display());
                     process::exit(1);
                 });
-                BufReader::new(f)
-                    .lines()
-                    .map_while(Result::ok)
-                    .filter(|l| !l.is_empty())
-                    .take(5000)
-                    .collect()
+                let mut out = Vec::new();
+                for (line_no, res) in BufReader::new(f).lines().enumerate() {
+                    let l = res.unwrap_or_else(|e| {
+                        eprintln!(
+                            "Error reading {} at line {}: {e}",
+                            fp.display(),
+                            line_no + 1
+                        );
+                        process::exit(1);
+                    });
+                    if !l.is_empty() {
+                        out.push(l);
+                        if out.len() >= 5000 {
+                            break;
+                        }
+                    }
+                }
+                out
             } else {
                 default_verify_samples()
             };
@@ -194,19 +242,31 @@ fn main() {
             let mut diffs = 0usize;
             if cpu.version >= 4 {
                 let gpu_v2 = gpu.encode_batch_v2(&line_refs, &cpu).unwrap_or_else(|e| {
-                    eprintln!("GPU encode error: {e}");
+                    eprintln!("GPU encode_v2 error: {e}");
                     process::exit(1);
                 });
+                let (gpu_ids_flat, gpu_ids_offs) =
+                    gpu.encode_batch(&line_refs).unwrap_or_else(|e| {
+                        eprintln!("GPU encode_batch error: {e}");
+                        process::exit(1);
+                    });
                 for (li, &s) in line_refs.iter().enumerate() {
                     let cpu_enc = cpu.encode_v2(s);
                     let g_enc = &gpu_v2[li];
                     total_toks += cpu_enc.ids.len();
-                    let decoded = cpu.decode_v2(g_enc);
-                    if cpu_enc != *g_enc || decoded != s {
+                    let decoded = cpu.try_decode_v2(g_enc);
+                    let cpu_ids_only: Vec<u32> =
+                        cpu.encode_vec(s).into_iter().map(|x| x as u32).collect();
+                    let g_ids_only =
+                        &gpu_ids_flat[gpu_ids_offs[li] as usize..gpu_ids_offs[li + 1] as usize];
+                    if cpu_enc != *g_enc
+                        || decoded.as_deref() != Ok(s)
+                        || cpu_ids_only.as_slice() != g_ids_only
+                    {
                         diffs += 1;
                         if diffs <= 5 {
                             eprintln!(
-                                "MISMATCH line {li}: {:?}\n  CPU ({} ids, {} cps): {:?}\n  GPU ({} ids, {} cps): {:?}\n  GPU decode_v2 ok={}",
+                                "MISMATCH line {li}: {:?}\n  CPU v2 ({} ids, {} cps): {:?}\n  GPU v2 ({} ids, {} cps): {:?}\n  GPU try_decode_v2={:?}\n  ids-only match={}",
                                 s,
                                 cpu_enc.ids.len(),
                                 cpu_enc.utf8_codepoints.len(),
@@ -214,7 +274,8 @@ fn main() {
                                 g_enc.ids.len(),
                                 g_enc.utf8_codepoints.len(),
                                 g_enc.ids,
-                                decoded == s
+                                decoded,
+                                cpu_ids_only.as_slice() == g_ids_only
                             );
                         }
                     }
@@ -483,43 +544,30 @@ fn main() {
                     eprintln!("GPU load error: {e}");
                     process::exit(1);
                 });
-                let (ids, _) = eng.encode_batch(&[text.as_str()]).unwrap_or_else(|e| {
-                    eprintln!("GPU encode error: {e}");
-                    process::exit(1);
-                });
                 println!("backend: CUDA device {device_id}");
-                println!("tokens ({}): {:?}", ids.len(), ids);
-                let pieces: Vec<String> = ids
-                    .iter()
-                    .map(|&id| {
-                        if tok.version >= 4 && id == tok.utf8_vec_id {
-                            "<UTF8_VEC>".to_string()
-                        } else {
-                            tok.piece_str(id as usize).to_string()
-                        }
-                    })
-                    .collect();
-                println!("pieces: {:?}", pieces);
+                if tok.version >= 4 {
+                    let enc_list =
+                        eng.encode_batch_v2(&[text.as_str()], &tok)
+                            .unwrap_or_else(|e| {
+                                eprintln!("GPU encode_v2 error: {e}");
+                                process::exit(1);
+                            });
+                    print_v2_encoded(&tok, &enc_list[0], &text, "GPU");
+                } else {
+                    let (ids, _) = eng.encode_batch(&[text.as_str()]).unwrap_or_else(|e| {
+                        eprintln!("GPU encode error: {e}");
+                        process::exit(1);
+                    });
+                    println!("tokens ({}): {:?}", ids.len(), ids);
+                    let pieces: Vec<String> = ids
+                        .iter()
+                        .map(|&id| tok.piece_str(id as usize).to_string())
+                        .collect();
+                    println!("pieces: {:?}", pieces);
+                }
             } else if tok.version >= 4 {
                 let enc = tok.encode_v2(&text);
-                let roundtrip = tok.decode_v2(&enc);
-                println!("tokens ({}): {:?}", enc.ids.len(), enc.ids);
-                if !enc.utf8_codepoints.is_empty() {
-                    println!("utf8_codepoints: {:X?}", enc.utf8_codepoints);
-                }
-                let pieces: Vec<String> = enc
-                    .ids
-                    .iter()
-                    .map(|&id| {
-                        if id == tok.utf8_vec_id {
-                            "<UTF8_VEC>".to_string()
-                        } else {
-                            tok.piece_str(id as usize).to_string()
-                        }
-                    })
-                    .collect();
-                println!("pieces: {:?}", pieces);
-                assert_eq!(roundtrip, text, "lossless roundtrip mismatch");
+                print_v2_encoded(&tok, &enc, &text, "CPU");
             } else {
                 let ids = tok.encode_vec(&text);
                 let roundtrip = tok.decode(&ids);

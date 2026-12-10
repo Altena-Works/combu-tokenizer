@@ -68,26 +68,28 @@ Full tables, setup, and caveats: **[docs/BENCHMARKS.md](docs/BENCHMARKS.md)**.
 | Single sentence p50 (µs) | **3.6** | 4.2 | 4.8 | 5.6 | 6.2 | 6.0 | 28.1 | 29.2 |
 | Load from file (ms) | **0.23** | 0.50 | 1.17 | 3.01 | 6.21 | 12.86 | 69.0 | 395.5 |
 | JGLUE JNLI / JSTS avg (ch/t · B/t) | 1.60 · 4.73 | 1.74 · 5.14 | 2.00 · 5.92 | 2.26 · 6.66 | 2.49 · 7.36 | **2.52 · 7.43** | 2.05 · 6.06 | 1.78 · 5.25 |
-| Google MGSM-JA (ch/t · B/t) | 1.60 · 4.46 | 1.73 · 4.82 | 1.96 · 5.48 | 2.17 · 6.06 | 2.31 · 6.46 | **2.35 · 6.56** | 1.87 · 5.22 | 1.64 · 4.59 |
-| OPUS-100 EN parallel (ch/tok) | 2.41 | 2.91 | 3.48 | 3.99 | 4.50 | **4.74** | 3.67 | 3.86 |
-| OPUS-100 JA parallel (ch/tok) | 1.44 | 1.55 | 1.78 | 1.96 | 2.14 | **2.17** | 1.97 | 1.76 |
-| GSM8K Math (ch/tok) | 2.23 | 2.62 | 2.97 | 3.26 | 3.51 | **3.62** | 2.77 | 2.89 |
-| HumanEval Py / Rust (ch/tok) | 2.16 / 1.54 | 2.49 / 1.71 | 2.72 / 1.87 | 2.92 / 2.03 | 3.10 / 2.18 | **3.19 / 2.98** | 3.02 / 2.15 | 3.31 / 2.57 |
+| Google MGSM-JA (ch/t · B/t) | 1.60 · 4.46 | 1.73 · 4.82 | 1.96 · 5.48 | 2.17 · 6.06 | 2.31 · 6.46 | **2.40 · 6.71** | 1.87 · 5.22 | 1.64 · 4.59 |
+| OPUS-100 EN parallel (ch/tok) | 2.41 | 2.91 | 3.48 | 3.99 | 4.50 | **4.85** | 3.67 | 3.86 |
+| OPUS-100 JA parallel (ch/tok) | 1.44 | 1.55 | 1.78 | 1.96 | 2.14 | **2.20** | 1.97 | 1.76 |
+| OPUS-100 ZH / KO (ch/tok) | — | — | — | — | 1.19 / 1.09 | **1.68 / 2.07** | 0.96 / 0.65 | 1.70 / 1.81 |
+| GSM8K Math (ch/tok) | 2.23 | 2.62 | 2.97 | 3.26 | 3.51 | **4.17** | 2.77 | 2.89 |
+| HumanEval Py / Rust (ch/tok) | 2.16 / 1.54 | 2.49 / 1.71 | 2.72 / 1.87 | 2.92 / 2.03 | 3.10 / 2.18 | **4.01 / 3.70** | 3.02 / 2.15 | 3.31 / 2.57 |
 | Invalid UTF-8 vocab tokens | **0 (0.00%)** | **0 (0.00%)** | **0 (0.00%)** | **0 (0.00%)** | **0 (0.00%)** | **0 (0.00%)** | 1,040 (1.60%) | 944 (0.38%) |
 | Adversarial 1 MiB JA / ASCII (ms, 1T) | **8.3 / 9.5** | **8.9 / 10.9** | **9.8 / 13.2** | **11.1 / 13.6** | **12.3 / 17.2** | **13.1 / 18.6** | 277.7 / 672.8 | 299.7 / 471.0 |
 | Unicode stress (6.6 KB toks · lossless) | **2,944 · PASS** | **2,934 · PASS** | **2,934 · PASS** | **2,874 · PASS** | **2,819 · PASS** | **2,799 · PASS** | 3,100 · FAIL | 3,293 · FAIL |
-| CUDA RTX 4080, ordered E2E (GB/s, ×4) | **3.57** | 3.54 | 3.55 | 3.51 | 3.50 | 3.38 | — | — |
-| CUDA RTX 4080, GPU-resident (GB/s, ×4) | **7.51** | 7.05 | 6.68 | 6.27 | 6.06 | 5.37 | — | — |
+| CUDA RTX 4080, ordered E2E (GB/s, ×4) | **3.57** | 3.54 | 3.55 | 3.51 | 3.50 | 3.40 | — | — |
+| CUDA RTX 4080, GPU-resident (GB/s, ×4) | **7.51** | 7.05 | 6.68 | 6.27 | 6.06 | 5.27 | — | — |
 
 Full multi-axis tables — including direct comparisons against `kototok` (`8k / 200k / 264k`),
 Sudachi + UniDic morphological boundary cross-validation, Kneser-Ney trigram-LM `bits/byte`,
-adversarial 1 MiB latency, Unicode stress tests, and data-leakage audit — are in
+adversarial 1 MiB latency, Unicode stress tests, GPU-vs-GPU baselines (`BlockBPE`, `GraphTok`,
+`LLBPE`, `TokTier`, `GPUTOK`), and data-leakage audit — are in
 **[docs/BENCHMARKS.md](docs/BENCHMARKS.md)**.
 
 The HF rows use different vocabularies and pipelines (normalizer + regex pre-tokenizer), so speed
-ratios mix engine efficiency with tokenizer design. CTOK prioritizes Japanese efficiency, Rényi
-efficiency, and structural integrity; English prose and source code produce more tokens than larger
-multilingual tokenizers. No GPU-vs-GPU comparison has been run for the current lineup.
+ratios mix engine efficiency with tokenizer design. Smaller CTOK models (`8k–64k`) prioritize
+Japanese efficiency and Rényi balance, while `ctok_256k` extends coverage across EN, JA, ZH, KO
+(bit-packed Hangul pairs), Math (SWAR digit packing), and Python/Rust code.
 
 ## Repository layout
 
@@ -105,7 +107,7 @@ combu-tokenizer/
 │   └── bench_rapids_nvtext.py       # RAPIDS nvtext BPE (baseline harness)
 ├── benches/fair-bench/              # CPU benchmark vs Rust HF tokenizers (separate crate, not in the workspace)
 ├── python/                          # Python bindings (PyO3/maturin) + Hugging Face PreTrainedTokenizer wrapper
-├── models/ctok_{8k,16k,32k,64k,128k}/ # .ctok + .glyph + NOTICE.md
+├── models/ctok_{8k,16k,32k,64k,128k,256k}/ # .ctok + .glyph + NOTICE.md
 └── docs/
     ├── BENCHMARKS.md
     ├── CTOK_V1_RELEASE_SPEC.md
@@ -129,8 +131,8 @@ cargo run --release --bin ctok -- encode models/ctok_64k/ctok_64k.ctok "日本�
 use ctok::CombuTok;
 
 let tok = CombuTok::load("models/ctok_64k/ctok_64k.ctok")?;
-let enc = tok.encode_v2("𠮷野家で🦀");      // ids + <UTF8_VEC> codepoints
-assert_eq!(tok.decode_v2(&enc), "𠮷野家で🦀"); // lossless
+let enc = tok.encode_v2("𰻞𰻞亭で🦀");      // ids + <UTF8_VEC> codepoints
+assert_eq!(tok.decode_v2(&enc), "𰻞𰻞亭で🦀"); // lossless
 ```
 
 Use `encode_v2` / `decode_v2` with the shipped models (`ver >= 4`). The IDs-only `encode` drops
@@ -151,8 +153,8 @@ tok = ctok.load("64k")                          # '16k' | '32k' | '64k' | path/t
 ids = tok.encode("日本語のテキスト")              # tiktoken / HF style int list
 text = tok.decode(ids)
 
-enc = tok.encode_v2("𠮷野家で🦀")                # lossless (preserves <UTF8_VEC> codepoints)
-assert tok.decode_v2(enc) == "𠮷野家で🦀"
+enc = tok.encode_v2("𰻞𰻞亭で🦀")                # lossless (preserves <UTF8_VEC> codepoints)
+assert tok.decode_v2(enc) == "𰻞𰻞亭で🦀"
 
 batch = tok.encode_batch(["文1", "文2"])         # parallel Rust Rayon (GIL released)
 out = tok(["短い", "少し長めの文です。"], padding=True)  # {"input_ids": ..., "attention_mask": ...}

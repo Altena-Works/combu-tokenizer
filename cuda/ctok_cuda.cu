@@ -18,6 +18,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -182,7 +183,10 @@ static bool load_ctok_host(const std::string& path, CtokHost& c) {
                 c.char_table[idx] = (uint64_t)cp | ((uint64_t)tid << 32);
                 break;
             }
-            if ((uint32_t)cur == cp) break;
+            if ((uint32_t)cur == cp) {
+                c.char_table[idx] = (uint64_t)cp | ((uint64_t)tid << 32);
+                break;
+            }
             idx = (idx + 1) & c.char_mask;
         }
     }
@@ -214,39 +218,44 @@ static bool load_ctok_host(const std::string& path, CtokHost& c) {
         c.vocab_offsets = voff;
         c.vocab_bytes.assign(vbytes, vbytes + vlen);
         c.first_char_max_len.assign(65536, 1);
-        uint32_t kcap = next_pow2(c.vocab_size * 2 + 64);
-        c.chunk_mask = kcap - 1;
-        c.chunk_table.assign(kcap, UINT64_MAX);
-        for (uint32_t tid = 0; tid < c.vocab_size; ++tid) {
-            if (tid == c.pad_id || tid == c.bos_id || tid == c.rev_bos_id || tid == c.eos_id || tid == c.utf8_vec_id) continue;
-            uint32_t s = voff[tid], e = voff[tid + 1];
-            if (e <= s) continue;
-            // Count UTF-8 codepoints and record first-char max len for BMP
-            uint32_t p = s, clen = 0, first_cp = 0;
-            while (p < e) {
-                uint8_t b0 = vbytes[p];
-                uint32_t step = 1, cp = b0;
-                if (b0 < 0x80) { step = 1; cp = b0; }
-                else if ((b0 & 0xE0) == 0xC0 && p + 1 < e) { step = 2; cp = ((b0 & 0x1Fu) << 6) | (vbytes[p + 1] & 0x3Fu); }
-                else if ((b0 & 0xF0) == 0xE0 && p + 2 < e) { step = 3; cp = ((b0 & 0x0Fu) << 12) | ((vbytes[p + 1] & 0x3Fu) << 6) | (vbytes[p + 2] & 0x3Fu); }
-                else if ((b0 & 0xF8) == 0xF0 && p + 3 < e) { step = 4; cp = ((b0 & 0x07u) << 18) | ((vbytes[p + 1] & 0x3Fu) << 12) | ((vbytes[p + 2] & 0x3Fu) << 6) | (vbytes[p + 3] & 0x3Fu); }
-                if (clen == 0) first_cp = cp;
-                clen++;
-                p += step;
-            }
-            if (clen > 1 && first_cp < 65536u) {
-                uint8_t clamped = (uint8_t)(clen > 32u ? 32u : clen);
-                if (clamped > c.first_char_max_len[first_cp]) c.first_char_max_len[first_cp] = clamped;
-            }
-            uint32_t h = hash_chunk_bytes_dev(vbytes + s, e - s);
-            uint32_t idx = h & c.chunk_mask;
-            while (true) {
-                if (c.chunk_table[idx] == UINT64_MAX) {
-                    c.chunk_table[idx] = (uint64_t)h | ((uint64_t)tid << 32);
-                    break;
+        if ((c.flags & 1u) != 0u) {
+            uint32_t kcap = next_pow2(c.vocab_size * 2 + 64);
+            c.chunk_mask = kcap - 1;
+            c.chunk_table.assign(kcap, UINT64_MAX);
+            for (uint32_t tid = 0; tid < c.vocab_size; ++tid) {
+                if (tid == c.pad_id || tid == c.bos_id || tid == c.rev_bos_id || tid == c.eos_id || tid == c.utf8_vec_id) continue;
+                uint32_t s = voff[tid], e = voff[tid + 1];
+                if (e <= s) continue;
+                // Count UTF-8 codepoints and record first-char max len for BMP
+                uint32_t p = s, clen = 0, first_cp = 0;
+                while (p < e) {
+                    uint8_t b0 = vbytes[p];
+                    uint32_t step = 1, cp = b0;
+                    if (b0 < 0x80) { step = 1; cp = b0; }
+                    else if ((b0 & 0xE0) == 0xC0 && p + 1 < e) { step = 2; cp = ((b0 & 0x1Fu) << 6) | (vbytes[p + 1] & 0x3Fu); }
+                    else if ((b0 & 0xF0) == 0xE0 && p + 2 < e) { step = 3; cp = ((b0 & 0x0Fu) << 12) | ((vbytes[p + 1] & 0x3Fu) << 6) | (vbytes[p + 2] & 0x3Fu); }
+                    else if ((b0 & 0xF8) == 0xF0 && p + 3 < e) { step = 4; cp = ((b0 & 0x07u) << 18) | ((vbytes[p + 1] & 0x3Fu) << 12) | ((vbytes[p + 2] & 0x3Fu) << 6) | (vbytes[p + 3] & 0x3Fu); }
+                    if (clen == 0) first_cp = cp;
+                    clen++;
+                    p += step;
                 }
-                idx = (idx + 1) & c.chunk_mask;
+                if (clen > 1 && first_cp < 65536u) {
+                    uint8_t clamped = (uint8_t)(clen > 32u ? 32u : clen);
+                    if (clamped > c.first_char_max_len[first_cp]) c.first_char_max_len[first_cp] = clamped;
+                }
+                uint32_t h = hash_chunk_bytes_dev(vbytes + s, e - s);
+                uint32_t idx = h & c.chunk_mask;
+                while (true) {
+                    if (c.chunk_table[idx] == UINT64_MAX) {
+                        c.chunk_table[idx] = (uint64_t)h | ((uint64_t)tid << 32);
+                        break;
+                    }
+                    idx = (idx + 1) & c.chunk_mask;
+                }
             }
+        } else {
+            c.chunk_mask = 0;
+            c.chunk_table.assign(1, UINT64_MAX);
         }
     }
     return true;
@@ -569,6 +578,8 @@ __host__ __device__ static inline bool is_v5_ja_punct(uint32_t c) {
         case 0x300Cu: case 0x300Du: case 0x300Eu: case 0x300Fu:
         case 0xFF08u: case 0xFF09u: case 0x3010u: case 0x3011u:
         case 0x30FBu: case 0xFF1Au:
+        case 0xFF0Cu: case 0xFF1Bu: case 0x201Cu: case 0x201Du:
+        case 0x300Au: case 0x300Bu:
             return true;
         default: return false;
     }
@@ -577,97 +588,83 @@ __host__ __device__ static inline bool is_v5_ja_run(uint32_t c) {
     return is_v4_ja_script(c) || is_v5_ja_punct(c);
 }
 
-__host__ __device__ static inline uint32_t match_v5_en_contraction(
-    const uint8_t* bytes, uint32_t pos, uint32_t end
-) {
-    if (pos >= end || bytes[pos] != '\'') return 0u;
-    uint32_t rem = end - pos;
-    if (rem >= 3u) {
-        uint8_t b1 = to_ascii_lower(bytes[pos + 1]);
-        uint8_t b2 = to_ascii_lower(bytes[pos + 2]);
-        bool after_a = (rem > 3u) && is_ascii_alpha(bytes[pos + 3]);
-        if (!after_a && ((b1 == 'r' && b2 == 'e') || (b1 == 'v' && b2 == 'e') || (b1 == 'l' && b2 == 'l'))) {
-            return 3u;
-        }
-    }
-    if (rem >= 2u) {
-        uint8_t b1 = to_ascii_lower(bytes[pos + 1]);
-        bool after_a = (rem > 2u) && is_ascii_alpha(bytes[pos + 2]);
-        if (!after_a && (b1 == 's' || b1 == 't' || b1 == 'm' || b1 == 'd')) {
-            return 2u;
-        }
-    }
-    return 0u;
+__host__ __device__ static inline bool is_hangul_cp(uint32_t cp) {
+    return (cp - 0xAC00u) < 11172u;
 }
 
-__host__ __device__ static inline bool is_v5_en_sentence_punct(uint8_t b) {
-    return b == '.' || b == ',' || b == '?' || b == '!';
-}
-
-__host__ __device__ static inline bool is_v5_ascii_ws(uint8_t b) {
-    return b == ' ' || b == '\t' || b == '\n' || b == '\r';
+__host__ __device__ static inline bool is_hangul_utf8_at(const uint8_t* bytes, uint32_t pos, uint32_t end) {
+    if (pos + 2u >= end) return false;
+    uint8_t b0 = bytes[pos];
+    if (b0 < 0xEAu || b0 > 0xEDu) return false;
+    uint32_t cp = (((uint32_t)(b0 & 0x0Fu)) << 12)
+        | (((uint32_t)(bytes[pos + 1u] & 0x3Fu)) << 6)
+        | ((uint32_t)(bytes[pos + 2u] & 0x3Fu));
+    return is_hangul_cp(cp);
 }
 
 __host__ __device__ static inline uint32_t pretok_v5_ascii_next(
     const uint8_t* bytes, uint32_t line_start, uint32_t pos, uint32_t end, bool at_ls, bool& next_ls
 ) {
+    (void)line_start;
     uint8_t b0 = bytes[pos];
-    // Bit-packed multi-digit range-run segmentation (bit-exact with Rust pretokenize_v5_ascii_next):
-    // 1 digit -> single vocab token; 2..=7 -> 1 packed token; >= 8 -> R2L 6-digit chunks.
     if ((uint8_t)(b0 - (uint8_t)'0') < 10u) {
         next_ls = false;
         uint32_t cur = pos + 1u;
-        while (cur < end && (uint8_t)(bytes[cur] - (uint8_t)'0') < 10u) {
-            cur++;
-        }
+        while (cur < end && (uint8_t)(bytes[cur] - (uint8_t)'0') < 10u) cur++;
         uint32_t run_len = cur - pos;
         if (run_len <= 7u) return run_len;
         uint32_t rem = run_len % 6u;
         return (rem == 0u) ? 6u : rem;
     }
-    bool starts_en = (!at_ls && b0 == ' ' && pos + 1 < end && is_ascii_alpha(bytes[pos + 1]))
-        || is_ascii_alpha(b0);
-    if (!starts_en) {
-        return pretok_v4_ascii_next(bytes, line_start, pos, end, at_ls, next_ls);
+    if (!at_ls && b0 == ' ' && pos + 1u < end && (uint8_t)(bytes[pos + 1u] - (uint8_t)'0') < 10u) {
+        next_ls = false;
+        uint32_t cur = pos + 2u;
+        while (cur < end && (uint8_t)(bytes[cur] - (uint8_t)'0') < 10u) cur++;
+        uint32_t dlen = cur - (pos + 1u);
+        return (dlen <= 6u) ? (1u + dlen) : 1u;
+    }
+    if (!at_ls && b0 == ' ' && is_hangul_utf8_at(bytes, pos + 1u, end)) {
+        next_ls = false;
+        uint32_t cur = pos + 1u, cnt = 1u;
+        while (cnt < 32u && is_hangul_utf8_at(bytes, cur, end)) {
+            cur += 3u;
+            cnt++;
+        }
+        return cur - pos;
+    }
+    if (b0 == '\r') {
+        next_ls = true;
+        return (pos + 1u < end && bytes[pos + 1u] == '\n') ? 2u : 1u;
+    }
+    if (b0 == '\n') {
+        uint32_t cur = pos + 1u;
+        if (cur < end && (bytes[cur] == ' ' || bytes[cur] == '\t')) {
+            uint8_t ws = bytes[cur];
+            uint32_t cap = (ws == ' ') ? 16u : 8u;
+            uint32_t start_ws = cur;
+            while (cur < end && (cur - start_ws) < cap && bytes[cur] == ws) cur++;
+            next_ls = false;
+            return cur - pos;
+        }
+        while (cur < end && (cur - pos) < 4u && bytes[cur] == '\n') cur++;
+        next_ls = true;
+        return cur - pos;
     }
     next_ls = false;
-
-    uint32_t cur = (b0 == ' ') ? (pos + 1) : pos;
-    bool has_underscore = false;
-    while (cur < end && (cur - pos) < 32u && is_ascii_ident(bytes[cur])) {
-        if (bytes[cur] == '_') has_underscore = true;
+    uint32_t cur = pos + 1u;
+    uint32_t last_space = 0u;
+    while (cur < end && (cur - pos) < 32u) {
+        uint8_t b = bytes[cur];
+        if (b >= 128u || b == '\n' || b == '\r') break;
+        if ((uint8_t)(b - (uint8_t)'0') < 10u && cur + 1u < end
+            && (uint8_t)(bytes[cur + 1u] - (uint8_t)'0') < 10u) break;
+        if (b == ' ' && cur + 1u < end && (uint8_t)(bytes[cur + 1u] - (uint8_t)'0') < 10u) break;
+        if (b == ' ' && is_hangul_utf8_at(bytes, cur + 1u, end)) break;
+        if (b == ' ' && cur > pos + 1u) last_space = cur;
         cur++;
     }
-    if (has_underscore) return cur - pos;
-
-    uint32_t clen = match_v5_en_contraction(bytes, cur, end);
-    if (clen > 0u && (cur + clen - pos) <= 32u) cur += clen;
-
-    if (cur < end && is_v5_en_sentence_punct(bytes[cur])
-        && (cur + 1 == end || is_v5_ascii_ws(bytes[cur + 1]))
-        && (cur + 1 - pos) <= 32u) {
-        return cur + 1 - pos;
-    }
-
-    while (cur + 1 < end && bytes[cur] == ' ' && is_ascii_alpha(bytes[cur + 1])) {
-        uint32_t next = cur + 1;
-        bool next_has_us = false;
-        while (next < end && (next - pos) <= 32u && is_ascii_ident(bytes[next])) {
-            if (bytes[next] == '_') { next_has_us = true; break; }
-            next++;
-        }
-        if (next_has_us || (next - pos) > 32u) break;
-        uint32_t nclen = match_v5_en_contraction(bytes, next, end);
-        if (nclen > 0u && (next + nclen - pos) <= 32u) next += nclen;
-        bool stop_after = false;
-        if (next < end && is_v5_en_sentence_punct(bytes[next])
-            && (next + 1 == end || is_v5_ascii_ws(bytes[next + 1]))
-            && (next + 1 - pos) <= 32u) {
-            next++;
-            stop_after = true;
-        }
-        cur = next;
-        if (stop_after) break;
+    if (cur - pos == 32u && cur < end && bytes[cur] < 128u && bytes[cur] != ' ' && bytes[cur] != '\n' && bytes[cur] != '\r' && last_space > pos) {
+        cur = last_space;
     }
     return cur - pos;
 }
@@ -694,6 +691,15 @@ __host__ __device__ static inline uint32_t pretok_next_chunk(
                 while (cur < end && cnt < 32) {
                     uint32_t l = 0, cp = next_utf8(text, cur, end, l);
                     if (!is_v5_ja_run(cp)) break;
+                    cur += l; cnt++;
+                }
+                return cur - pos;
+            }
+            if (is_hangul_cp(c0)) {
+                uint32_t cur = pos + clen, cnt = 1;
+                while (cur < end && cnt < 32) {
+                    uint32_t l = 0, cp = next_utf8(text, cur, end, l);
+                    if (!is_hangul_cp(cp)) break;
                     cur += l; cnt++;
                 }
                 return cur - pos;
@@ -913,7 +919,9 @@ __global__ void ctok_bpe_warp_kernel(
     uint32_t* __restrict__ out_toks,
     uint32_t* __restrict__ out_lens,
     uint32_t max_toks_per_chunk,
-    uint32_t* __restrict__ overflow_flag
+    uint32_t* __restrict__ overflow_flag,
+    uint32_t* __restrict__ out_cps,
+    uint32_t* __restrict__ out_cp_lens
 ) {
     uint32_t warp_id = (blockIdx.x * blockDim.x + threadIdx.x) >> 5;
     uint32_t lane = threadIdx.x & 31;
@@ -928,6 +936,7 @@ __global__ void ctok_bpe_warp_kernel(
     uint32_t n_tok = 0;
     if (lane == 0) {
         uint32_t p = s;
+        uint32_t n_cps = 0;
         while (p < e) {
             uint32_t cl = 0;
             uint32_t cp = next_utf8(text, p, e, cl);
@@ -939,6 +948,10 @@ __global__ void ctok_bpe_warp_kernel(
             } else if (version >= 4) {
                 if (n_tok < 64) s_init[wid_in_blk][n_tok] = (uint16_t)utf8_vec_id;
                 else if (n_tok < max_toks_per_chunk) out_toks[(size_t)warp_id * max_toks_per_chunk + n_tok] = utf8_vec_id;
+                if (out_cps && n_cps < max_toks_per_chunk) {
+                    out_cps[(size_t)warp_id * max_toks_per_chunk + n_cps] = cp;
+                }
+                n_cps++;
                 n_tok++;
             } else {
                 for (uint32_t bi = 0; bi < cl; ++bi) {
@@ -949,6 +962,9 @@ __global__ void ctok_bpe_warp_kernel(
                 }
             }
             p += cl;
+        }
+        if (out_cp_lens) {
+            out_cp_lens[warp_id] = (n_cps < max_toks_per_chunk) ? n_cps : max_toks_per_chunk;
         }
     }
     n_tok = __shfl_sync(0xFFFFFFFFu, n_tok, 0);
@@ -1074,33 +1090,81 @@ __host__ __device__ static inline uint32_t lookup_piece_fnv_dev(
     }
 }
 
+static constexpr uint32_t PACKED_RANGE_TAG_DEV = 0x80000000u;
+static constexpr uint32_t PACKED_HANGUL_TAG_DEV = 0x40000000u;
+
+__host__ __device__ static inline uint32_t pack_ascii_digit_run_dev(const uint8_t* bytes, uint32_t len) {
+    uint32_t packed = PACKED_RANGE_TAG_DEV | (len << 28);
+    for (uint32_t i = 0; i < len; ++i) {
+        uint32_t d = (uint32_t)(bytes[len - 1u - i] - (uint8_t)'0');
+        packed |= (d << (i * 4u));
+    }
+    return packed;
+}
+
+__host__ __device__ static inline uint32_t pack_space_ascii_digit_run_dev(const uint8_t* digits, uint32_t len) {
+    uint32_t packed = PACKED_RANGE_TAG_DEV | (1u << 28) | (len << 24);
+    for (uint32_t i = 0; i < len; ++i) {
+        uint32_t d = (uint32_t)(digits[len - 1u - i] - (uint8_t)'0');
+        packed |= (d << (i * 4u));
+    }
+    return packed;
+}
+
+__host__ __device__ static inline uint32_t pack_hangul_pair_dev(uint32_t c0, uint32_t c1) {
+    return PACKED_HANGUL_TAG_DEV | ((c0 - 0xAC00u) << 14) | (c1 - 0xAC00u);
+}
+
+__host__ __device__ static inline uint32_t pack_space_hangul_pair_dev(uint32_t c0, uint32_t c1) {
+    return PACKED_HANGUL_TAG_DEV | 0x10000000u | ((c0 - 0xAC00u) << 14) | (c1 - 0xAC00u);
+}
+
+__host__ __device__ static inline uint32_t pack_space_hangul_single_dev(uint32_t c0) {
+    return PACKED_HANGUL_TAG_DEV | 0x20000000u | (c0 - 0xAC00u);
+}
+
 __host__ __device__ static inline uint32_t encode_chunk_dp_common(
     const uint8_t* text, uint32_t s, uint32_t clen,
     uint32_t utf8_vec_id,
+    bool lossless,
     const uint32_t* __restrict__ ascii_lut,
     const uint64_t* __restrict__ char_tbl, uint32_t char_mask, uint32_t char_shift,
     const uint64_t* __restrict__ chunk_tbl, uint32_t chunk_mask,
     const uint32_t* __restrict__ voff, const uint8_t* __restrict__ vbytes,
     const uint8_t* __restrict__ first_max,
-    uint32_t* out_dst
+    uint32_t* out_dst,
+    uint32_t* out_cps_dst,
+    uint32_t* out_cps_n
 ) {
+    if (out_cps_n) *out_cps_n = 0u;
     if (clen == 0) return 0;
-    // Fast path: O(1) bit-packed multi-digit range run (2..=7 ASCII digits -> 1 <UTF8_VEC> token)
-    if (clen >= 2u && clen <= 7u && (uint8_t)(text[s] - (uint8_t)'0') < 10u) {
-        bool all_digits = true;
-        for (uint32_t k = 1u; k < clen; ++k) {
-            if ((uint8_t)(text[s + k] - (uint8_t)'0') >= 10u) {
-                all_digits = false;
-                break;
+    // Fast path: O(1) bit-packed multi-digit range run (bare 2..=7 OR ' ' + 1..=6 -> 1 <UTF8_VEC>)
+    // Active only in lossless (`encode_batch_v2` / benchmark) mode to stay bit-exact with Rust CPU.
+    if (lossless && clen >= 2u && clen <= 7u) {
+        bool is_bare = ((uint8_t)(text[s] - (uint8_t)'0') < 10u);
+        bool is_sp = (text[s] == ' ' && (uint8_t)(text[s + 1u] - (uint8_t)'0') < 10u);
+        if (is_bare || is_sp) {
+            bool all_digits = true;
+            for (uint32_t k = is_sp ? 2u : 1u; k < clen; ++k) {
+                if ((uint8_t)(text[s + k] - (uint8_t)'0') >= 10u) {
+                    all_digits = false;
+                    break;
+                }
+            }
+            if (all_digits) {
+                out_dst[0] = utf8_vec_id;
+                if (out_cps_dst) {
+                    out_cps_dst[0] = is_sp
+                        ? pack_space_ascii_digit_run_dev(text + s + 1u, clen - 1u)
+                        : pack_ascii_digit_run_dev(text + s, clen);
+                    if (out_cps_n) *out_cps_n = 1u;
+                }
+                return 1u;
             }
         }
-        if (all_digits) {
-            out_dst[0] = utf8_vec_id;
-            return 1u;
-        }
     }
-    // Fast path: O(1) whole-chunk lookup
-    {
+    // Fast path: O(1) whole-chunk lookup (only when certified `flags & 1 != 0`, i.e. `chunk_mask != 0`)
+    if (chunk_mask != 0u) {
         uint32_t h = 0x811C9DC5u;
         for (uint32_t k = 0; k < clen; ++k) {
             h ^= (uint32_t)text[s + k];
@@ -1132,6 +1196,10 @@ __host__ __device__ static inline uint32_t encode_chunk_dp_common(
     if (l == 0) return 0;
     if (l == 1) {
         out_dst[0] = singles[0];
+        if (singles[0] == utf8_vec_id && out_cps_dst) {
+            out_cps_dst[0] = cps[0];
+            if (out_cps_n) *out_cps_n = 1u;
+        }
         return 1u;
     }
 
@@ -1149,7 +1217,7 @@ __host__ __device__ static inline uint32_t encode_chunk_dp_common(
         uint32_t max_l = (cp0 < 65536u) ? (uint32_t)first_max[cp0] : 1u;
         if (max_l > l - (uint32_t)i) max_l = l - (uint32_t)i;
 
-        if (max_l >= 2u) {
+        if (max_l >= 2u && chunk_mask != 0u) {
             uint32_t fnv = 0x811C9DC5u;
             for (uint32_t b = offs[i]; b < offs[i + 1]; ++b) {
                 fnv ^= (uint32_t)text[s + b];
@@ -1176,17 +1244,58 @@ __host__ __device__ static inline uint32_t encode_chunk_dp_common(
                 }
             }
         }
+        if (lossless) {
+            if (cp0 == (uint32_t)' ') {
+                if ((uint32_t)i + 1u < l && is_hangul_cp(cps[i + 1])) {
+                    if ((uint32_t)i + 2u < l && is_hangul_cp(cps[i + 2])) {
+                        uint16_t cand_cost = (uint16_t)(1u + dp_cost[i + 3]);
+                        if (cand_cost < best_cost) {
+                            best_cost = cand_cost;
+                            best_len = 3u;
+                            best_tid = utf8_vec_id;
+                        }
+                    }
+                    uint16_t cand_cost = (uint16_t)(1u + dp_cost[i + 2]);
+                    if (cand_cost < best_cost) {
+                        best_cost = cand_cost;
+                        best_len = 2u;
+                        best_tid = utf8_vec_id;
+                    }
+                }
+            } else if ((uint32_t)i + 1u < l && is_hangul_cp(cp0) && is_hangul_cp(cps[i + 1])) {
+                uint16_t cand_cost = (uint16_t)(1u + dp_cost[i + 2]);
+                if (cand_cost < best_cost) {
+                    best_cost = cand_cost;
+                    best_len = 2u;
+                    best_tid = utf8_vec_id;
+                }
+            }
+        }
         dp_cost[i] = best_cost;
         dp_len[i] = best_len;
         dp_tid[i] = best_tid;
     }
 
     uint32_t out_n = 0;
+    uint32_t cps_n = 0;
     uint32_t idx = 0;
     while (idx < l) {
-        out_dst[out_n++] = dp_tid[idx];
+        uint32_t tid = dp_tid[idx];
+        out_dst[out_n++] = tid;
+        if (tid == utf8_vec_id && out_cps_dst) {
+            if (dp_len[idx] == 3u) {
+                out_cps_dst[cps_n++] = pack_space_hangul_pair_dev(cps[idx + 1u], cps[idx + 2u]);
+            } else if (dp_len[idx] == 2u && cps[idx] == (uint32_t)' ') {
+                out_cps_dst[cps_n++] = pack_space_hangul_single_dev(cps[idx + 1u]);
+            } else if (dp_len[idx] == 2u) {
+                out_cps_dst[cps_n++] = pack_hangul_pair_dev(cps[idx], cps[idx + 1u]);
+            } else {
+                out_cps_dst[cps_n++] = cps[idx];
+            }
+        }
         idx += dp_len[idx];
     }
+    if (out_cps_n) *out_cps_n = cps_n;
     return out_n;
 }
 
@@ -1195,6 +1304,7 @@ __global__ void ctok_dp_chunk_kernel(
     const ChunkDesc* __restrict__ chunks,
     uint32_t n_chunks,
     uint32_t utf8_vec_id,
+    bool lossless,
     const uint32_t* __restrict__ ascii_lut,
     const uint64_t* __restrict__ char_tbl, uint32_t char_mask, uint32_t char_shift,
     const uint64_t* __restrict__ chunk_tbl, uint32_t chunk_mask,
@@ -1202,23 +1312,84 @@ __global__ void ctok_dp_chunk_kernel(
     const uint8_t* __restrict__ first_max,
     uint32_t* __restrict__ out_toks,
     uint32_t* __restrict__ out_lens,
-    uint32_t max_toks_per_chunk
+    uint32_t max_toks_per_chunk,
+    uint32_t* __restrict__ out_cps,
+    uint32_t* __restrict__ out_cp_lens
 ) {
     uint32_t cid = blockIdx.x * blockDim.x + threadIdx.x;
     if (cid >= n_chunks) return;
     ChunkDesc cd = chunks[cid];
     uint32_t* dst = out_toks + (size_t)cid * max_toks_per_chunk;
+    uint32_t* cps_dst = out_cps ? (out_cps + (size_t)cid * max_toks_per_chunk) : nullptr;
+    uint32_t cps_n = 0u;
     out_lens[cid] = encode_chunk_dp_common(
-        text, cd.off, cd.len, utf8_vec_id,
+        text, cd.off, cd.len, utf8_vec_id, lossless,
         ascii_lut, char_tbl, char_mask, char_shift,
         chunk_tbl, chunk_mask, voff, vbytes, first_max,
-        dst
+        dst, cps_dst, out_cp_lens ? &cps_n : nullptr
     );
+    if (out_cp_lens) out_cp_lens[cid] = cps_n;
 }
 
 // =============================================================================
 // Persistent Engine Handle & C API Implementation
 // =============================================================================
+template <typename T>
+static cudaError_t grow(T*& p, size_t& cap, size_t n) {
+    if (n <= cap) return cudaSuccess;
+    if (p) cudaFree(p);
+    p = nullptr;
+    cap = 0;
+    cudaError_t e = cudaMalloc(&p, n * sizeof(T));
+    if (e == cudaSuccess) cap = n;
+    return e;
+}
+
+struct StreamBufs {
+    uint32_t* pad = nullptr;      size_t pad_cap = 0;
+    uint32_t* lens = nullptr;     size_t lens_cap = 0;
+    uint32_t* offs = nullptr;     size_t offs_cap = 0;
+    uint32_t* dense = nullptr;    size_t dense_cap = 0;
+    uint32_t* line_off = nullptr; size_t line_off_cap = 0;
+
+    void free_all() {
+        cudaFree(pad); cudaFree(lens); cudaFree(offs); cudaFree(dense); cudaFree(line_off);
+        pad = lens = offs = dense = line_off = nullptr;
+        pad_cap = lens_cap = offs_cap = dense_cap = line_off_cap = 0;
+    }
+};
+
+struct OrderedBufs {
+    uint8_t* raw = nullptr;        size_t raw_cap = 0;
+    uint32_t* lo = nullptr;        size_t lo_cap = 0;
+    uint32_t* lcnt = nullptr;      size_t lcnt_cap = 0;
+    uint32_t* lcoff = nullptr;     size_t lcoff_cap = 0;
+    ChunkDesc* chunks = nullptr;   size_t chunks_cap = 0;
+    StreamBufs toks;
+    StreamBufs cps;
+    uint32_t* flag = nullptr;      size_t flag_cap = 0;
+    uint8_t* scan_tmp = nullptr;   size_t scan_tmp_cap = 0;
+
+    void free_all() {
+        cudaFree(raw); cudaFree(lo); cudaFree(lcnt); cudaFree(lcoff); cudaFree(chunks);
+        toks.free_all();
+        cps.free_all();
+        cudaFree(flag); cudaFree(scan_tmp);
+        raw = nullptr; lo = lcnt = lcoff = flag = nullptr; chunks = nullptr; scan_tmp = nullptr;
+        raw_cap = lo_cap = lcnt_cap = lcoff_cap = chunks_cap = flag_cap = scan_tmp_cap = 0;
+    }
+    ~OrderedBufs() { free_all(); }
+};
+
+enum class EncodeMode { IdsOnly, LosslessV2 };
+
+struct OutputSink {
+    uint32_t* data = nullptr;
+    uint32_t cap = 0;
+    uint32_t* line_offs = nullptr;
+    uint32_t* total_out = nullptr;
+};
+
 struct CtokCudaEngine {
     int device_id = 0;
     CtokHost host;
@@ -1231,6 +1402,9 @@ struct CtokCudaEngine {
     uint8_t* d_vbytes = nullptr;
     uint64_t* d_chunk_tbl = nullptr;
     uint8_t* d_first_max = nullptr;
+    // Persistent scratch buffers reused across `encode_batch` / `encode_batch_v2` calls
+    std::mutex mu;
+    OrderedBufs bufs;
 };
 
 CTOK_CUDA_API int ctok_cuda_device_count(void) {
@@ -1288,6 +1462,7 @@ CTOK_CUDA_API CtokCudaEngine* ctok_cuda_create(const char* ctok_path, int device
 CTOK_CUDA_API void ctok_cuda_destroy(CtokCudaEngine* engine) {
     if (!engine) return;
     cudaSetDevice(engine->device_id);
+    engine->bufs.free_all();
     if (engine->d_ascii) cudaFree(engine->d_ascii);
     if (engine->d_byte) cudaFree(engine->d_byte);
     if (engine->d_char) cudaFree(engine->d_char);
@@ -1346,38 +1521,6 @@ static uint32_t max_toks_per_chunk_for(uint32_t version) {
     return (version >= 3) ? 32u : ((version == 2) ? 256u : 64u);
 }
 
-template <typename T>
-static cudaError_t grow(T*& p, size_t& cap, size_t n) {
-    if (n <= cap) return cudaSuccess;
-    if (p) cudaFree(p);
-    p = nullptr;
-    cap = 0;
-    cudaError_t e = cudaMalloc(&p, n * sizeof(T));
-    if (e == cudaSuccess) cap = n;
-    return e;
-}
-
-struct OrderedBufs {
-    uint8_t* raw = nullptr;        size_t raw_cap = 0;
-    uint32_t* lo = nullptr;        size_t lo_cap = 0;
-    uint32_t* lcnt = nullptr;      size_t lcnt_cap = 0;
-    uint32_t* lcoff = nullptr;     size_t lcoff_cap = 0;
-    uint32_t* line_toff = nullptr; size_t line_toff_cap = 0;
-    uint32_t* dense = nullptr;     size_t dense_cap = 0;
-    ChunkDesc* chunks = nullptr;   size_t chunks_cap = 0;
-    uint32_t* pad = nullptr;       size_t pad_cap = 0;
-    uint32_t* clens = nullptr;     size_t clens_cap = 0;
-    uint32_t* coffs = nullptr;     size_t coffs_cap = 0;
-    uint32_t* flag = nullptr;      size_t flag_cap = 0;
-    uint8_t* scan_tmp = nullptr;   size_t scan_tmp_cap = 0;
-
-    ~OrderedBufs() {
-        cudaFree(raw); cudaFree(lo); cudaFree(lcnt); cudaFree(lcoff); cudaFree(line_toff);
-        cudaFree(dense); cudaFree(chunks); cudaFree(pad); cudaFree(clens); cudaFree(coffs);
-        cudaFree(flag); cudaFree(scan_tmp);
-    }
-};
-
 static cudaError_t exclusive_scan(OrderedBufs& b, const uint32_t* in, uint32_t* out, uint32_t n) {
     size_t need = 0;
     cudaError_t e = cub::DeviceScan::ExclusiveSum(nullptr, need, in, out, (int)n);
@@ -1391,27 +1534,34 @@ static cudaError_t exclusive_scan(OrderedBufs& b, const uint32_t* in, uint32_t* 
  * Runs the ordered pipeline.
  * - `h_raw`/`h_lo` non-NULL: H2D upload of the text + line offsets is part of the run.
  *   NULL: the previous upload in `b` is reused (GPU-resident measurement).
- * - `h_toks` non-NULL: the dense tokens and per-line offsets are copied D2H
- *   (requires `h_toks_cap >= total`, otherwise returns 1 with `*total_out` set).
- * Two 4-byte scalar readbacks (chunk count, token count + overflow flag) are always
- * performed because the host needs them to size the launches and the D2H copy.
+ * - `mode`: `EncodeMode::LosslessV2` enables bit-packed digit-run & Hangul packing.
+ * - `cp_sink.total_out` non-NULL: also emits & compacts the `<UTF8_VEC>` side-channel on GPU.
+ * - `tok_sink.data` non-NULL: dense tokens (and `cp_sink.data` if non-NULL) + line offsets are
+ *   copied D2H (returns 1 if either capacity is too small, with `total_out` fields set).
  */
 static int run_ordered(
     CtokCudaEngine* eng, OrderedBufs& b,
     const uint8_t* h_raw, const uint32_t* h_lo, uint32_t utf8_len, uint32_t n_lines,
-    uint32_t* h_toks, uint32_t h_toks_cap, uint32_t* h_line_toffs, uint32_t* total_out
+    EncodeMode mode,
+    OutputSink tok_sink,
+    OutputSink cp_sink = {}
 ) {
     const uint32_t ver = eng->host.version;
     const uint32_t mtpc = max_toks_per_chunk_for(ver);
+    const bool lossless = (mode == EncodeMode::LosslessV2);
+    const bool emit_cps = (cp_sink.total_out != nullptr);
 
     CUDA_CHECK_RET(grow(b.raw, b.raw_cap, utf8_len), -3);
     CUDA_CHECK_RET(grow(b.lo, b.lo_cap, (size_t)n_lines + 1), -3);
     CUDA_CHECK_RET(grow(b.lcnt, b.lcnt_cap, (size_t)n_lines + 1), -3);
     CUDA_CHECK_RET(grow(b.lcoff, b.lcoff_cap, (size_t)n_lines + 1), -3);
-    CUDA_CHECK_RET(grow(b.line_toff, b.line_toff_cap, (size_t)n_lines + 1), -3);
-    // Every token covers >= 1 UTF-8 byte, so `utf8_len` bounds the dense output.
-    CUDA_CHECK_RET(grow(b.dense, b.dense_cap, utf8_len), -3);
+    CUDA_CHECK_RET(grow(b.toks.line_off, b.toks.line_off_cap, (size_t)n_lines + 1), -3);
+    // Every token covers >= 1 UTF-8 byte, so `utf8_len` bounds the dense token output.
+    CUDA_CHECK_RET(grow(b.toks.dense, b.toks.dense_cap, utf8_len), -3);
     CUDA_CHECK_RET(grow(b.flag, b.flag_cap, 1), -3);
+    if (emit_cps) {
+        CUDA_CHECK_RET(grow(b.cps.line_off, b.cps.line_off_cap, (size_t)n_lines + 1), -3);
+    }
 
     if (h_raw) {
         CUDA_CHECK_RET(cudaMemcpyAsync(b.raw, h_raw, utf8_len, cudaMemcpyHostToDevice), -4);
@@ -1427,10 +1577,16 @@ static int run_ordered(
     CUDA_CHECK_RET(cudaMemcpy(&n_chunks, b.lcoff + n_lines, sizeof(uint32_t), cudaMemcpyDeviceToHost), -5);
 
     CUDA_CHECK_RET(grow(b.chunks, b.chunks_cap, (size_t)n_chunks + 1), -6);
-    CUDA_CHECK_RET(grow(b.pad, b.pad_cap, ((size_t)n_chunks + 1) * mtpc), -6);
-    CUDA_CHECK_RET(grow(b.clens, b.clens_cap, (size_t)n_chunks + 1), -6);
-    CUDA_CHECK_RET(grow(b.coffs, b.coffs_cap, (size_t)n_chunks + 1), -6);
-    CUDA_CHECK_RET(cudaMemsetAsync(b.clens + n_chunks, 0, sizeof(uint32_t)), -6);
+    CUDA_CHECK_RET(grow(b.toks.pad, b.toks.pad_cap, ((size_t)n_chunks + 1) * mtpc), -6);
+    CUDA_CHECK_RET(grow(b.toks.lens, b.toks.lens_cap, (size_t)n_chunks + 1), -6);
+    CUDA_CHECK_RET(grow(b.toks.offs, b.toks.offs_cap, (size_t)n_chunks + 1), -6);
+    CUDA_CHECK_RET(cudaMemsetAsync(b.toks.lens + n_chunks, 0, sizeof(uint32_t)), -6);
+    if (emit_cps) {
+        CUDA_CHECK_RET(grow(b.cps.pad, b.cps.pad_cap, ((size_t)n_chunks + 1) * mtpc), -6);
+        CUDA_CHECK_RET(grow(b.cps.lens, b.cps.lens_cap, (size_t)n_chunks + 1), -6);
+        CUDA_CHECK_RET(grow(b.cps.offs, b.cps.offs_cap, (size_t)n_chunks + 1), -6);
+        CUDA_CHECK_RET(cudaMemsetAsync(b.cps.lens + n_chunks, 0, sizeof(uint32_t)), -6);
+    }
 
     ctok_pretok_emit_ordered_kernel<<<blk_l, 256>>>(b.raw, b.lo, b.lcoff, n_lines, ver, b.chunks);
     uint32_t blk_w = (n_chunks + 7) / 8;
@@ -1438,12 +1594,14 @@ static int run_ordered(
         if (ver >= 5) {
             uint32_t blk_c = (n_chunks + 255) / 256;
             ctok_dp_chunk_kernel<<<blk_c, 256>>>(
-                b.raw, b.chunks, n_chunks, eng->host.utf8_vec_id,
+                b.raw, b.chunks, n_chunks, eng->host.utf8_vec_id, lossless,
                 eng->d_ascii,
                 eng->d_char, eng->host.char_mask, eng->host.char_shift,
                 eng->d_chunk_tbl, eng->host.chunk_mask,
                 eng->d_voff, eng->d_vbytes, eng->d_first_max,
-                b.pad, b.clens, mtpc
+                b.toks.pad, b.toks.lens, mtpc,
+                emit_cps ? b.cps.pad : nullptr,
+                emit_cps ? b.cps.lens : nullptr
             );
         } else {
             ctok_bpe_warp_kernel<<<blk_w, 256>>>(
@@ -1451,34 +1609,104 @@ static int run_ordered(
                 eng->d_ascii, eng->d_byte,
                 eng->d_char, eng->host.char_mask, eng->host.char_shift,
                 eng->d_merge, eng->host.merge_mask, eng->host.merge_shift,
-                b.pad, b.clens, mtpc, b.flag
+                b.toks.pad, b.toks.lens, mtpc, b.flag,
+                emit_cps ? b.cps.pad : nullptr,
+                emit_cps ? b.cps.lens : nullptr
             );
         }
     }
-    CUDA_CHECK_RET(exclusive_scan(b, b.clens, b.coffs, n_chunks + 1), -7);
+    CUDA_CHECK_RET(exclusive_scan(b, b.toks.lens, b.toks.offs, n_chunks + 1), -7);
     if (n_chunks > 0) {
-        ctok_compact_kernel<<<blk_w, 256>>>(b.pad, b.clens, b.coffs, n_chunks, mtpc, b.dense);
+        ctok_compact_kernel<<<blk_w, 256>>>(b.toks.pad, b.toks.lens, b.toks.offs, n_chunks, mtpc, b.toks.dense);
     }
-    ctok_line_tok_offs_kernel<<<(n_lines + 1 + 255) / 256, 256>>>(b.lcoff, b.coffs, n_lines, b.line_toff);
+    ctok_line_tok_offs_kernel<<<(n_lines + 1 + 255) / 256, 256>>>(b.lcoff, b.toks.offs, n_lines, b.toks.line_off);
+    if (emit_cps) {
+        CUDA_CHECK_RET(exclusive_scan(b, b.cps.lens, b.cps.offs, n_chunks + 1), -7);
+        ctok_line_tok_offs_kernel<<<(n_lines + 1 + 255) / 256, 256>>>(b.lcoff, b.cps.offs, n_lines, b.cps.line_off);
+    }
     CUDA_CHECK_RET(cudaGetLastError(), -8);
 
-    uint32_t total = 0, overflow = 0;
-    CUDA_CHECK_RET(cudaMemcpy(&total, b.coffs + n_chunks, sizeof(uint32_t), cudaMemcpyDeviceToHost), -8);
-    CUDA_CHECK_RET(cudaMemcpy(&overflow, b.flag, sizeof(uint32_t), cudaMemcpyDeviceToHost), -8);
-    *total_out = total;
+    uint32_t total = 0, overflow = 0, total_cps = 0;
+    CUDA_CHECK_RET(cudaMemcpyAsync(&total, b.toks.offs + n_chunks, sizeof(uint32_t), cudaMemcpyDeviceToHost), -8);
+    CUDA_CHECK_RET(cudaMemcpyAsync(&overflow, b.flag, sizeof(uint32_t), cudaMemcpyDeviceToHost), -8);
+    if (emit_cps) {
+        CUDA_CHECK_RET(cudaMemcpyAsync(&total_cps, b.cps.offs + n_chunks, sizeof(uint32_t), cudaMemcpyDeviceToHost), -8);
+    }
+    CUDA_CHECK_RET(cudaStreamSynchronize(0), -8);
+    *tok_sink.total_out = total;
+    if (emit_cps) {
+        *cp_sink.total_out = total_cps;
+        if (total_cps > 0 && n_chunks > 0) {
+            CUDA_CHECK_RET(grow(b.cps.dense, b.cps.dense_cap, total_cps), -6);
+            ctok_compact_kernel<<<blk_w, 256>>>(b.cps.pad, b.cps.lens, b.cps.offs, n_chunks, mtpc, b.cps.dense);
+            CUDA_CHECK_RET(cudaGetLastError(), -8);
+        }
+    }
     if (overflow) {
         fprintf(stderr, "ctok_cuda: a pretokenized chunk exceeds %u initial tokens (legacy ver=%u model); "
                         "exact GPU encoding is not possible for this input\n", mtpc, ver);
         return -10;
     }
-    if (h_toks) {
-        if (h_toks_cap < total) return 1;
-        CUDA_CHECK_RET(cudaMemcpy(h_toks, b.dense, (size_t)total * sizeof(uint32_t), cudaMemcpyDeviceToHost), -9);
-        if (h_line_toffs) {
-            CUDA_CHECK_RET(cudaMemcpy(h_line_toffs, b.line_toff, ((size_t)n_lines + 1) * sizeof(uint32_t), cudaMemcpyDeviceToHost), -9);
+    if (tok_sink.data) {
+        if (tok_sink.cap < total || (emit_cps && cp_sink.data && cp_sink.cap < total_cps)) return 1;
+        if (total > 0) {
+            CUDA_CHECK_RET(cudaMemcpyAsync(tok_sink.data, b.toks.dense, (size_t)total * sizeof(uint32_t), cudaMemcpyDeviceToHost), -9);
         }
+        if (tok_sink.line_offs) {
+            CUDA_CHECK_RET(cudaMemcpyAsync(tok_sink.line_offs, b.toks.line_off, ((size_t)n_lines + 1) * sizeof(uint32_t), cudaMemcpyDeviceToHost), -9);
+        }
+        if (emit_cps) {
+            if (cp_sink.data && total_cps > 0) {
+                CUDA_CHECK_RET(cudaMemcpyAsync(cp_sink.data, b.cps.dense, (size_t)total_cps * sizeof(uint32_t), cudaMemcpyDeviceToHost), -9);
+            }
+            if (cp_sink.line_offs) {
+                CUDA_CHECK_RET(cudaMemcpyAsync(cp_sink.line_offs, b.cps.line_off, ((size_t)n_lines + 1) * sizeof(uint32_t), cudaMemcpyDeviceToHost), -9);
+            }
+        }
+        CUDA_CHECK_RET(cudaStreamSynchronize(0), -9);
     }
     return 0;
+}
+
+static int encode_batch_impl(
+    CtokCudaEngine* engine,
+    const uint8_t* utf8,
+    uint32_t utf8_len,
+    const uint32_t* line_offs,
+    uint32_t n_lines,
+    EncodeMode mode,
+    OutputSink tok_sink,
+    OutputSink cp_sink
+) {
+    const bool emit_cps = (cp_sink.total_out != nullptr);
+    if (!engine || !line_offs || !tok_sink.total_out) return -1;
+    if (n_lines == 0 || utf8_len == 0) {
+        *tok_sink.total_out = 0;
+        if (tok_sink.line_offs) {
+            for (uint32_t i = 0; i <= n_lines; ++i) tok_sink.line_offs[i] = 0;
+        }
+        if (emit_cps) {
+            *cp_sink.total_out = 0;
+            if (cp_sink.line_offs) {
+                for (uint32_t i = 0; i <= n_lines; ++i) cp_sink.line_offs[i] = 0;
+            }
+        }
+        return 0;
+    }
+    if (!utf8) return -1;
+    std::lock_guard<std::mutex> lock(engine->mu);
+    CUDA_CHECK_RET(cudaSetDevice(engine->device_id), -2);
+    const bool size_query = (!tok_sink.data || (emit_cps && !cp_sink.data));
+    if (size_query) {
+        tok_sink.data = nullptr;
+        tok_sink.cap = 0;
+        tok_sink.line_offs = nullptr;
+        cp_sink.data = nullptr;
+        cp_sink.cap = 0;
+        cp_sink.line_offs = nullptr;
+        return run_ordered(engine, engine->bufs, utf8, line_offs, utf8_len, n_lines, mode, tok_sink, cp_sink) == 0 ? 1 : -1;
+    }
+    return run_ordered(engine, engine->bufs, utf8, line_offs, utf8_len, n_lines, mode, tok_sink, cp_sink);
 }
 
 CTOK_CUDA_API int ctok_cuda_encode_batch(
@@ -1492,23 +1720,29 @@ CTOK_CUDA_API int ctok_cuda_encode_batch(
     uint32_t* out_line_tok_offs,
     uint32_t* out_total_toks
 ) {
-    if (!engine || !line_offs || !out_total_toks) return -1;
-    if (n_lines == 0 || utf8_len == 0) {
-        *out_total_toks = 0;
-        if (out_line_tok_offs) {
-            for (uint32_t i = 0; i <= n_lines; ++i) out_line_tok_offs[i] = 0;
-        }
-        return 0;
-    }
-    if (!utf8) return -1;
-    CUDA_CHECK_RET(cudaSetDevice(engine->device_id), -2);
-    OrderedBufs b;
-    if (!out_toks) {
-        // Size query only.
-        return run_ordered(engine, b, utf8, line_offs, utf8_len, n_lines, nullptr, 0, nullptr, out_total_toks) == 0 ? 1 : -1;
-    }
-    return run_ordered(engine, b, utf8, line_offs, utf8_len, n_lines,
-                       out_toks, out_toks_cap, out_line_tok_offs, out_total_toks);
+    OutputSink tok_sink{out_toks, out_toks_cap, out_line_tok_offs, out_total_toks};
+    return encode_batch_impl(engine, utf8, utf8_len, line_offs, n_lines, EncodeMode::IdsOnly, tok_sink, {});
+}
+
+CTOK_CUDA_API int ctok_cuda_encode_batch_v2(
+    CtokCudaEngine* engine,
+    const uint8_t* utf8,
+    uint32_t utf8_len,
+    const uint32_t* line_offs,
+    uint32_t n_lines,
+    uint32_t* out_toks,
+    uint32_t out_toks_cap,
+    uint32_t* out_line_tok_offs,
+    uint32_t* out_total_toks,
+    uint32_t* out_cps,
+    uint32_t out_cps_cap,
+    uint32_t* out_line_cp_offs,
+    uint32_t* out_total_cps
+) {
+    if (!out_total_cps) return -1;
+    OutputSink tok_sink{out_toks, out_toks_cap, out_line_tok_offs, out_total_toks};
+    OutputSink cp_sink{out_cps, out_cps_cap, out_line_cp_offs, out_total_cps};
+    return encode_batch_impl(engine, utf8, utf8_len, line_offs, n_lines, EncodeMode::LosslessV2, tok_sink, cp_sink);
 }
 
 template <typename F>
@@ -1554,22 +1788,24 @@ CTOK_CUDA_API int ctok_cuda_bench_batch(
     uint32_t total = 0;
     {
         OrderedBufs b;
+        OutputSink e2e_sink{h_toks, utf8_len, h_ltoff, &total};
+        OutputSink res_sink{nullptr, 0, nullptr, &total};
         // Warmup (also performs all device allocations, which are excluded from timing).
         for (int w = 0; w < 3 && rc == 0; ++w) {
-            rc = run_ordered(engine, b, h_raw, h_lo, utf8_len, n_lines, h_toks, utf8_len, h_ltoff, &total);
+            rc = run_ordered(engine, b, h_raw, h_lo, utf8_len, n_lines, EncodeMode::LosslessV2, e2e_sink);
         }
         // (A) Ordered, GPU-resident: text already in VRAM, dense ordered tokens stay in VRAM.
         double ms_res = 0.0, ms_e2e = 0.0;
         if (rc == 0) {
             ms_res = time_ms_per_iter(iters, [&] {
-                return run_ordered(engine, b, nullptr, nullptr, utf8_len, n_lines, nullptr, 0, nullptr, &total);
+                return run_ordered(engine, b, nullptr, nullptr, utf8_len, n_lines, EncodeMode::LosslessV2, res_sink);
             }, rc);
         }
         // (B) Ordered, PCIe end-to-end: pinned H2D of text + line offsets, full pipeline,
         //     D2H of ALL dense tokens + per-line token offsets.
         if (rc == 0) {
             ms_e2e = time_ms_per_iter(iters, [&] {
-                return run_ordered(engine, b, h_raw, h_lo, utf8_len, n_lines, h_toks, utf8_len, h_ltoff, &total);
+                return run_ordered(engine, b, h_raw, h_lo, utf8_len, n_lines, EncodeMode::LosslessV2, e2e_sink);
             }, rc);
         }
         // (C) Unordered throughput variant: single-pass pretok with atomicAdd chunk placement
@@ -1592,12 +1828,12 @@ CTOK_CUDA_API int ctok_cuda_bench_batch(
                     if (ver >= 5) {
                         uint32_t blk_c = (n_chunks + 255) / 256;
                         ctok_dp_chunk_kernel<<<blk_c, 256>>>(
-                            b.raw, b.chunks, n_chunks, engine->host.utf8_vec_id,
+                            b.raw, b.chunks, n_chunks, engine->host.utf8_vec_id, true,
                             engine->d_ascii,
                             engine->d_char, engine->host.char_mask, engine->host.char_shift,
                             engine->d_chunk_tbl, engine->host.chunk_mask,
                             engine->d_voff, engine->d_vbytes, engine->d_first_max,
-                            b.pad, b.clens, mtpc
+                            b.toks.pad, b.toks.lens, mtpc, nullptr, nullptr
                         );
                     } else {
                         ctok_bpe_warp_kernel<<<blk_w, 256>>>(
@@ -1605,7 +1841,7 @@ CTOK_CUDA_API int ctok_cuda_bench_batch(
                             engine->d_ascii, engine->d_byte,
                             engine->d_char, engine->host.char_mask, engine->host.char_shift,
                             engine->d_merge, engine->host.merge_mask, engine->host.merge_shift,
-                            b.pad, b.clens, mtpc, b.flag
+                            b.toks.pad, b.toks.lens, mtpc, b.flag, nullptr, nullptr
                         );
                     }
                 }
@@ -1638,7 +1874,10 @@ CTOK_CUDA_API int ctok_cuda_bench_batch(
 }
 
 #if defined(CTOK_CUDA_MAIN)
-static void cpu_encode_line(const CtokHost& c, const uint8_t* text, uint32_t s, uint32_t e, std::vector<uint32_t>& out) {
+static void cpu_encode_line(
+    const CtokHost& c, const uint8_t* text, uint32_t s, uint32_t e, bool lossless,
+    std::vector<uint32_t>& out, std::vector<uint32_t>* out_cps = nullptr
+) {
     uint32_t p = s;
     bool at_ls = true;
     std::vector<uint16_t> tmp;
@@ -1649,16 +1888,21 @@ static void cpu_encode_line(const CtokHost& c, const uint8_t* text, uint32_t s, 
         at_ls = nls;
         if (c.version >= 5) {
             uint32_t dp_buf[32];
+            uint32_t cp_buf[32];
+            uint32_t cp_n = 0;
             uint32_t n = encode_chunk_dp_common(
-                text, p, cl, c.utf8_vec_id,
+                text, p, cl, c.utf8_vec_id, lossless,
                 c.ascii_to_tok,
                 c.char_table.data(), c.char_mask, c.char_shift,
                 c.chunk_table.data(), c.chunk_mask,
                 c.vocab_offsets.data(), c.vocab_bytes.data(),
                 c.first_char_max_len.data(),
-                dp_buf
+                dp_buf, out_cps ? cp_buf : nullptr, out_cps ? &cp_n : nullptr
             );
             for (uint32_t k = 0; k < n; ++k) out.push_back(dp_buf[k]);
+            if (out_cps) {
+                for (uint32_t k = 0; k < cp_n; ++k) out_cps->push_back(cp_buf[k]);
+            }
             p += cl;
             continue;
         }
@@ -1669,7 +1913,10 @@ static void cpu_encode_line(const CtokHost& c, const uint8_t* text, uint32_t s, 
             uint32_t cp = next_utf8(text, cp_pos, p + cl, l);
             uint32_t tid = lookup_char_tbl(cp, c.ascii_to_tok, c.char_table.data(), c.char_mask, c.char_shift);
             if (tid != 0xFFFFFFFFu) tmp.push_back((uint16_t)tid);
-            else if (c.version >= 4) tmp.push_back((uint16_t)c.utf8_vec_id);
+            else if (c.version >= 4) {
+                tmp.push_back((uint16_t)c.utf8_vec_id);
+                if (out_cps) out_cps->push_back(cp);
+            }
             else for (uint32_t bi = 0; bi < l; ++bi) tmp.push_back(c.byte_to_tok[text[cp_pos + bi]]);
             cp_pos += l;
         }
@@ -1733,24 +1980,39 @@ int main(int argc, char** argv) {
     uint32_t n_lines = (uint32_t)line_offs.size() - 1;
     printf("[CTOK-CUDA] Corpus: %u lines (%.2f MB UTF-8, repeat=%d)\n", n_lines, raw.size() / 1048576.0, repeat);
 
-    // 1. Exact Bit-Exact Parity Check on up to 5,000 lines
+    // 1. Exact Bit-Exact Parity Check on up to 5,000 lines (both IDs-only & lossless v2)
     uint32_t chk_lines = std::min((uint32_t)base_lines.size(), 5000u);
-    std::vector<uint32_t> cpu_toks;
+    std::vector<uint32_t> cpu_toks, cpu_cps, cpu_ids_only;
     for (uint32_t li = 0; li < chk_lines; ++li) {
-        cpu_encode_line(eng->host, raw.data(), line_offs[li], line_offs[li + 1], cpu_toks);
+        cpu_encode_line(eng->host, raw.data(), line_offs[li], line_offs[li + 1], true, cpu_toks, &cpu_cps);
+        cpu_encode_line(eng->host, raw.data(), line_offs[li], line_offs[li + 1], false, cpu_ids_only, nullptr);
     }
     std::vector<uint32_t> gpu_toks(cpu_toks.size() + 4096);
-    uint32_t gpu_total = 0;
-    int rc = ctok_cuda_encode_batch(
+    std::vector<uint32_t> gpu_cps(cpu_cps.size() + 4096);
+    uint32_t gpu_total = 0, gpu_total_cps = 0;
+    int rc = ctok_cuda_encode_batch_v2(
         eng, raw.data(), line_offs[chk_lines], line_offs.data(), chk_lines,
-        gpu_toks.data(), (uint32_t)gpu_toks.size(), nullptr, &gpu_total
+        gpu_toks.data(), (uint32_t)gpu_toks.size(), nullptr, &gpu_total,
+        gpu_cps.data(), (uint32_t)gpu_cps.size(), nullptr, &gpu_total_cps
     );
-    size_t diffs = (rc != 0 || gpu_total != cpu_toks.size()) ? 999999 : 0;
+    size_t diffs = (rc != 0 || gpu_total != cpu_toks.size() || gpu_total_cps != cpu_cps.size()) ? 999999 : 0;
     if (diffs == 0) {
         for (size_t i = 0; i < cpu_toks.size(); ++i) if (gpu_toks[i] != cpu_toks[i]) diffs++;
+        for (size_t i = 0; i < cpu_cps.size(); ++i) if (gpu_cps[i] != cpu_cps[i]) diffs++;
     }
-    printf("[PARITY] Checked %u lines (%zu tokens): GPU vs CPU diffs = %zu -> %s\n",
-           chk_lines, cpu_toks.size(), diffs, diffs == 0 ? "PASS (0 diffs)" : "FAIL");
+    std::vector<uint32_t> gpu_ids_only(cpu_ids_only.size() + 4096);
+    uint32_t gpu_ids_total = 0;
+    int rc_ids = ctok_cuda_encode_batch(
+        eng, raw.data(), line_offs[chk_lines], line_offs.data(), chk_lines,
+        gpu_ids_only.data(), (uint32_t)gpu_ids_only.size(), nullptr, &gpu_ids_total
+    );
+    if (rc_ids != 0 || gpu_ids_total != cpu_ids_only.size()) {
+        diffs += 999999;
+    } else {
+        for (size_t i = 0; i < cpu_ids_only.size(); ++i) if (gpu_ids_only[i] != cpu_ids_only[i]) diffs++;
+    }
+    printf("[PARITY] Checked %u lines (%zu v2 tokens, %zu side-channel cps, %zu ids-only tokens): diffs = %zu -> %s\n",
+           chk_lines, cpu_toks.size(), cpu_cps.size(), cpu_ids_only.size(), diffs, diffs == 0 ? "PASS (0 diffs)" : "FAIL");
 
     // 2. Benchmark. The dense tokens from the last timed E2E iteration are checked against
     //    the CPU reference for the first `chk_lines` lines (a prefix of the ordered output).

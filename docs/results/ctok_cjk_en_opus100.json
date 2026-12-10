@@ -62,14 +62,14 @@
   {
     "name": "ctok_256k",
     "vocab": 262144,
-    "en_ch_tok": 4.736,
-    "en_b_tok": 4.744,
-    "ja_ch_tok": 2.168,
-    "ja_b_tok": 6.026,
-    "zh_ch_tok": 1.795,
-    "zh_b_tok": 4.895,
-    "ko_ch_tok": 1.09,
-    "ko_b_tok": 2.526
+    "en_ch_tok": 4.85,
+    "en_b_tok": 4.858,
+    "ja_ch_tok": 2.2,
+    "ja_b_tok": 6.115,
+    "zh_ch_tok": 1.68,
+    "zh_b_tok": 4.581,
+    "ko_ch_tok": 2.07,
+    "ko_b_tok": 4.797
   },
   {
     "name": "kototok-global-264k",

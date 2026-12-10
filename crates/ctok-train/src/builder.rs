@@ -168,6 +168,8 @@ pub struct BuildConfig {
     pub extra_ja_lines: usize,
     pub en_jsonl: Option<PathBuf>,
     pub en_lines: usize,
+    pub zh_jsonl: Option<PathBuf>,
+    pub zh_lines: usize,
     pub mozc_dict_dir: Option<PathBuf>,
     pub mozc_single_kanji_dir: Option<PathBuf>,
     pub base_16k_json: Option<PathBuf>,
@@ -188,6 +190,8 @@ impl BuildConfig {
             extra_ja_lines: 250_000,
             en_jsonl: None,
             en_lines: 50_000,
+            zh_jsonl: None,
+            zh_lines: 50_000,
             mozc_dict_dir: None,
             mozc_single_kanji_dir: None,
             base_16k_json: None,
@@ -342,9 +346,11 @@ fn harvest_cjk_and_unicode_extension(
         .collect();
     items.sort_by_key(|&(_, tid)| tid);
 
+    let ko_cap = max_cjk_words.min(6_000);
     let mut singles: Vec<char> = Vec::with_capacity(max_single_chars);
     let mut single_seen: HashSet<char> = HashSet::with_capacity(max_single_chars * 2);
-    let mut words: Vec<String> = Vec::with_capacity(max_cjk_words);
+    let mut ko_words: Vec<String> = Vec::with_capacity(ko_cap);
+    let mut zh_words: Vec<String> = Vec::with_capacity(max_cjk_words);
     let mut word_seen: HashSet<String> = HashSet::with_capacity(max_cjk_words * 2);
 
     let is_cjk_or_hangul_or_sym = |c: char| -> bool {
@@ -352,7 +358,7 @@ fn harvest_cjk_and_unicode_extension(
         (0x4E00..=0x9FFF).contains(&cp)
             || (0x3400..=0x4DBF).contains(&cp)
             || (0xF900..=0xFAFF).contains(&cp)
-            || (0xAC00..=0xD7AF).contains(&cp) // Hangul syllables
+            || ctok::is_hangul_cp(cp) // Hangul syllables (U+AC00..=U+D7A3)
             || (0x2190..=0x27BF).contains(&cp) // Arrows, Math, Box drawing, Dingbats
             || (0x1F300..=0x1FAFF).contains(&cp) // Emoji
     };
@@ -375,25 +381,47 @@ fn harvest_cjk_and_unicode_extension(
             {
                 singles.push(c0);
             }
-        } else if words.len() < max_cjk_words {
-            let clen = s.chars().count();
-            if (2..=6).contains(&clen)
-                && s.chars().all(|c| {
-                    let cp = c as u32;
-                    (0x4E00..=0x9FFF).contains(&cp)
-                        || (0x3400..=0x4DBF).contains(&cp)
-                        || (0xAC00..=0xD7AF).contains(&cp)
-                })
+        } else if ko_words.len() < ko_cap || zh_words.len() < max_cjk_words {
+            let has_sp = s.starts_with(' ');
+            let trimmed = s.strip_prefix(' ').unwrap_or(&s);
+            let mut clen = 0usize;
+            let mut all_ko = !trimmed.is_empty();
+            let mut all_zh = !has_sp;
+            for c in trimmed.chars() {
+                clen += 1;
+                let cp = c as u32;
+                if all_ko && !ctok::is_hangul_cp(cp) {
+                    all_ko = false;
+                }
+                if all_zh && !((0x4E00..=0x9FFF).contains(&cp) || (0x3400..=0x4DBF).contains(&cp)) {
+                    all_zh = false;
+                }
+            }
+            if all_ko
+                && (clen >= 2 || has_sp)
+                && ko_words.len() < ko_cap
                 && word_seen.insert(s.clone())
             {
-                words.push(s);
+                ko_words.push(s);
+            } else if all_zh
+                && (2..=6).contains(&clen)
+                && zh_words.len() < max_cjk_words
+                && word_seen.insert(s.clone())
+            {
+                zh_words.push(s);
             }
         }
-        if singles.len() >= max_single_chars && words.len() >= max_cjk_words {
+        if singles.len() >= max_single_chars
+            && ko_words.len() >= ko_cap
+            && zh_words.len() >= max_cjk_words
+        {
             break;
         }
     }
-    Ok((singles, words))
+    // Prioritize up to `ko_cap` high-frequency Korean morphemes/space-words, then Chinese
+    let zh_take = max_cjk_words.saturating_sub(ko_words.len());
+    ko_words.extend(zh_words.into_iter().take(zh_take));
+    Ok((singles, ko_words))
 }
 
 /// Harvests ASCII English words (and code identifiers) from the vocabulary of a reference BPE
@@ -839,6 +867,88 @@ fn collect_base_chars(
 
 type JaHarvestOut = (Vec<String>, HashMap<String, u64>, Vec<String>);
 
+/// Harvest high-frequency Chinese multi-char & clause-punct (`，`, `。`, `《`, `》`, `、`) SuperTokens
+/// from a public Chinese corpus (e.g. Chinese Wikipedia) by sliding 2..=5 char n-grams.
+fn harvest_zh_supertokens(
+    zh_jsonl: Option<&Path>,
+    max_lines: usize,
+    base_set: &HashSet<char>,
+    existing: &HashSet<String>,
+    max_add: usize,
+) -> Result<Vec<String>, String> {
+    let Some(path) = zh_jsonl else {
+        return Ok(Vec::new());
+    };
+    let f = File::open(path)
+        .map_err(|e| format!("failed to open --zh-jsonl {}: {e}", path.display()))?;
+    let mut reader = BufReader::with_capacity(1 << 20, f);
+    let mut line = String::new();
+    let mut freq: HashMap<String, u64> = HashMap::with_capacity(400_000);
+    let mut seen = 0usize;
+    let mut offs = [0usize; 33];
+    while seen < max_lines {
+        line.clear();
+        let nread = reader
+            .read_line(&mut line)
+            .map_err(|e| format!("failed to read --zh-jsonl {}: {e}", path.display()))?;
+        if nread == 0 {
+            break;
+        }
+        let Some(text) = extract_jsonl_text_fast(&line) else {
+            continue;
+        };
+        seen += 1;
+        let mut pos = 0usize;
+        let mut at_ls = true;
+        while pos < text.len() {
+            let (clen_b, next_ls) = ctok::pretokenize_v5_next(&text, pos, at_ls);
+            let chunk = &text[pos..pos + clen_b];
+            pos += clen_b;
+            at_ls = next_ls;
+            let mut clen = 0usize;
+            let mut all_base = true;
+            for (bpos, c) in chunk.char_indices() {
+                if !base_set.contains(&c) || clen >= 32 {
+                    all_base = false;
+                    break;
+                }
+                offs[clen] = bpos;
+                clen += 1;
+            }
+            if !all_base || clen < 2 {
+                continue;
+            }
+            offs[clen] = chunk.len();
+            for i in 0..clen {
+                let max_n = (clen - i).min(5);
+                for n in 2..=max_n {
+                    let sub = &chunk[offs[i]..offs[i + n]];
+                    if let Some(cnt) = freq.get_mut(sub) {
+                        *cnt += 1;
+                    } else {
+                        freq.insert(sub.to_string(), 1);
+                    }
+                }
+            }
+        }
+    }
+    let mut cands: Vec<(u64, String)> = freq
+        .into_iter()
+        .filter(|(k, cnt)| *cnt >= 8 && !existing.contains(k))
+        .map(|(k, cnt)| {
+            let cc = k.chars().count() as u64;
+            (cnt * (cc - 1), k)
+        })
+        .collect();
+    cands.sort_unstable_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+    let out: Vec<String> = cands.into_iter().take(max_add).map(|(_, s)| s).collect();
+    println!(
+        "[ZH-SuperTok] Scanned {seen} ZH lines -> harvested {} Chinese SuperTokens",
+        out.len()
+    );
+    Ok(out)
+}
+
 /// Fast single-pass JA chunk harvester for extending an existing `.ctok` model (e.g. `128k -> 256k`)
 /// in seconds without re-running BPE. Scores candidate multi-char JA chunks by `freq * (clen - 1)`.
 fn harvest_top_ja_chunks_fast(
@@ -1145,6 +1255,20 @@ pub fn build_ctok(size: CtokSize, cfg: &BuildConfig) -> Result<(), String> {
                 }
                 base_set.insert(ch);
                 vocab_set.insert(ch.to_string());
+            }
+            // Inject corpus-mined Chinese multi-char & clause-punct SuperTokens BEFORE raw Qwen ZH tail
+            let zh_super = harvest_zh_supertokens(
+                cfg.zh_jsonl.as_deref(),
+                cfg.zh_lines,
+                &base_set,
+                &vocab_set,
+                12_000,
+            )?;
+            for w in zh_super {
+                if vocab_set.len() >= target_v {
+                    break;
+                }
+                vocab_set.insert(w);
             }
             for w in cjk_words {
                 if vocab_set.len() >= target_v {
@@ -1510,5 +1634,16 @@ mod tests {
         assert_eq!(dir.vocab_size, id2str.len());
         assert_eq!(dir.dim, 32);
         let _ = fs::remove_file(&tmp);
+    }
+
+    #[test]
+    fn test_harvest_zh_supertokens_errors_on_missing_file() {
+        let base_set: HashSet<char> = HashSet::new();
+        let existing: HashSet<String> = HashSet::new();
+        let missing = Path::new("definitely_nonexistent_zh_wiki_corpus_file.jsonl");
+        let res = harvest_zh_supertokens(Some(missing), 100, &base_set, &existing, 100);
+        assert!(res.is_err(), "missing --zh-jsonl must return Err");
+        let none_res = harvest_zh_supertokens(None, 100, &base_set, &existing, 100);
+        assert!(none_res.expect("None zh_jsonl").is_empty());
     }
 }

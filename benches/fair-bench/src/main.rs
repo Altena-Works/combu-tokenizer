@@ -1077,7 +1077,7 @@ fn main() {
             "か\u{3099}き\u{3099}く\u{3099}け\u{3099}こ\u{3099}",
         ),
         ("IVS selector", "葛\u{E0100}飾区・辻\u{E0101}さん"),
-        ("CJK Ext-B", "𠮷野家・𩸽・𠮟る・𪚲"),
+        ("CJK Ext-B", "𰻞𰻞亭・𩸽・𠮟る・𪚲"),
         ("CRLF & tabs", "line1\r\nline2\tindented\r\n"),
         ("ZWJ emoji family", "日本語👨‍👩‍👧‍👦テスト🚀✨"),
         ("Zero-width chars", "ゼロ幅\u{200B}スペース\u{FEFF}BOM"),

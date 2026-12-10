@@ -32,6 +32,21 @@ type FnEncodeBatch = unsafe extern "C" fn(
     *mut u32,
     *mut u32,
 ) -> c_int;
+type FnEncodeBatchV2 = unsafe extern "C" fn(
+    *mut RawEngine,
+    *const u8,
+    u32,
+    *const u32,
+    u32,
+    *mut u32,
+    u32,
+    *mut u32,
+    *mut u32,
+    *mut u32,
+    u32,
+    *mut u32,
+    *mut u32,
+) -> c_int;
 type FnBenchBatch = unsafe extern "C" fn(
     *mut RawEngine,
     *const u8,
@@ -53,6 +68,7 @@ struct CudaApi {
     version: FnVersion,
     vocab_size: FnVocabSize,
     encode_batch: FnEncodeBatch,
+    encode_batch_v2: Option<FnEncodeBatchV2>,
     bench_batch: FnBenchBatch,
 }
 
@@ -162,6 +178,16 @@ fn load_api() -> Result<&'static CudaApi, String> {
             }};
         }
 
+        let encode_batch_v2 = {
+            let cs = CString::new("ctok_cuda_encode_batch_v2").unwrap();
+            let p = unsafe { dynlib::sym(handle, &cs) };
+            if p.is_null() {
+                None
+            } else {
+                Some(unsafe { std::mem::transmute::<*mut c_void, FnEncodeBatchV2>(p) })
+            }
+        };
+
         Ok(CudaApi {
             _lib: handle,
             device_count: load_sym!("ctok_cuda_device_count", FnDeviceCount),
@@ -171,6 +197,7 @@ fn load_api() -> Result<&'static CudaApi, String> {
             version: load_sym!("ctok_cuda_version", FnVersion),
             vocab_size: load_sym!("ctok_cuda_vocab_size", FnVocabSize),
             encode_batch: load_sym!("ctok_cuda_encode_batch", FnEncodeBatch),
+            encode_batch_v2,
             bench_batch: load_sym!("ctok_cuda_bench_batch", FnBenchBatch),
         })
     });
@@ -243,10 +270,21 @@ impl CtokCudaEngine {
         unsafe { (self.api.vocab_size)(self.raw) }
     }
 
-    /// Encode a batch of UTF-8 lines in exact deterministic order on GPU.
-    /// Returns `(flat_token_ids, per_line_offsets)`.
-    pub fn encode_batch(&self, lines: &[&str]) -> Result<(Vec<u32>, Vec<u32>), String> {
-        let total_bytes: usize = lines.iter().map(|s| s.len()).sum();
+    fn flatten_lines(lines: &[&str]) -> Result<(Vec<u8>, Vec<u32>), String> {
+        if lines.len() > u32::MAX as usize {
+            return Err(format!("batch line count {} exceeds u32::MAX", lines.len()));
+        }
+        let mut total_bytes = 0usize;
+        for &s in lines {
+            total_bytes = total_bytes
+                .checked_add(s.len())
+                .ok_or_else(|| "batch total byte length overflow".to_string())?;
+        }
+        if total_bytes > u32::MAX as usize {
+            return Err(format!(
+                "batch total UTF-8 length ({total_bytes} bytes) exceeds CUDA u32 limit (4 GiB)"
+            ));
+        }
         let mut utf8 = Vec::with_capacity(total_bytes);
         let mut line_offs = Vec::with_capacity(lines.len() + 1);
         line_offs.push(0u32);
@@ -254,29 +292,29 @@ impl CtokCudaEngine {
             utf8.extend_from_slice(s.as_bytes());
             line_offs.push(utf8.len() as u32);
         }
+        Ok((utf8, line_offs))
+    }
 
-        let mut cap = (total_bytes + lines.len() + 256).max(1024);
+    fn initial_buf_cap(base_len: usize, n_lines: usize) -> usize {
+        base_len
+            .saturating_add(n_lines)
+            .saturating_add(256)
+            .clamp(1024, u32::MAX as usize)
+    }
+
+    /// Encode a batch of UTF-8 lines in exact deterministic order on GPU (IDs-only mode,
+    /// matching CPU `CombuTok::encode` — does not bit-pack digit runs or Hangul).
+    /// Returns `(flat_token_ids, per_line_offsets)`.
+    pub fn encode_batch(&self, lines: &[&str]) -> Result<(Vec<u32>, Vec<u32>), String> {
+        let (utf8, line_offs) = Self::flatten_lines(lines)?;
+
+        let mut cap = Self::initial_buf_cap(utf8.len(), lines.len());
         let mut out_toks = vec![0u32; cap];
         let mut out_line_offs = vec![0u32; lines.len() + 1];
         let mut total_toks = 0u32;
 
-        let rc = unsafe {
-            (self.api.encode_batch)(
-                self.raw,
-                utf8.as_ptr(),
-                utf8.len() as u32,
-                line_offs.as_ptr(),
-                lines.len() as u32,
-                out_toks.as_mut_ptr(),
-                cap as u32,
-                out_line_offs.as_mut_ptr(),
-                &mut total_toks,
-            )
-        };
-        if rc == 1 && (total_toks as usize) > cap {
-            cap = total_toks as usize;
-            out_toks.resize(cap, 0);
-            let rc2 = unsafe {
+        for attempt in 0..2 {
+            let rc = unsafe {
                 (self.api.encode_batch)(
                     self.raw,
                     utf8.as_ptr(),
@@ -289,23 +327,89 @@ impl CtokCudaEngine {
                     &mut total_toks,
                 )
             };
-            if rc2 != 0 {
-                return Err(format!("ctok_cuda_encode_batch failed (rc={rc2})"));
+            if rc == 0 {
+                out_toks.truncate(total_toks as usize);
+                return Ok((out_toks, out_line_offs));
             }
-        } else if rc != 0 {
+            if attempt == 0 && rc == 1 && (total_toks as usize) > cap {
+                cap = total_toks as usize;
+                out_toks.resize(cap, 0);
+                continue;
+            }
             return Err(format!("ctok_cuda_encode_batch failed (rc={rc})"));
         }
-        out_toks.truncate(total_toks as usize);
-        Ok((out_toks, out_line_offs))
+        unreachable!()
     }
 
-    /// Lossless `ver = 4` GPU batch encoding: returns `CtokV2Encoded` (`ids` + `utf8_codepoints`)
-    /// per line so GPU-encoded output can be decoded losslessly via `CombuTok::decode_v2`.
+    /// Lossless `ver >= 4` GPU batch encoding: returns `CtokV2Encoded` (`ids` + `utf8_codepoints`)
+    /// per line directly from GPU (`ctok_cuda_encode_batch_v2`) so GPU-encoded output is 100%
+    /// bit-exact with CPU `CombuTok::encode_v2` and decodable via `CombuTok::decode_v2`.
     pub fn encode_batch_v2(
         &self,
         lines: &[&str],
         cpu_tok: &ctok::CombuTok,
     ) -> Result<Vec<ctok::CtokV2Encoded>, String> {
+        if let Some(f_v2) = self.api.encode_batch_v2 {
+            let (utf8, line_offs) = Self::flatten_lines(lines)?;
+            let mut tok_cap = Self::initial_buf_cap(utf8.len(), lines.len());
+            let mut cp_cap = Self::initial_buf_cap(utf8.len() / 2, lines.len());
+            let mut out_toks = vec![0u32; tok_cap];
+            let mut out_cps = vec![0u32; cp_cap];
+            let mut out_line_tok_offs = vec![0u32; lines.len() + 1];
+            let mut out_line_cp_offs = vec![0u32; lines.len() + 1];
+            let mut total_toks = 0u32;
+            let mut total_cps = 0u32;
+
+            for attempt in 0..2 {
+                let rc = unsafe {
+                    f_v2(
+                        self.raw,
+                        utf8.as_ptr(),
+                        utf8.len() as u32,
+                        line_offs.as_ptr(),
+                        lines.len() as u32,
+                        out_toks.as_mut_ptr(),
+                        tok_cap as u32,
+                        out_line_tok_offs.as_mut_ptr(),
+                        &mut total_toks,
+                        out_cps.as_mut_ptr(),
+                        cp_cap as u32,
+                        out_line_cp_offs.as_mut_ptr(),
+                        &mut total_cps,
+                    )
+                };
+                if rc == 0 {
+                    out_toks.truncate(total_toks as usize);
+                    out_cps.truncate(total_cps as usize);
+                    let mut out = Vec::with_capacity(lines.len());
+                    for li in 0..lines.len() {
+                        let ts = out_line_tok_offs[li] as usize;
+                        let te = out_line_tok_offs[li + 1] as usize;
+                        let cs = out_line_cp_offs[li] as usize;
+                        let ce = out_line_cp_offs[li + 1] as usize;
+                        out.push(ctok::CtokV2Encoded {
+                            ids: out_toks[ts..te].to_vec(),
+                            utf8_codepoints: out_cps[cs..ce].to_vec(),
+                        });
+                    }
+                    return Ok(out);
+                }
+                if attempt == 0
+                    && rc == 1
+                    && ((total_toks as usize) > tok_cap || (total_cps as usize) > cp_cap)
+                {
+                    tok_cap = (total_toks as usize).max(tok_cap);
+                    cp_cap = (total_cps as usize).max(cp_cap);
+                    out_toks.resize(tok_cap, 0);
+                    out_cps.resize(cp_cap, 0);
+                    continue;
+                }
+                return Err(format!("ctok_cuda_encode_batch_v2 failed (rc={rc})"));
+            }
+            unreachable!()
+        }
+
+        // Legacy fallback when loaded against an older `ctok_cuda` library without `encode_batch_v2`
         let (flat_ids, line_offs) = self.encode_batch(lines)?;
         let uv_id = cpu_tok.utf8_vec_id;
         let mut out = Vec::with_capacity(lines.len());
@@ -313,15 +417,22 @@ impl CtokCudaEngine {
             let s = line_offs[li] as usize;
             let e = line_offs[li + 1] as usize;
             let ids = flat_ids[s..e].to_vec();
-            let mut utf8_codepoints = Vec::new();
-            if cpu_tok.version >= 5 && ids.contains(&uv_id) {
+            let uv_count = ids.iter().filter(|&&id| id == uv_id).count();
+            let mut utf8_codepoints = Vec::with_capacity(uv_count);
+            if cpu_tok.version >= 5 && uv_count > 0 {
                 cpu_tok.collect_side_channel_v5(line, &mut utf8_codepoints);
-            } else if cpu_tok.version >= 4 && ids.contains(&uv_id) {
+            } else if cpu_tok.version >= 4 && uv_count > 0 {
                 for ch in line.chars() {
                     if cpu_tok.lookup_char(ch).is_none() {
                         utf8_codepoints.push(ch as u32);
                     }
                 }
+            }
+            if utf8_codepoints.len() != uv_count {
+                return Err(format!(
+                    "GPU/CPU side-channel count mismatch on line {li}: GPU emitted {uv_count} <UTF8_VEC> tokens but CPU side-channel has {} entries (rebuild ctok_cuda)",
+                    utf8_codepoints.len()
+                ));
             }
             out.push(ctok::CtokV2Encoded {
                 ids,
@@ -332,14 +443,7 @@ impl CtokCudaEngine {
     }
 
     pub fn bench_batch(&self, lines: &[&str], iters: i32) -> Result<CudaBenchResult, String> {
-        let total_bytes: usize = lines.iter().map(|s| s.len()).sum();
-        let mut utf8 = Vec::with_capacity(total_bytes);
-        let mut line_offs = Vec::with_capacity(lines.len() + 1);
-        line_offs.push(0u32);
-        for &s in lines {
-            utf8.extend_from_slice(s.as_bytes());
-            line_offs.push(utf8.len() as u32);
-        }
+        let (utf8, line_offs) = Self::flatten_lines(lines)?;
         let mut res = CudaBenchResult::default();
         let rc = unsafe {
             (self.api.bench_batch)(

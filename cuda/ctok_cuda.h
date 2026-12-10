@@ -31,10 +31,11 @@ CTOK_CUDA_API uint32_t ctok_cuda_version(const CtokCudaEngine* engine);
 CTOK_CUDA_API uint32_t ctok_cuda_vocab_size(const CtokCudaEngine* engine);
 
 /*
- * Encode a batch of UTF-8 lines deterministically in exact line order on GPU.
+ * Encode a batch of UTF-8 lines deterministically in exact line order on GPU (IDs-only mode,
+ * bit-exact with CPU `CombuTok::encode` — does not bit-pack digit runs or Hangul into `<UTF8_VEC>`).
  * - `line_offs` has length `n_lines + 1` with `line_offs[0] == 0` and `line_offs[n_lines] == utf8_len`.
  * - `out_line_tok_offs` has length `n_lines + 1` (optional, may be NULL).
- * - Returns 0 on success, non-zero on error (e.g. buffer too small -> sets *out_total_toks to required size).
+ * - Returns 0 on success, 1 if `out_toks_cap < *out_total_toks`, negative on error.
  */
 CTOK_CUDA_API int ctok_cuda_encode_batch(
     CtokCudaEngine* engine,
@@ -46,6 +47,30 @@ CTOK_CUDA_API int ctok_cuda_encode_batch(
     uint32_t out_toks_cap,
     uint32_t* out_line_tok_offs,
     uint32_t* out_total_toks
+);
+
+/*
+ * Lossless `ver >= 4` GPU batch encoding (bit-exact with CPU `CombuTok::encode_v2`):
+ * computes and compacts BOTH `out_toks` and the `<UTF8_VEC>` side-channel `out_cps`
+ * (OOV codepoints, bit-packed digit runs, bit-packed Hangul) directly on GPU with zero CPU re-encode.
+ * - `out_line_tok_offs` and `out_line_cp_offs` each have length `n_lines + 1` (optional, may be NULL).
+ * - Returns 0 on success, 1 if either output buffer is too small (sets `*out_total_toks` and
+ *   `*out_total_cps` to required sizes), negative on error.
+ */
+CTOK_CUDA_API int ctok_cuda_encode_batch_v2(
+    CtokCudaEngine* engine,
+    const uint8_t* utf8,
+    uint32_t utf8_len,
+    const uint32_t* line_offs,
+    uint32_t n_lines,
+    uint32_t* out_toks,
+    uint32_t out_toks_cap,
+    uint32_t* out_line_tok_offs,
+    uint32_t* out_total_toks,
+    uint32_t* out_cps,
+    uint32_t out_cps_cap,
+    uint32_t* out_line_cp_offs,
+    uint32_t* out_total_cps
 );
 
 /*

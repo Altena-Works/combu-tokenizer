@@ -65,7 +65,7 @@ fn main() {
         ]),
         ("OOV/Emoji/Multi", &[
             "ありがとう🎉🚀🦀✨ 日本語とEmoji👨‍👩‍👧‍👦が混ざる文です！",
-            "𠮷野家で𩸽定食を食べた後に한국어とМоскваとالعربيةを入力するテスト。",
+            "𰻞𰻞亭で𩸽定食を食べた後に한국어とМоскваとالعربيةを入力するテスト。",
             "Rare symbols: 𝄞 𝄢 ♠ ♣ ♥ ♦ ∑ ∏ ∫ √ ∞ ≢ ⊕ ⊗ 🚀🔥⚡🧠",
         ]),
     ];
@@ -135,13 +135,12 @@ fn main() {
 
         let gpu_note = if use_gpu {
             match CtokCudaEngine::load(&ctok_p, 0) {
-                Ok(eng) => match eng.encode_batch(&all_texts) {
-                    Ok((g_ids, g_offs)) => {
+                Ok(eng) => match eng.encode_batch_v2(&all_texts, &tok) {
+                    Ok(g_encs) => {
                         let mut diffs = 0usize;
                         for (i, &s) in all_texts.iter().enumerate() {
-                            let c_ids = tok.encode_v2(s).ids;
-                            let g_slice = &g_ids[g_offs[i] as usize..g_offs[i + 1] as usize];
-                            if c_ids.as_slice() != g_slice {
+                            let c_enc = tok.encode_v2(s);
+                            if c_enc != g_encs[i] {
                                 diffs += 1;
                             }
                         }
