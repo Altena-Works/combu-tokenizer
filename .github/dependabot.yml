@@ -1,0 +1,18 @@
+# Suppress automated Dependabot PRs across the workspace and companion crates.
+version: 2
+updates:
+  - package-ecosystem: "cargo"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 0
+  - package-ecosystem: "cargo"
+    directory: "/python"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 0
+  - package-ecosystem: "cargo"
+    directory: "/benches/fair-bench"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 0

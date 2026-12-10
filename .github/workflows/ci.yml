@@ -22,16 +22,18 @@ jobs:
         os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - name: Setup Rust stable
+        shell: bash
+        run: rustup update stable --no-self-update && rustup default stable
       - run: cargo test --workspace --locked
 
   lint:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy, rustfmt
+      - name: Setup Rust stable (clippy + rustfmt)
+        shell: bash
+        run: rustup update stable --no-self-update && rustup default stable && rustup component add clippy rustfmt
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Workspace crates must not depend on external crates
@@ -48,9 +50,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy, rustfmt
+      - name: Setup Rust stable (clippy + rustfmt)
+        shell: bash
+        run: rustup update stable --no-self-update && rustup default stable && rustup component add clippy rustfmt
       - run: cargo fmt --manifest-path benches/fair-bench/Cargo.toml --check
       - run: cargo clippy --manifest-path benches/fair-bench/Cargo.toml --locked -- -D warnings
 
@@ -63,7 +65,9 @@ jobs:
         os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - name: Setup Rust stable
+        shell: bash
+        run: rustup update stable --no-self-update && rustup default stable
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'

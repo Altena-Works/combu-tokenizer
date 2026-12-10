@@ -1,9 +1,12 @@
 name: Release
 
 on:
-  push:
-    tags:
-      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v1.1.0)'
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -26,15 +29,17 @@ jobs:
             archive: zip
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.target }}
+          ref: ${{ inputs.tag }}
+      - name: Setup Rust stable
+        shell: bash
+        run: rustup update stable --no-self-update && rustup default stable && rustup target add ${{ matrix.target }}
       - run: cargo build --release --workspace --locked --target ${{ matrix.target }}
       - name: Package release archive (Linux)
         if: runner.os == 'Linux'
         shell: bash
         run: |
-          stage="ctok-${GITHUB_REF_NAME}-${{ matrix.target }}"
+          stage="ctok-${{ inputs.tag }}-${{ matrix.target }}"
           mkdir -p "$stage"
           cp "target/${{ matrix.target }}/release/ctok" "$stage/"
           cp "target/${{ matrix.target }}/release/pack_corpus_ctok" "$stage/"
@@ -45,7 +50,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $stage = "ctok-$env:GITHUB_REF_NAME-${{ matrix.target }}"
+          $stage = "ctok-${{ inputs.tag }}-${{ matrix.target }}"
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
           Copy-Item "target\${{ matrix.target }}\release\ctok.exe" $stage
           Copy-Item "target\${{ matrix.target }}\release\pack_corpus_ctok.exe" $stage
@@ -63,10 +68,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
       - name: Package prebuilt models
         shell: bash
         run: |
-          stage="ctok-models-${GITHUB_REF_NAME}"
+          stage="ctok-models-${{ inputs.tag }}"
           mkdir -p "$stage"
           cp -r models/ctok_8k models/ctok_16k models/ctok_32k models/ctok_64k models/ctok_128k models/ctok_256k models/NOTICE.md "$stage/"
           tar -czf "${stage}.tar.gz" "$stage"
@@ -84,7 +91,11 @@ jobs:
         os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+        with:
+          ref: ${{ inputs.tag }}
+      - name: Setup Rust stable
+        shell: bash
+        run: rustup update stable --no-self-update && rustup default stable
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -108,8 +119,14 @@ jobs:
         run: |
           cd dist
           sha256sum * > SHA256SUMS.txt
-      - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          generate_release_notes: true
-          files: dist/*
+      - name: Create or update GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* --generate-notes
+          fi
