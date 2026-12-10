@@ -1,6 +1,18 @@
 # combu-tokenizer (`CTOK`)
 
-**English** | [日本語](README.ja.md)
+<p>
+  <a href="https://github.com/Altena-Works/combu-tokenizer/releases/tag/v1.2.0"><img alt="Version v1.2.0" src="https://img.shields.io/badge/version-v1.2.0-35505B?style=for-the-badge&labelColor=182D36"></a>
+  <img alt="Rust std-only" src="https://img.shields.io/badge/Rust-std--only-35505B?style=for-the-badge&labelColor=182D36&logo=rust&logoColor=white">
+  <img alt="CUDA 13.3" src="https://img.shields.io/badge/CUDA-13.3-35505B?style=for-the-badge&labelColor=182D36&logo=nvidia&logoColor=white">
+  <img alt="Python 3.9+" src="https://img.shields.io/badge/Python-3.9%2B-35505B?style=for-the-badge&labelColor=182D36&logo=python&logoColor=white">
+  <a href="LICENSE"><img alt="License Apache-2.0" src="https://img.shields.io/badge/License-Apache--2.0-35505B?style=for-the-badge&labelColor=182D36"></a>
+  <a href="https://github.com/Altena-Works/combu-tokenizer/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/Altena-Works/combu-tokenizer/ci.yml?branch=main&style=for-the-badge&labelColor=182D36&color=35505B&label=CI&logo=githubactions&logoColor=white"></a>
+  <a href="docs/BENCHMARKS.md"><img alt="Docs Benchmarks" src="https://img.shields.io/badge/Docs-Benchmarks-35505B?style=for-the-badge&labelColor=182D36&logo=readthedocs&logoColor=white"></a>
+  <a href="https://github.com/Altena-Works/combu-tokenizer/commits/main/"><img alt="Last commit" src="https://img.shields.io/github/last-commit/Altena-Works/combu-tokenizer/main?style=for-the-badge&labelColor=182D36&color=35505B"></a>
+  <a href="https://github.com/sponsors/4ltena"><img alt="Sponsor 4ltena" src="https://img.shields.io/badge/Sponsor-4ltena-35505B?style=for-the-badge&labelColor=182D36&logo=githubsponsors&logoColor=white"></a>
+</p>
+
+**English** · [日本語](README.ja.md)
 
 A Japanese-first bilingual Picky-SuperToken + Minimum-Token DP tokenizer with a dependency-free
 (`std`-only) Rust implementation, a bit-identical CUDA implementation, and Python / Hugging Face

@@ -1,6 +1,18 @@
 # combu-tokenizer (`CTOK`)
 
-[English](README.md) | **日本語**
+<p>
+  <a href="https://github.com/Altena-Works/combu-tokenizer/releases/tag/v1.2.0"><img alt="Version v1.2.0" src="https://img.shields.io/badge/version-v1.2.0-35505B?style=for-the-badge&labelColor=182D36"></a>
+  <img alt="Rust std-only" src="https://img.shields.io/badge/Rust-std--only-35505B?style=for-the-badge&labelColor=182D36&logo=rust&logoColor=white">
+  <img alt="CUDA 13.3" src="https://img.shields.io/badge/CUDA-13.3-35505B?style=for-the-badge&labelColor=182D36&logo=nvidia&logoColor=white">
+  <img alt="Python 3.9+" src="https://img.shields.io/badge/Python-3.9%2B-35505B?style=for-the-badge&labelColor=182D36&logo=python&logoColor=white">
+  <a href="LICENSE"><img alt="License Apache-2.0" src="https://img.shields.io/badge/License-Apache--2.0-35505B?style=for-the-badge&labelColor=182D36"></a>
+  <a href="https://github.com/Altena-Works/combu-tokenizer/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/Altena-Works/combu-tokenizer/ci.yml?branch=main&style=for-the-badge&labelColor=182D36&color=35505B&label=CI&logo=githubactions&logoColor=white"></a>
+  <a href="docs/BENCHMARKS.md"><img alt="Docs Benchmarks" src="https://img.shields.io/badge/Docs-Benchmarks-35505B?style=for-the-badge&labelColor=182D36&logo=readthedocs&logoColor=white"></a>
+  <a href="https://github.com/Altena-Works/combu-tokenizer/commits/main/"><img alt="Last commit" src="https://img.shields.io/github/last-commit/Altena-Works/combu-tokenizer/main?style=for-the-badge&labelColor=182D36&color=35505B"></a>
+  <a href="https://github.com/sponsors/4ltena"><img alt="Sponsor 4ltena" src="https://img.shields.io/badge/Sponsor-4ltena-35505B?style=for-the-badge&labelColor=182D36&logo=githubsponsors&logoColor=white"></a>
+</p>
+
+[English](README.md) · **日本語**
 
 日本語ファーストのバイリンガル Picky-SuperToken + 最小トークン数 DP トークナイザです。外部クレート非依存（`std` のみ）の Rust 実装、ビット単位で一致する CUDA 実装、および Python / Hugging Face バインディングを提供し、**8k / 16k / 32k / 64k / 128k / 256k** の 6 サイズを同梱しています。
 
