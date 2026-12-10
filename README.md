@@ -1,6 +1,6 @@
-# combu-tokenizer (`CTOK`)
+<h1 align="center">combu-tokenizer (<code>CTOK</code>)</h1>
 
-<p>
+<p align="center">
   <a href="https://github.com/Altena-Works/combu-tokenizer/releases/tag/v1.2.0"><img alt="Version v1.2.0" src="https://img.shields.io/badge/version-v1.2.0-35505B?style=for-the-badge&labelColor=182D36"></a>
   <img alt="Rust std-only" src="https://img.shields.io/badge/Rust-std--only-35505B?style=for-the-badge&labelColor=182D36&logo=rust&logoColor=white">
   <img alt="CUDA 13.3" src="https://img.shields.io/badge/CUDA-13.3-35505B?style=for-the-badge&labelColor=182D36&logo=nvidia&logoColor=white">
@@ -12,7 +12,9 @@
   <a href="https://github.com/sponsors/4ltena"><img alt="Sponsor 4ltena" src="https://img.shields.io/badge/Sponsor-4ltena-35505B?style=for-the-badge&labelColor=182D36&logo=githubsponsors&logoColor=white"></a>
 </p>
 
-**English** · [日本語](README.ja.md)
+<p align="center">
+  <strong>English</strong> · <a href="README.ja.md" lang="ja">日本語</a>
+</p>
 
 A Japanese-first bilingual Picky-SuperToken + Minimum-Token DP tokenizer with a dependency-free
 (`std`-only) Rust implementation, a bit-identical CUDA implementation, and Python / Hugging Face

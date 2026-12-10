@@ -1,6 +1,6 @@
-# combu-tokenizer (`CTOK`)
+<h1 align="center">combu-tokenizer (<code>CTOK</code>)</h1>
 
-<p>
+<p align="center">
   <a href="https://github.com/Altena-Works/combu-tokenizer/releases/tag/v1.2.0"><img alt="Version v1.2.0" src="https://img.shields.io/badge/version-v1.2.0-35505B?style=for-the-badge&labelColor=182D36"></a>
   <img alt="Rust std-only" src="https://img.shields.io/badge/Rust-std--only-35505B?style=for-the-badge&labelColor=182D36&logo=rust&logoColor=white">
   <img alt="CUDA 13.3" src="https://img.shields.io/badge/CUDA-13.3-35505B?style=for-the-badge&labelColor=182D36&logo=nvidia&logoColor=white">
@@ -12,7 +12,9 @@
   <a href="https://github.com/sponsors/4ltena"><img alt="Sponsor 4ltena" src="https://img.shields.io/badge/Sponsor-4ltena-35505B?style=for-the-badge&labelColor=182D36&logo=githubsponsors&logoColor=white"></a>
 </p>
 
-[English](README.md) · **日本語**
+<p align="center">
+  <a href="README.md" lang="en">English</a> · <strong>日本語</strong>
+</p>
 
 日本語ファーストのバイリンガル Picky-SuperToken + 最小トークン数 DP トークナイザです。外部クレート非依存（`std` のみ）の Rust 実装、ビット単位で一致する CUDA 実装、および Python / Hugging Face バインディングを提供し、**8k / 16k / 32k / 64k / 128k / 256k** の 6 サイズを同梱しています。
 
