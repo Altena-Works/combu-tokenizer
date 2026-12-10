@@ -1,5 +1,7 @@
 # combu-tokenizer (`CTOK`)
 
+**English** | [日本語](README.ja.md)
+
 A Japanese-first bilingual Picky-SuperToken + Minimum-Token DP tokenizer with a dependency-free
 (`std`-only) Rust implementation, a bit-identical CUDA implementation, and Python / Hugging Face
 bindings, shipped in six vocabulary sizes: **8k**, **16k**, **32k**, **64k**, **128k**, **256k**.
@@ -28,7 +30,7 @@ bindings, shipped in six vocabulary sizes: **8k**, **16k**, **32k**, **64k**, **
 | `models/ctok_32k/` | 32,768 | 395 KiB | 4.0 MiB | JIS 1–3 (7,615 / 7,615) |
 | `models/ctok_64k/` | 65,536 | 852 KiB | 8.0 MiB | JIS 1–3 (7,615 / 7,615) |
 | `models/ctok_128k/` | 131,072 | 1.65 MiB | 16.0 MiB | JIS 1–3 (7,615 / 7,615) |
-| `models/ctok_256k/` | 262,144 | 3.48 MiB | 32.0 MiB | JIS 1–3 + CJK (ZH/KO) + StarCoder2/Qwen Code |
+| `models/ctok_256k/` | 262,144 | 3.38 MiB | 32.0 MiB | JIS 1–3 + CJK (ZH/KO) + StarCoder2/Qwen Code |
 
 Optional `.glyph` (`KGLY` 32-dim direction basis) files for all six sizes are distributed as
 [GitHub Release assets](https://github.com/Altena-Works/combu-tokenizer/releases) rather than
