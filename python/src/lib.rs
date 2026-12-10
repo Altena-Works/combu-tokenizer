@@ -254,6 +254,12 @@ impl PyCtokTokenizer {
             if tid == self.inner.utf8_vec_id {
                 if let Some(&cp) = enc.utf8_codepoints.get(cp_idx) {
                     cp_idx += 1;
+                    if ctok::is_packed_digit_run(cp) {
+                        let mut s = String::with_capacity(7);
+                        ctok::unpack_ascii_digit_run(cp, &mut s);
+                        out.push(s);
+                        continue;
+                    }
                     if let Some(ch) = char::from_u32(cp) {
                         out.push(ch.to_string());
                         continue;

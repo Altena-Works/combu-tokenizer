@@ -106,3 +106,19 @@ def test_from_bytes_and_dir_basis() -> None:
     assert basis.dim == 32
     vec = basis.token_dir_vec(100)
     assert len(vec) == 32
+
+
+def test_bit_packed_multi_digit_arithmetic_v2() -> None:
+    tok = ctok.load("64k")
+    enc = tok.encode_v2("2026")
+    assert enc.ids == [tok.utf8_vec_token_id]
+    assert len(enc.utf8_codepoints) == 1
+    assert tok.decode_v2(enc) == "2026"
+    assert tok.tokenize("2026年12月10日") == ["2026", "年", "12", "月", "10", "日"]
+
+    for expr in [
+        "12345 + 67890 = 80235",
+        "007 0000 3.1415926535 12345678 1234567890123",
+    ]:
+        e = tok.encode_v2(expr)
+        assert tok.decode_v2(e) == expr

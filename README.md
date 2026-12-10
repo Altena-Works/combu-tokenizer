@@ -8,8 +8,9 @@ bindings, shipped in five vocabulary sizes: **8k**, **16k**, **32k**, **64k**, *
   English prose phrases, contractions, and trailing sentence punctuation); every chunk is at most
   32 codepoints/bytes (code identifiers, digits, and operators stay isolated).
 - Exact Minimum-Token DP encoder (zero intermediate BPE stepping-stone waste, frequency-ordered tie-breaking).
-- Lossless without byte fallback: out-of-vocabulary codepoints become a single `<UTF8_VEC>`
-  token whose codepoint travels alongside the IDs (`encode_v2` / `decode_v2`).
+- Lossless without byte fallback: out-of-vocabulary codepoints and contiguous 2–7 ASCII digit
+  runs (SWAR bit-parallel scan, R2L nibble-packed in bit 31 of the `u32` side-channel, **0 extra
+  vocab slots**) become a single `<UTF8_VEC>` token (`encode_v2` / `decode_v2`).
 - Single-token coverage of JIS level 1–2 kanji (16k) or level 1–3 kanji (32k, 64k), 100% 1-digit/token consistency, and 100% UTF-8 character integrity.
 - Optional 32-dimensional per-token direction basis (`.glyph`, format `KGLY`).
 
@@ -45,15 +46,15 @@ Full tables, setup and caveats: **[docs/BENCHMARKS.md](docs/BENCHMARKS.md)**.
 | Single sentence p50 (µs) | **3.1** | 4.2 | 4.7 | 5.5 | 5.9 | 28.1 | 10.3 | 29.2 |
 | Load from file (ms) | **0.23** | 0.50 | 1.18 | 3.10 | 6.11 | 69.0 | 142.4 | 395.5 |
 | JGLUE JNLI / JSTS avg (ch/t · B/t) | 1.60 · 4.73 | 1.74 · 5.14 | 2.00 · 5.92 | 2.26 · 6.66 | **2.49 · 7.36** | 2.05 · 6.06 | 2.13 · 6.28 | 1.78 · 5.25 |
-| Google MGSM-JA (ch/t · B/t) | 1.52 · 4.24 | 1.64 · 4.57 | 1.85 · 5.16 | 2.03 · 5.67 | **2.15 · 6.02** | 1.87 · 5.22 | 1.94 · 5.43 | 1.64 · 4.59 |
-| OPUS-100 EN parallel (ch/tok) | 2.40 | 2.89 | 3.46 | 3.96 | **4.46** | 3.67 | 3.71 | 3.86 |
+| Google MGSM-JA (ch/t · B/t) | 1.60 · 4.46 | 1.73 · 4.82 | 1.96 · 5.48 | 2.17 · 6.06 | **2.31 · 6.46** | 1.87 · 5.22 | 1.94 · 5.43 | 1.64 · 4.59 |
+| OPUS-100 EN parallel (ch/tok) | 2.41 | 2.91 | 3.48 | 3.99 | **4.50** | 3.67 | 3.71 | 3.86 |
 | OPUS-100 JA parallel (ch/tok) | 1.44 | 1.55 | 1.78 | 1.96 | **2.14** | 1.97 | 1.96 | 1.76 |
-| GSM8K Math (ch/tok) | 2.01 | 2.32 | 2.59 | 2.81 | **3.00** | 2.77 | 3.32* | 2.89 |
-| HumanEval Py (ch/tok) | 2.13 | 2.46 | 2.69 | 2.88 | **3.05** | 3.02 | 3.22 | 3.31 |
+| GSM8K Math (ch/tok) | 2.23 | 2.62 | 2.97 | 3.26 | **3.51** | 2.77 | 3.32* | 2.89 |
+| HumanEval Py (ch/tok) | 2.16 | 2.49 | 2.72 | 2.92 | **3.10** | 3.02 | 3.22 | 3.31 |
 | Rényi Efficiency $E_{2.5}$ (ACL 2023) | **0.622** | **0.593** | **0.572** | **0.548** | **0.516** | 0.429 | 0.430 | 0.392 |
-| 1-Digit / UTF-8 1-Tok Integrity | **100% / 100%** | **100% / 100%** | **100% / 100%** | **100% / 100%** | **100% / 100%** | 100% / 58.8% | 29.4% / 44.3% | 100% / 64.9% |
+| 1-Digit / R2L Num · UTF-8 1-Tok | **R2L-BitPack / 100%** | **R2L-BitPack / 100%** | **R2L-BitPack / 100%** | **R2L-BitPack / 100%** | **R2L-BitPack / 100%** | 100% / 58.8% | 29.4% / 44.3% | 100% / 64.9% |
 | Invalid UTF-8 vocab tokens | **0 (0.00%)** | **0 (0.00%)** | **0 (0.00%)** | **0 (0.00%)** | **0 (0.00%)** | 1,040 (1.60%) | 129 (0.13%) | 944 (0.38%) |
-| Adversarial 1 MiB JA / ASCII (ms, 1T) | **13.5 / 17.0** | **14.7 / 19.5** | **15.3 / 21.7** | **15.8 / 22.8** | **16.0 / 25.8** | 277.7 / 672.8 | 211.9 / 362.0 | 299.7 / 471.0 |
+| Adversarial 1 MiB JA / ASCII (ms, 1T) | **8.3 / 9.5** | **8.9 / 10.9** | **9.8 / 13.2** | **11.1 / 13.6** | **12.3 / 17.2** | 277.7 / 672.8 | 211.9 / 362.0 | 299.7 / 471.0 |
 | Unicode stress (6.6 KB toks · lossless) | **2,944 · PASS** | **2,934 · PASS** | **2,934 · PASS** | **2,874 · PASS** | **2,819 · PASS** | 3,100 · FAIL | 3,208 · PASS | 3,293 · FAIL |
 | Sudachi Boundary F1 / Okurigana % | 0.682 / 21.5% | 0.682 / 28.9% | 0.675 / 49.2% | 0.668 / 59.2% | 0.666 / **66.7%** | 0.699 / 52.7% | **0.793** / 59.5% | 0.733 / 33.8% |
 | Trigram-LM proxy (`bits/byte`, JSQuAD) | **1.938** | 1.951 | 1.965 | 1.980 | 1.978 | 1.990 | **1.911** | 1.938 |

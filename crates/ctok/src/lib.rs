@@ -118,11 +118,130 @@ impl CtokDirBasis {
     }
 }
 
+/// Bit 31 tag in `CtokV2Encoded::utf8_codepoints` indicating a bit-packed contiguous range run
+/// (disjoint from all Unicode scalar values `0..=0x10FFFF`, which always have bit 31 == 0).
+///
+/// Layout for ASCII digit runs (`'0'..='9'`, 2..=7 digits, R2L place-value aligned):
+/// - bit 31      : `1` (packed range-run tag)
+/// - bits 28..30 : `len` (`2..=7` digits)
+/// - bits 0..27  : 7 × 4-bit BCD nibbles (`nibble 0` = ones place, `nibble len-1` = MSD)
+pub const PACKED_RANGE_TAG: u32 = 0x8000_0000;
+
+/// Returns `true` if a `CtokV2Encoded::utf8_codepoints` payload is a bit-packed ASCII digit run.
+#[inline(always)]
+pub fn is_packed_digit_run(payload: u32) -> bool {
+    (payload & PACKED_RANGE_TAG) != 0
+}
+
+/// Bit-parallel SWAR scanner for contiguous ASCII digits (`0x30..=0x39`).
+/// Evaluates 8 bytes per iteration using 4 bitwise instructions + `tzcnt` (zero inner branches).
+#[inline(always)]
+pub fn scan_ascii_digit_run(bytes: &[u8], pos: usize) -> usize {
+    let n = bytes.len();
+    let mut cur = pos;
+    while cur + 8 <= n {
+        let word = u64::from_le_bytes(bytes[cur..cur + 8].try_into().unwrap());
+        let lo = word.wrapping_sub(0x3030_3030_3030_3030);
+        let hi = word.wrapping_add(0x4646_4646_4646_4646); // 0x7F - 0x39 = 0x46
+        let non_digit = (word | lo | hi) & 0x8080_8080_8080_8080;
+        if non_digit != 0 {
+            return (cur - pos) + ((non_digit.trailing_zeros() >> 3) as usize);
+        }
+        cur += 8;
+    }
+    while cur < n && bytes[cur].wrapping_sub(b'0') < 10 {
+        cur += 1;
+    }
+    cur - pos
+}
+
+/// Pack a contiguous 2..=7 ASCII digit slice (`'0'..='9'`) into one `u32` (R2L nibble-aligned).
+/// Zero vocabulary slots, zero division, preserves leading zeros losslessly.
+#[inline(always)]
+pub fn pack_ascii_digit_run(bytes: &[u8]) -> Option<u32> {
+    let len = bytes.len();
+    if !(2..=7).contains(&len) {
+        return None;
+    }
+    let mut packed = PACKED_RANGE_TAG | ((len as u32) << 28);
+    let mut i = 0usize;
+    while i < len {
+        let d = bytes[len - 1 - i].wrapping_sub(b'0');
+        if d >= 10 {
+            return None;
+        }
+        packed |= (d as u32) << (i * 4);
+        i += 1;
+    }
+    Some(packed)
+}
+
+/// Unpack a bit-packed ASCII digit-run `u32` back to its exact UTF-8 digits.
+#[inline(always)]
+pub fn unpack_ascii_digit_run(payload: u32, out: &mut String) {
+    let len = ((payload >> 28) & 0x7) as usize;
+    for i in (0..len).rev() {
+        let d = ((payload >> (i * 4)) & 0xF) as u8;
+        out.push((b'0' + d) as char);
+    }
+}
+
 /// Deterministic, zero-phase-drift Pixel-inspired **1-Vector UTF-8 Codepoint Encoder** (`cp -> [f32; 32]`):
-/// Maps ANY of the 1,114,112 Unicode scalar values into ONE 32-dim unit-RMS vector aligned with
-/// the exact 4 subspaces of `CTOK v2` (`Script[0..4] | Unicode-Block[4..16] | Multi-Scale Harmonics[16..26] | Fine UTF-8/Gray[26..32]`).
+/// Maps ANY of the 1,114,112 Unicode scalar values (or a bit-packed multi-digit range-run payload
+/// with bit 31 set) into ONE 32-dim unit-RMS vector aligned with the exact 4 subspaces of `CTOK v2`
+/// (`Script[0..4] | Unicode-Block[4..16] | Multi-Scale Harmonics[16..26] | Fine UTF-8/Gray[26..32]`).
 #[inline]
 pub fn utf8_codepoint_to_vec(cp: u32) -> [f32; 32] {
+    if is_packed_digit_run(cp) {
+        let mut v = [0.0f32; 32];
+        let len = ((cp >> 28) & 0x7) as usize;
+        let mut val: u32 = 0;
+        let mut digit_sum: u32 = 0;
+        let mut pow10: u32 = 1;
+        for i in 0..len {
+            let d = (cp >> (i * 4)) & 0xF;
+            val += d * pow10;
+            digit_sum += d;
+            pow10 *= 10;
+            // Subspace C (dims 16..23): exact R2L place-value-aligned digit channels (1s..10^6s)
+            v[16 + i] = (d as f32 / 4.5) - 1.0;
+        }
+        let msd = if len > 0 {
+            (cp >> ((len - 1) * 4)) & 0xF
+        } else {
+            0
+        };
+        // Subspace A (dims 0..4): ASCII numeric signature & length
+        v[0] = -0.25;
+        v[1] = -0.25;
+        v[2] = 0.8;
+        v[3] = (len as f32 - 1.0) / 6.0;
+        // Subspace B (dims 4..16): numeric-range subspace + log magnitude + parity + leading-zero
+        v[11] = 2.1; // Math/Numeric block alignment
+        v[12] = ((1.0 + val as f32).log10()) / 3.5;
+        v[13] = if (val & 1) != 0 { 0.7 } else { -0.7 };
+        v[14] = if msd == 0 { 0.8 } else { -0.4 };
+        v[15] = (len as f32) * 0.35;
+        // Subspace C tail + D (dims 23..32): place-value harmonics & modular arithmetic cues
+        const TAU: f32 = std::f32::consts::TAU;
+        let vf = val as f32;
+        v[23] = (TAU * (vf / 10.0)).cos() * 0.6;
+        v[24] = (TAU * (vf / 10.0)).sin() * 0.6;
+        v[25] = (TAU * (vf / 100.0)).cos() * 0.6;
+        v[26] = (TAU * (vf / 100.0)).sin() * 0.6;
+        v[27] = (TAU * (vf / 1000.0)).cos() * 0.6;
+        v[28] = (TAU * (vf / 1000.0)).sin() * 0.6;
+        v[29] = ((digit_sum % 9) as f32 / 4.5) - 1.0;
+        v[30] = if (val & 1) != 0 { 0.55 } else { -0.55 };
+        v[31] = if (val & 2) != 0 { 0.55 } else { -0.55 };
+
+        let ms = v.iter().map(|&x| x * x).sum::<f32>() / 32.0;
+        let inv_rms = 1.0 / (ms.sqrt() + 1e-8);
+        for x in &mut v {
+            *x *= inv_rms;
+        }
+        return v;
+    }
     let mut v = [0.0f32; 32];
     let is_cjk = (0x4E00..=0x9FFF).contains(&cp)
         || (0x3400..=0x4DBF).contains(&cp)
@@ -736,6 +855,18 @@ fn is_v5_ascii_ws(b: u8) -> bool {
 fn pretokenize_v5_ascii_next(bytes: &[u8], pos: usize, at_line_start: bool) -> (usize, bool) {
     let n = bytes.len();
     let b0 = bytes[pos];
+    // Bit-parallel SWAR digit-run segmentation:
+    // - 1 digit   -> single vocab digit token ('0'..'9')
+    // - 2..=7     -> single bit-packed R2L digit-run chunk (0 extra vocab slots, O(1) pack)
+    // - >= 8      -> R2L 6-digit aligned chunks (e.g. 8 -> 2|6, 10 -> 4|6, 13 -> 1|6|6)
+    if b0.wrapping_sub(b'0') < 10 {
+        let run_len = scan_ascii_digit_run(bytes, pos);
+        if run_len <= 7 {
+            return (run_len, false);
+        }
+        let rem = run_len % 6;
+        return (if rem == 0 { 6 } else { rem }, false);
+    }
     let starts_en =
         (!at_line_start && b0 == b' ' && pos + 1 < n && bytes[pos + 1].is_ascii_alphabetic())
             || b0.is_ascii_alphabetic();
@@ -1577,6 +1708,22 @@ impl CombuTok {
         mut out_cps: Option<&mut Vec<u32>>,
     ) {
         let bytes = chunk.as_bytes();
+        // Zero-latency O(1) bit-packed multi-digit fast path (skips hash LUT & DP completely!)
+        // Active in lossless `encode_v2` (where `out_cps` carries the packed u32 side-channel);
+        // IDs-only `encode()` falls through to discrete digits so `decode(encode(x))` stays lossless.
+        if out_cps.is_some() && (2..=7).contains(&bytes.len()) && bytes[0].wrapping_sub(b'0') < 10 {
+            if let Some(packed) = pack_ascii_digit_run(bytes) {
+                if let Some(v) = out_ids_u32 {
+                    v.push(self.utf8_vec_id);
+                } else if let Some(v) = out_ids_usize {
+                    v.push(self.utf8_vec_id as usize);
+                }
+                if let Some(ref mut vcp) = out_cps {
+                    vcp.push(packed);
+                }
+                return;
+            }
+        }
         if let Some(tid) = self.lookup_whole_chunk(bytes) {
             if let Some(v) = out_ids_u32 {
                 v.push(tid);
@@ -1879,6 +2026,35 @@ impl CombuTok {
         out
     }
 
+    /// Collect exact `<UTF8_VEC>` side-channel payloads (both OOV Unicode codepoints and
+    /// bit-packed multi-digit range runs) for a line in `ver >= 5` chunk order.
+    /// Used by `ctok-cuda::encode_batch_v2` to stay 100% lossless and bit-exact with CPU.
+    pub fn collect_side_channel_v5(&self, text: &str, out_cps: &mut Vec<u32>) {
+        let bytes = text.as_bytes();
+        let mut pos = 0usize;
+        let mut at_line_start = true;
+        while pos < bytes.len() {
+            let (chunk_len, next_ls) = pretokenize_v5_next(text, pos, at_line_start);
+            let chunk = &text[pos..pos + chunk_len];
+            let cb = chunk.as_bytes();
+            if (2..=7).contains(&cb.len()) && cb[0].wrapping_sub(b'0') < 10 {
+                if let Some(packed) = pack_ascii_digit_run(cb) {
+                    out_cps.push(packed);
+                    pos += chunk_len;
+                    at_line_start = next_ls;
+                    continue;
+                }
+            }
+            for ch in chunk.chars() {
+                if self.lookup_char(ch).is_none() {
+                    out_cps.push(ch as u32);
+                }
+            }
+            pos += chunk_len;
+            at_line_start = next_ls;
+        }
+    }
+
     /// 100% lossless decode for `CTOK v2` (`ver=4`) reconstructing both discrete pieces AND `<UTF8_VEC>` codepoints!
     pub fn decode_v2(&self, enc: &CtokV2Encoded) -> String {
         let mut out = String::with_capacity(enc.ids.len() * 4);
@@ -1895,7 +2071,9 @@ impl CombuTok {
             }
             if id16 == self.utf8_vec_id {
                 if let Some(&cp) = enc.utf8_codepoints.get(cp_idx) {
-                    if let Some(ch) = char::from_u32(cp) {
+                    if is_packed_digit_run(cp) {
+                        unpack_ascii_digit_run(cp, &mut out);
+                    } else if let Some(ch) = char::from_u32(cp) {
                         out.push(ch);
                     }
                     cp_idx += 1;
@@ -2342,5 +2520,59 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn bit_packed_digit_run_swar_and_roundtrip() {
+        // Verify SWAR scanner across short, 8-byte boundary, and long runs
+        assert_eq!(scan_ascii_digit_run(b"5", 0), 1);
+        assert_eq!(scan_ascii_digit_run("2026年".as_bytes(), 0), 4);
+        assert_eq!(scan_ascii_digit_run(b"12345678x", 0), 8);
+        assert_eq!(scan_ascii_digit_run(b"0000000000000!", 0), 13);
+        assert_eq!(scan_ascii_digit_run(b"abc1234567890def", 3), 10);
+
+        // Verify bit-pack/unpack preserves leading zeros and exact R2L nibbles
+        for s in ["00", "007", "42", "2026", "0000000", "9999999", "1234567"] {
+            let packed = pack_ascii_digit_run(s.as_bytes()).expect("pack");
+            assert!(is_packed_digit_run(packed));
+            let mut decoded = String::new();
+            unpack_ascii_digit_run(packed, &mut decoded);
+            assert_eq!(decoded, s);
+            // Verify KGLY 32-dim vector is finite and unit-RMS
+            let v = utf8_codepoint_to_vec(packed);
+            let rms = (v.iter().map(|x| x * x).sum::<f32>() / 32.0).sqrt();
+            assert!((rms - 1.0).abs() < 1e-4, "rms={rms}");
+        }
+        assert!(pack_ascii_digit_run(b"5").is_none());
+        assert!(pack_ascii_digit_run(b"12345678").is_none());
+
+        // Verify full model encode_v2 / decode_v2 on multi-digit arithmetic & dates
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .parent()
+            .unwrap();
+        let tok = CombuTok::load(root.join("models/ctok_64k/ctok_64k.ctok")).unwrap();
+        let arith_cases = [
+            "2026年12月10日 12345 + 67890 = 80235",
+            "007 0000 3.1415926535 1000000 12345678 1234567890123",
+            "Total: $1,250,000.50 (42% off, code=0042, id=u32)",
+        ];
+        for s in arith_cases {
+            let enc = tok.encode_v2(s);
+            assert_eq!(tok.decode_v2(&enc), s, "roundtrip failed on {s}");
+        }
+        // Single digit stays discrete vocab token; 2..=7 digits pack into 1 <UTF8_VEC> token
+        let enc_1 = tok.encode_v2("5");
+        assert_eq!(enc_1.ids.len(), 1);
+        assert!(enc_1.utf8_codepoints.is_empty());
+        let enc_4 = tok.encode_v2("2026");
+        assert_eq!(enc_4.ids, vec![tok.utf8_vec_id]);
+        assert_eq!(enc_4.utf8_codepoints.len(), 1);
+        assert_eq!(tok.decode_v2(&enc_4), "2026");
+        // 8 digits -> R2L 6-digit split: "12" (1 tok) + "345678" (1 tok)
+        let enc_8 = tok.encode_v2("12345678");
+        assert_eq!(enc_8.ids, vec![tok.utf8_vec_id, tok.utf8_vec_id]);
+        assert_eq!(tok.decode_v2(&enc_8), "12345678");
     }
 }

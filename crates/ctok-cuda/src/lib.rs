@@ -314,7 +314,9 @@ impl CtokCudaEngine {
             let e = line_offs[li + 1] as usize;
             let ids = flat_ids[s..e].to_vec();
             let mut utf8_codepoints = Vec::new();
-            if cpu_tok.version >= 4 && ids.contains(&uv_id) {
+            if cpu_tok.version >= 5 && ids.contains(&uv_id) {
+                cpu_tok.collect_side_channel_v5(line, &mut utf8_codepoints);
+            } else if cpu_tok.version >= 4 && ids.contains(&uv_id) {
                 for ch in line.chars() {
                     if cpu_tok.lookup_char(ch).is_none() {
                         utf8_codepoints.push(ch as u32);

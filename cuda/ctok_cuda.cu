@@ -612,6 +612,19 @@ __host__ __device__ static inline uint32_t pretok_v5_ascii_next(
     const uint8_t* bytes, uint32_t line_start, uint32_t pos, uint32_t end, bool at_ls, bool& next_ls
 ) {
     uint8_t b0 = bytes[pos];
+    // Bit-packed multi-digit range-run segmentation (bit-exact with Rust pretokenize_v5_ascii_next):
+    // 1 digit -> single vocab token; 2..=7 -> 1 packed token; >= 8 -> R2L 6-digit chunks.
+    if ((uint8_t)(b0 - (uint8_t)'0') < 10u) {
+        next_ls = false;
+        uint32_t cur = pos + 1u;
+        while (cur < end && (uint8_t)(bytes[cur] - (uint8_t)'0') < 10u) {
+            cur++;
+        }
+        uint32_t run_len = cur - pos;
+        if (run_len <= 7u) return run_len;
+        uint32_t rem = run_len % 6u;
+        return (rem == 0u) ? 6u : rem;
+    }
     bool starts_en = (!at_ls && b0 == ' ' && pos + 1 < end && is_ascii_alpha(bytes[pos + 1]))
         || is_ascii_alpha(b0);
     if (!starts_en) {
@@ -1072,6 +1085,20 @@ __host__ __device__ static inline uint32_t encode_chunk_dp_common(
     uint32_t* out_dst
 ) {
     if (clen == 0) return 0;
+    // Fast path: O(1) bit-packed multi-digit range run (2..=7 ASCII digits -> 1 <UTF8_VEC> token)
+    if (clen >= 2u && clen <= 7u && (uint8_t)(text[s] - (uint8_t)'0') < 10u) {
+        bool all_digits = true;
+        for (uint32_t k = 1u; k < clen; ++k) {
+            if ((uint8_t)(text[s + k] - (uint8_t)'0') >= 10u) {
+                all_digits = false;
+                break;
+            }
+        }
+        if (all_digits) {
+            out_dst[0] = utf8_vec_id;
+            return 1u;
+        }
+    }
     // Fast path: O(1) whole-chunk lookup
     {
         uint32_t h = 0x811C9DC5u;
