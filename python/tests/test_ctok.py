@@ -16,6 +16,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
         ("32k", 32768),
         ("64k", 65536),
         ("128k", 131072),
+        ("256k", 262144),
     ],
 )
 def test_lineup_load_and_basic_roundtrip(size: str, expected_v: int) -> None:
@@ -93,7 +94,7 @@ def test_vocab_and_tokenize() -> None:
     assert len(vocab) == tok.vocab_size
 
 
-def test_from_bytes_and_dir_basis() -> None:
+def test_from_bytes_and_dir_basis(tmp_path: Path) -> None:
     ctok_path = REPO_ROOT / "models" / "ctok_16k" / "ctok_16k.ctok"
     glyph_path = REPO_ROOT / "models" / "ctok_16k" / "ctok_16k.glyph"
 
@@ -101,11 +102,24 @@ def test_from_bytes_and_dir_basis() -> None:
     assert tok_bytes.vocab_size == 16384
     assert tok_bytes.decode(tok_bytes.encode("テスト")) == "テスト"
 
-    basis = CtokDirBasis(str(glyph_path))
-    assert basis.vocab_size == 16384
-    assert basis.dim == 32
-    vec = basis.token_dir_vec(100)
-    assert len(vec) == 32
+    if glyph_path.exists():
+        basis = CtokDirBasis(str(glyph_path))
+        assert basis.vocab_size == 16384
+        assert basis.dim == 32
+        vec = basis.token_dir_vec(100)
+        assert len(vec) == 32
+    else:
+        import struct
+
+        synth = tmp_path / "synth.glyph"
+        v_sz, dim = 16, 32
+        header = b"KGLY" + struct.pack("<III", 1, v_sz, dim)
+        body = struct.pack(f"<{v_sz * dim}f", *([0.25] * (v_sz * dim)))
+        synth.write_bytes(header + body)
+        basis = CtokDirBasis(str(synth))
+        assert basis.vocab_size == v_sz
+        assert basis.dim == dim
+        assert len(basis.token_dir_vec(0)) == dim
 
 
 def test_bit_packed_multi_digit_arithmetic_v2() -> None:

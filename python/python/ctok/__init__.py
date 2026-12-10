@@ -37,6 +37,9 @@ _LINEUP_ALIASES = {
     "128k": "ctok_128k",
     "ctok_128k": "ctok_128k",
     "ctok-128k": "ctok_128k",
+    "256k": "ctok_256k",
+    "ctok_256k": "ctok_256k",
+    "ctok-256k": "ctok_256k",
 }
 
 

@@ -82,8 +82,16 @@ fn parse_train_args(args: &[String]) -> (CtokSize, BuildConfig) {
                 cfg.base_16k_json = Some(PathBuf::from(&args[i + 1]));
                 i += 2;
             }
+            "--base-ctok" if i + 1 < args.len() => {
+                cfg.base_ctok = Some(PathBuf::from(&args[i + 1]));
+                i += 2;
+            }
             "--qwen-tok" if i + 1 < args.len() => {
                 cfg.qwen_tok_json = Some(PathBuf::from(&args[i + 1]));
+                i += 2;
+            }
+            "--code-tok" if i + 1 < args.len() => {
+                cfg.code_tok_json = Some(PathBuf::from(&args[i + 1]));
                 i += 2;
             }
             "--out-dir" if i + 1 < args.len() => {

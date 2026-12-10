@@ -31,3 +31,6 @@ Thumbs.db
 *.swo
 .vscode/
 .idea/
+
+# Optional KGLY 32-dim direction basis files (distributed via GitHub Releases)
+models/**/*.glyph

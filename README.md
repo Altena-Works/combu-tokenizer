@@ -2,7 +2,7 @@
 
 A Japanese-first bilingual Picky-SuperToken + Minimum-Token DP tokenizer with a dependency-free
 (`std`-only) Rust implementation, a bit-identical CUDA implementation, and Python / Hugging Face
-bindings, shipped in five vocabulary sizes: **8k**, **16k**, **32k**, **64k**, **128k**.
+bindings, shipped in six vocabulary sizes: **8k**, **16k**, **32k**, **64k**, **128k**, **256k**.
 
 - Zero-regex finite-state pretokenizer with bilingual SuperToken runs (Japanese clause punctuation +
   English prose phrases, contractions, and trailing sentence punctuation); every chunk is at most
@@ -21,17 +21,20 @@ bindings, shipped in five vocabulary sizes: **8k**, **16k**, **32k**, **64k**, *
 
 ## Models
 
-| Model | Vocab | `.ctok` | `.glyph` | Single-token kanji coverage |
+| Model | Vocab | `.ctok` (in repo) | `.glyph` (GitHub Release) | Single-token kanji / CJK coverage |
 |---|---:|---:|---:|---|
 | `models/ctok_8k/` | 8,192 | 87 KiB | 1.0 MiB | JIS 1 (2,965 / 2,965) + top-250 JIS 2 |
 | `models/ctok_16k/` | 16,384 | 178 KiB | 2.0 MiB | JIS 1–2 (6,355 / 6,355) |
 | `models/ctok_32k/` | 32,768 | 395 KiB | 4.0 MiB | JIS 1–3 (7,615 / 7,615) |
 | `models/ctok_64k/` | 65,536 | 852 KiB | 8.0 MiB | JIS 1–3 (7,615 / 7,615) |
 | `models/ctok_128k/` | 131,072 | 1.65 MiB | 16.0 MiB | JIS 1–3 (7,615 / 7,615) |
+| `models/ctok_256k/` | 262,144 | 3.48 MiB | 32.0 MiB | JIS 1–3 + CJK (ZH/KO) + StarCoder2/Qwen Code |
 
-Vocabularies were built from Japanese Wikipedia, Mozc dictionary data and the vocabulary of a
-Qwen tokenizer; see [the release specification](docs/CTOK_V1_RELEASE_SPEC.md) for how, for the
-file formats, and for data-provenance notes.
+Optional `.glyph` (`KGLY` 32-dim direction basis) files for all six sizes are distributed as
+[GitHub Release assets](https://github.com/Altena-Works/combu-tokenizer/releases) rather than
+checked into git. Vocabularies were built from Japanese Wikipedia, Mozc dictionary data, and
+reference vocabularies; see [models/NOTICE.md](models/NOTICE.md) and
+[the release specification](docs/CTOK_V1_RELEASE_SPEC.md).
 
 ## Performance at a glance
 
@@ -40,26 +43,22 @@ file formats, and for data-provenance notes.
 Measured on a Ryzen 9 9950X / RTX 4080 across 20 tokenizers (identical Rust harness).
 Full tables, setup and caveats: **[docs/BENCHMARKS.md](docs/BENCHMARKS.md)**.
 
-| | `ctok_8k` | `ctok_16k` | `ctok_32k` | `ctok_64k` | `ctok_128k` | `CALM3-65k` | `LLM-jp-3-100k` | `Qwen3.5-4B` (248k) |
+| | `ctok_8k` | `ctok_16k` | `ctok_32k` | `ctok_64k` | `ctok_128k` | `ctok_256k` | `CALM3-65k` | `Qwen3.5-4B` (248k) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| CPU encode, 1T / 16T (MiB/s) | **43.0 / 491** | 37.4 / 429 | 32.3 / 390 | 24.5 / 325 | 22.4 / 288 | 5.0 / 39.7 | 6.8 / 60.4 | 4.0 / 35.1 |
-| Single sentence p50 (µs) | **3.6** | 4.2 | 4.8 | 5.6 | 6.2 | 28.1 | 10.3 | 29.2 |
-| Load from file (ms) | **0.23** | 0.50 | 1.17 | 3.01 | 6.21 | 69.0 | 142.4 | 395.5 |
-| JGLUE JNLI / JSTS avg (ch/t · B/t) | 1.60 · 4.73 | 1.74 · 5.14 | 2.00 · 5.92 | 2.26 · 6.66 | **2.49 · 7.36** | 2.05 · 6.06 | 2.13 · 6.28 | 1.78 · 5.25 |
-| Google MGSM-JA (ch/t · B/t) | 1.60 · 4.46 | 1.73 · 4.82 | 1.96 · 5.48 | 2.17 · 6.06 | **2.31 · 6.46** | 1.87 · 5.22 | 1.94 · 5.43 | 1.64 · 4.59 |
-| OPUS-100 EN parallel (ch/tok) | 2.41 | 2.91 | 3.48 | 3.99 | **4.50** | 3.67 | 3.71 | 3.86 |
-| OPUS-100 JA parallel (ch/tok) | 1.44 | 1.55 | 1.78 | 1.96 | **2.14** | 1.97 | 1.96 | 1.76 |
-| GSM8K Math (ch/tok) | 2.23 | 2.62 | 2.97 | 3.26 | **3.51** | 2.77 | 3.32* | 2.89 |
-| HumanEval Py (ch/tok) | 2.16 | 2.49 | 2.72 | 2.92 | **3.10** | 3.02 | 3.22 | 3.31 |
-| Rényi Efficiency $E_{2.5}$ (ACL 2023) | **0.622** | **0.593** | **0.572** | **0.548** | **0.516** | 0.429 | 0.430 | 0.392 |
-| 1-Digit / R2L Num · UTF-8 1-Tok | **R2L-BitPack / 100%** | **R2L-BitPack / 100%** | **R2L-BitPack / 100%** | **R2L-BitPack / 100%** | **R2L-BitPack / 100%** | 100% / 58.8% | 29.4% / 44.3% | 100% / 64.9% |
-| Invalid UTF-8 vocab tokens | **0 (0.00%)** | **0 (0.00%)** | **0 (0.00%)** | **0 (0.00%)** | **0 (0.00%)** | 1,040 (1.60%) | 129 (0.13%) | 944 (0.38%) |
-| Adversarial 1 MiB JA / ASCII (ms, 1T) | **8.3 / 9.5** | **8.9 / 10.9** | **9.8 / 13.2** | **11.1 / 13.6** | **12.3 / 17.2** | 277.7 / 672.8 | 211.9 / 362.0 | 299.7 / 471.0 |
-| Unicode stress (6.6 KB toks · lossless) | **2,944 · PASS** | **2,934 · PASS** | **2,934 · PASS** | **2,874 · PASS** | **2,819 · PASS** | 3,100 · FAIL | 3,208 · PASS | 3,293 · FAIL |
-| Sudachi Boundary F1 / Okurigana % | 0.682 / 21.5% | 0.682 / 28.9% | 0.675 / 49.2% | 0.668 / 59.2% | 0.666 / **66.7%** | 0.699 / 52.7% | **0.793** / 59.5% | 0.733 / 33.8% |
-| Trigram-LM proxy (`bits/byte`, JSQuAD) | **1.938** | 1.951 | 1.965 | 1.980 | 1.978 | 1.990 | **1.911** | 1.938 |
-| CUDA RTX 4080, ordered E2E incl. PCIe (GB/s, ×1) | 2.93 | 2.87 | 3.01 | 2.97 | 2.94 | — | — | — |
-| CUDA RTX 4080, ordered GPU-resident (GB/s, ×4) | **6.79** | 6.50 | 6.18 | 5.88 | 5.67 | — | — | — |
+| CPU encode, 1T / 16T (MiB/s) | **43.0 / 491** | 37.4 / 429 | 32.3 / 390 | 24.5 / 325 | 22.4 / 288 | 21.9 / 268 | 5.0 / 39.7 | 4.0 / 35.1 |
+| Single sentence p50 (µs) | **3.6** | 4.2 | 4.8 | 5.6 | 6.2 | 6.0 | 28.1 | 29.2 |
+| Load from file (ms) | **0.23** | 0.50 | 1.17 | 3.01 | 6.21 | 12.86 | 69.0 | 395.5 |
+| JGLUE JNLI / JSTS avg (ch/t · B/t) | 1.60 · 4.73 | 1.74 · 5.14 | 2.00 · 5.92 | 2.26 · 6.66 | 2.49 · 7.36 | **2.52 · 7.43** | 2.05 · 6.06 | 1.78 · 5.25 |
+| Google MGSM-JA (ch/t · B/t) | 1.60 · 4.46 | 1.73 · 4.82 | 1.96 · 5.48 | 2.17 · 6.06 | 2.31 · 6.46 | **2.35 · 6.56** | 1.87 · 5.22 | 1.64 · 4.59 |
+| OPUS-100 EN parallel (ch/tok) | 2.41 | 2.91 | 3.48 | 3.99 | 4.50 | **4.74** | 3.67 | 3.86 |
+| OPUS-100 JA parallel (ch/tok) | 1.44 | 1.55 | 1.78 | 1.96 | 2.14 | **2.17** | 1.97 | 1.76 |
+| GSM8K Math (ch/tok) | 2.23 | 2.62 | 2.97 | 3.26 | 3.51 | **3.62** | 2.77 | 2.89 |
+| HumanEval Py / Rust (ch/tok) | 2.16 / 1.54 | 2.49 / 1.71 | 2.72 / 1.87 | 2.92 / 2.03 | 3.10 / 2.18 | **3.19 / 2.98** | 3.02 / 2.15 | 3.31 / 2.57 |
+| Invalid UTF-8 vocab tokens | **0 (0.00%)** | **0 (0.00%)** | **0 (0.00%)** | **0 (0.00%)** | **0 (0.00%)** | **0 (0.00%)** | 1,040 (1.60%) | 944 (0.38%) |
+| Adversarial 1 MiB JA / ASCII (ms, 1T) | **8.3 / 9.5** | **8.9 / 10.9** | **9.8 / 13.2** | **11.1 / 13.6** | **12.3 / 17.2** | **13.1 / 18.6** | 277.7 / 672.8 | 299.7 / 471.0 |
+| Unicode stress (6.6 KB toks · lossless) | **2,944 · PASS** | **2,934 · PASS** | **2,934 · PASS** | **2,874 · PASS** | **2,819 · PASS** | **2,799 · PASS** | 3,100 · FAIL | 3,293 · FAIL |
+| CUDA RTX 4080, ordered E2E (GB/s, ×4) | 2.20 | 3.36 | **3.38** | 3.36 | 3.33 | 3.36 | — | — |
+| CUDA RTX 4080, GPU-resident (GB/s, ×4) | **6.79** | 6.50 | 6.18 | 5.88 | 5.67 | 5.71 | — | — |
 
 Full multi-axis tables — including direct comparisons against `kototok` (`8k / 200k / 264k`),
 Sudachi + UniDic morphological boundary cross-validation, Kneser-Ney trigram-LM `bits/byte`,

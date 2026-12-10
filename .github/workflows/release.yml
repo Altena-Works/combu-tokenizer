@@ -68,7 +68,7 @@ jobs:
         run: |
           stage="ctok-models-${GITHUB_REF_NAME}"
           mkdir -p "$stage"
-          cp -r models/ctok_8k models/ctok_16k models/ctok_32k models/ctok_64k models/ctok_128k models/NOTICE.md "$stage/"
+          cp -r models/ctok_8k models/ctok_16k models/ctok_32k models/ctok_64k models/ctok_128k models/ctok_256k models/NOTICE.md "$stage/"
           tar -czf "${stage}.tar.gz" "$stage"
       - uses: actions/upload-artifact@v4
         with:

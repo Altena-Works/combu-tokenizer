@@ -2447,6 +2447,11 @@ mod tests {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let specs = [
             (
+                "models/ctok_8k/ctok_8k.ctok",
+                "models/ctok_8k/ctok_8k.glyph",
+                8_192usize,
+            ),
+            (
                 "models/ctok_16k/ctok_16k.ctok",
                 "models/ctok_16k/ctok_16k.glyph",
                 16_384usize,
@@ -2460,6 +2465,16 @@ mod tests {
                 "models/ctok_64k/ctok_64k.ctok",
                 "models/ctok_64k/ctok_64k.glyph",
                 65_536usize,
+            ),
+            (
+                "models/ctok_128k/ctok_128k.ctok",
+                "models/ctok_128k/ctok_128k.glyph",
+                131_072usize,
+            ),
+            (
+                "models/ctok_256k/ctok_256k.ctok",
+                "models/ctok_256k/ctok_256k.glyph",
+                262_144usize,
             ),
         ];
         let samples = [
@@ -2478,11 +2493,6 @@ mod tests {
                 "missing lineup model: {}",
                 ctok_p.display()
             );
-            assert!(
-                glyph_p.exists(),
-                "missing lineup glyph: {}",
-                glyph_p.display()
-            );
 
             let tok = CombuTok::load(&ctok_p).expect("load bundled CTOK model");
             assert_eq!(tok.version, 5);
@@ -2499,25 +2509,28 @@ mod tests {
                 assert_eq!(tok.decode_v2(&enc), s, "{ctok_rel} roundtrip failed on {s}");
             }
 
-            let dir = CtokDirBasis::load(&glyph_p).expect("load bundled KGLY");
-            assert_eq!(dir.vocab_size, expected_v);
-            assert_eq!(dir.dim, 32);
-            let enc = tok.encode_v2("東京🦀");
-            let mut cp_i = 0usize;
-            for &tid in &enc.ids {
-                let cp = if tid == tok.utf8_vec_id {
-                    let c = enc.utf8_codepoints[cp_i];
-                    cp_i += 1;
-                    Some(c)
-                } else {
-                    None
-                };
-                let v = dir.token_dir_vec(tid, tok.utf8_vec_id, cp);
-                let rms = (v.iter().map(|x| x * x).sum::<f32>() / 32.0).sqrt();
-                assert!(
-                    rms.is_finite() && rms > 0.1,
-                    "invalid direction vector rms={rms}"
-                );
+            // `.glyph` files are distributed via GitHub Releases; verify when present locally.
+            if glyph_p.exists() {
+                let dir = CtokDirBasis::load(&glyph_p).expect("load local KGLY");
+                assert_eq!(dir.vocab_size, expected_v);
+                assert_eq!(dir.dim, 32);
+                let enc = tok.encode_v2("東京🦀");
+                let mut cp_i = 0usize;
+                for &tid in &enc.ids {
+                    let cp = if tid == tok.utf8_vec_id {
+                        let c = enc.utf8_codepoints[cp_i];
+                        cp_i += 1;
+                        Some(c)
+                    } else {
+                        None
+                    };
+                    let v = dir.token_dir_vec(tid, tok.utf8_vec_id, cp);
+                    let rms = (v.iter().map(|x| x * x).sum::<f32>() / 32.0).sqrt();
+                    assert!(
+                        rms.is_finite() && rms > 0.1,
+                        "invalid direction vector rms={rms}"
+                    );
+                }
             }
         }
     }

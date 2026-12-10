@@ -15,7 +15,7 @@ use crate::jis::{
 };
 use crate::json::JsonValue;
 
-/// Supported CTOK vocabulary size lineup (`8k`, `16k`, `32k`, `64k`, `128k`).
+/// Supported CTOK vocabulary size lineup (`8k`, `16k`, `32k`, `64k`, `128k`, `256k`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CtokSize {
     K8,
@@ -23,6 +23,7 @@ pub enum CtokSize {
     K32,
     K64,
     K128,
+    K256,
 }
 
 impl CtokSize {
@@ -33,8 +34,9 @@ impl CtokSize {
             "32k" | "32768" => Ok(Self::K32),
             "64k" | "65536" => Ok(Self::K64),
             "128k" | "131072" => Ok(Self::K128),
+            "256k" | "262144" => Ok(Self::K256),
             _ => Err(format!(
-                "unsupported CTOK size '{s}' (supported: 8k, 16k, 32k, 64k, 128k)"
+                "unsupported CTOK size '{s}' (supported: 8k, 16k, 32k, 64k, 128k, 256k)"
             )),
         }
     }
@@ -46,6 +48,7 @@ impl CtokSize {
             Self::K32 => "32k",
             Self::K64 => "64k",
             Self::K128 => "128k",
+            Self::K256 => "256k",
         }
     }
 
@@ -56,6 +59,7 @@ impl CtokSize {
             Self::K32 => 32_768,
             Self::K64 => 65_536,
             Self::K128 => 131_072,
+            Self::K256 => 262_144,
         }
     }
 
@@ -64,7 +68,7 @@ impl CtokSize {
     }
 
     fn include_jis3(self) -> bool {
-        matches!(self, Self::K32 | Self::K64 | Self::K128)
+        matches!(self, Self::K32 | Self::K64 | Self::K128 | Self::K256)
     }
 
     fn ja_bpe_merges(self) -> usize {
@@ -74,6 +78,7 @@ impl CtokSize {
             Self::K32 => 17_800,
             Self::K64 => 40_000,
             Self::K128 => 72_000,
+            Self::K256 => 105_000,
         }
     }
 
@@ -84,6 +89,7 @@ impl CtokSize {
             Self::K32 => 450_000,
             Self::K64 => 550_000,
             Self::K128 => 550_000,
+            Self::K256 => 750_000,
         }
     }
 
@@ -94,6 +100,7 @@ impl CtokSize {
             Self::K32 => 400,
             Self::K64 => 800,
             Self::K128 => 2_000,
+            Self::K256 => 3_500,
         }
     }
 
@@ -104,6 +111,7 @@ impl CtokSize {
             Self::K32 => 6_300,
             Self::K64 => 16_400,
             Self::K128 => 48_000,
+            Self::K256 => 142_000,
         }
     }
 
@@ -115,6 +123,7 @@ impl CtokSize {
             Self::K32 => (500, 200),
             Self::K64 => (2_200, 700),
             Self::K128 => (5_000, 1_500),
+            Self::K256 => (10_000, 3_000),
         }
     }
 
@@ -124,6 +133,7 @@ impl CtokSize {
             Self::K16 => 4_096,
             Self::K32 | Self::K64 => 8_192,
             Self::K128 => 16_384,
+            Self::K256 => 32_768,
         }
     }
 
@@ -134,6 +144,7 @@ impl CtokSize {
             Self::K32 => 1_000,
             Self::K64 => 1_400,
             Self::K128 => 3_200,
+            Self::K256 => 6_400,
         }
     }
 
@@ -144,6 +155,7 @@ impl CtokSize {
             Self::K32 => 1_600,
             Self::K64 => 2_400,
             Self::K128 => 8_000,
+            Self::K256 => 16_000,
         }
     }
 }
@@ -159,7 +171,9 @@ pub struct BuildConfig {
     pub mozc_dict_dir: Option<PathBuf>,
     pub mozc_single_kanji_dir: Option<PathBuf>,
     pub base_16k_json: Option<PathBuf>,
+    pub base_ctok: Option<PathBuf>,
     pub qwen_tok_json: Option<PathBuf>,
+    pub code_tok_json: Option<PathBuf>,
     pub out_dir: PathBuf,
 }
 
@@ -177,7 +191,9 @@ impl BuildConfig {
             mozc_dict_dir: None,
             mozc_single_kanji_dir: None,
             base_16k_json: None,
+            base_ctok: None,
             qwen_tok_json: find_hf_qwen_tok(),
+            code_tok_json: None,
             out_dir,
         }
     }
@@ -224,6 +240,160 @@ fn decode_gpt2_piece(p: &str) -> String {
     } else {
         p.to_string()
     }
+}
+
+/// Exact inverse of GPT-2 ByteLevel `bytes_to_unicode`, decoding a ByteLevel vocab key into a
+/// valid UTF-8 `String` (returns `None` if the key contains incomplete/invalid UTF-8 byte fragments).
+fn decode_gpt2_utf8(raw: &str) -> Option<String> {
+    let mut bytes = Vec::with_capacity(raw.len());
+    for ch in raw.chars() {
+        let cp = ch as u32;
+        let b =
+            if (33..=126).contains(&cp) || (161..=172).contains(&cp) || (174..=255).contains(&cp) {
+                cp as u8
+            } else if (256..=323).contains(&cp) {
+                let idx = (cp - 256) as usize;
+                // Reconstruct the 68 remapped byte values in order: 0..=32, 127..=160, 173
+                if idx <= 32 {
+                    idx as u8
+                } else if idx <= 32 + 34 {
+                    (127 + (idx - 33)) as u8
+                } else if idx == 67 {
+                    173u8
+                } else {
+                    return None;
+                }
+            } else {
+                return None;
+            };
+        bytes.push(b);
+    }
+    String::from_utf8(bytes).ok()
+}
+
+/// Harvest high-frequency ASCII source-code tokens (snake_case/camelCase subwords, keywords,
+/// indentation runs, multi-char operators & delimiters; excludes pure multi-digit runs handled by SWAR).
+fn harvest_code_tokens(path: &Path, target_count: usize) -> Result<Vec<String>, String> {
+    let raw =
+        fs::read_to_string(path).map_err(|e| format!("failed to read {}: {e}", path.display()))?;
+    let obj = JsonValue::parse(&raw)?;
+    let vocab_entries = obj
+        .get("model")
+        .and_then(|m| m.get("vocab"))
+        .and_then(JsonValue::as_object)
+        .ok_or_else(|| "missing model.vocab in code tokenizer.json".to_string())?;
+
+    let mut items: Vec<(&str, usize)> = vocab_entries
+        .iter()
+        .filter_map(|(k, v)| Some((k.as_str(), v.as_usize()?)))
+        .collect();
+    items.sort_by_key(|&(_, tid)| tid);
+
+    let mut out = Vec::with_capacity(target_count);
+    let mut seen = HashSet::with_capacity(target_count * 2);
+    for (raw_p, _) in items {
+        let Some(s) = decode_gpt2_utf8(raw_p) else {
+            continue;
+        };
+        let bytes = s.as_bytes();
+        if bytes.len() < 2 || bytes.len() > 24 {
+            continue;
+        }
+        // Pure printable ASCII + tab/newline only; skip pure digit runs (handled by SWAR R2L BitPack)
+        if !bytes
+            .iter()
+            .all(|&b| b == b'\t' || b == b'\n' || (32..127).contains(&b))
+        {
+            continue;
+        }
+        if bytes.iter().all(|b| b.is_ascii_digit()) {
+            continue;
+        }
+        if seen.insert(s.clone()) {
+            out.push(s);
+            if out.len() >= target_count {
+                break;
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// Harvest valid UTF-8 CJK extension tokens (Simplified/Traditional Chinese chars & words,
+/// Hangul syllables, and high-frequency Unicode symbols/math/box-drawing/emoji) from Qwen's 248k vocab.
+fn harvest_cjk_and_unicode_extension(
+    qwen_path: &Path,
+    existing: &HashSet<String>,
+    max_single_chars: usize,
+    max_cjk_words: usize,
+) -> Result<(Vec<char>, Vec<String>), String> {
+    let raw = fs::read_to_string(qwen_path)
+        .map_err(|e| format!("failed to read {}: {e}", qwen_path.display()))?;
+    let obj = JsonValue::parse(&raw)?;
+    let vocab_entries = obj
+        .get("model")
+        .and_then(|m| m.get("vocab"))
+        .and_then(JsonValue::as_object)
+        .ok_or_else(|| "missing model.vocab in Qwen tokenizer.json".to_string())?;
+
+    let mut items: Vec<(&str, usize)> = vocab_entries
+        .iter()
+        .filter_map(|(k, v)| Some((k.as_str(), v.as_usize()?)))
+        .collect();
+    items.sort_by_key(|&(_, tid)| tid);
+
+    let mut singles: Vec<char> = Vec::with_capacity(max_single_chars);
+    let mut single_seen: HashSet<char> = HashSet::with_capacity(max_single_chars * 2);
+    let mut words: Vec<String> = Vec::with_capacity(max_cjk_words);
+    let mut word_seen: HashSet<String> = HashSet::with_capacity(max_cjk_words * 2);
+
+    let is_cjk_or_hangul_or_sym = |c: char| -> bool {
+        let cp = c as u32;
+        (0x4E00..=0x9FFF).contains(&cp)
+            || (0x3400..=0x4DBF).contains(&cp)
+            || (0xF900..=0xFAFF).contains(&cp)
+            || (0xAC00..=0xD7AF).contains(&cp) // Hangul syllables
+            || (0x2190..=0x27BF).contains(&cp) // Arrows, Math, Box drawing, Dingbats
+            || (0x1F300..=0x1FAFF).contains(&cp) // Emoji
+    };
+
+    for (raw_p, _) in items {
+        let Some(s) = decode_gpt2_utf8(raw_p) else {
+            continue;
+        };
+        if s.is_empty() || existing.contains(&s) {
+            continue;
+        }
+        let mut it = s.chars();
+        let Some(c0) = it.next() else {
+            continue;
+        };
+        if it.next().is_none() {
+            if singles.len() < max_single_chars
+                && is_cjk_or_hangul_or_sym(c0)
+                && single_seen.insert(c0)
+            {
+                singles.push(c0);
+            }
+        } else if words.len() < max_cjk_words {
+            let clen = s.chars().count();
+            if (2..=6).contains(&clen)
+                && s.chars().all(|c| {
+                    let cp = c as u32;
+                    (0x4E00..=0x9FFF).contains(&cp)
+                        || (0x3400..=0x4DBF).contains(&cp)
+                        || (0xAC00..=0xD7AF).contains(&cp)
+                })
+                && word_seen.insert(s.clone())
+            {
+                words.push(s);
+            }
+        }
+        if singles.len() >= max_single_chars && words.len() >= max_cjk_words {
+            break;
+        }
+    }
+    Ok((singles, words))
 }
 
 /// Harvests ASCII English words (and code identifiers) from the vocabulary of a reference BPE
@@ -667,8 +837,98 @@ fn collect_base_chars(
     base_set
 }
 
+type JaHarvestOut = (Vec<String>, HashMap<String, u64>, Vec<String>);
+
+/// Fast single-pass JA chunk harvester for extending an existing `.ctok` model (e.g. `128k -> 256k`)
+/// in seconds without re-running BPE. Scores candidate multi-char JA chunks by `freq * (clen - 1)`.
+fn harvest_top_ja_chunks_fast(
+    wiki_jsonl: &Path,
+    wiki_lines: usize,
+    extra_corpora: &[(&Path, usize)],
+    base_set: &HashSet<char>,
+    existing: &HashSet<String>,
+    max_add: usize,
+    max_pmi_texts: usize,
+) -> Result<JaHarvestOut, String> {
+    let t0 = Instant::now();
+    let mut chunk_freq: HashMap<String, u64> = HashMap::with_capacity(1_500_000);
+    let mut pmi_texts: Vec<String> = Vec::with_capacity(max_pmi_texts);
+    let mut total_lines = 0usize;
+
+    let mut scan_one = |path: &Path, limit: usize| -> Result<(), String> {
+        let f = File::open(path).map_err(|e| format!("failed to open {}: {e}", path.display()))?;
+        let mut reader = BufReader::with_capacity(1 << 20, f);
+        let mut line = String::new();
+        let mut seen = 0usize;
+        while seen < limit {
+            line.clear();
+            if reader.read_line(&mut line).map_err(|e| e.to_string())? == 0 {
+                break;
+            }
+            let text = if let Some(t) = extract_jsonl_text_fast(&line) {
+                t
+            } else {
+                continue;
+            };
+            seen += 1;
+            total_lines += 1;
+            if pmi_texts.len() < max_pmi_texts {
+                pmi_texts.push(text.clone());
+            }
+            let mut pos = 0usize;
+            let mut at_ls = true;
+            while pos < text.len() {
+                let (clen_b, next_ls) = ctok::pretokenize_v5_next(&text, pos, at_ls);
+                let chunk = &text[pos..pos + clen_b];
+                pos += clen_b;
+                at_ls = next_ls;
+                let first = chunk.chars().next().unwrap_or('\0');
+                if !first.is_ascii() && ctok::is_v5_ja_run(first) {
+                    let cc = chunk.chars().count();
+                    if (2..=12).contains(&cc) && chunk.chars().all(|c| base_set.contains(&c)) {
+                        *chunk_freq.entry(chunk.to_string()).or_insert(0) += 1;
+                    }
+                }
+            }
+        }
+        Ok(())
+    };
+
+    scan_one(wiki_jsonl, wiki_lines)?;
+    for &(p, lim) in extra_corpora {
+        scan_one(p, lim)?;
+    }
+
+    let mut cands: Vec<(u64, String)> = chunk_freq
+        .iter()
+        .filter(|(k, &cnt)| cnt >= 3 && !existing.contains(*k))
+        .map(|(k, &cnt)| {
+            let cc = k.chars().count() as u64;
+            (cnt * cc.saturating_sub(1), k.clone())
+        })
+        .collect();
+    cands.sort_unstable_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+    let added: Vec<String> = cands.into_iter().take(max_add).map(|(_, s)| s).collect();
+    println!(
+        "[JA-FastExt] Scanned {total_lines} lines -> {} unique JA chunks -> {} top SuperTokens in {:.2}s",
+        chunk_freq.len(),
+        added.len(),
+        t0.elapsed().as_secs_f64()
+    );
+    Ok((added, chunk_freq, pmi_texts))
+}
+
+/// Fast JSONL `"text"` / `"ex"` extractor (avoids full JSON DOM parse on millions of lines).
+fn extract_jsonl_text_fast(line: &str) -> Option<String> {
+    let v = JsonValue::parse(line).ok()?;
+    v.get("text")
+        .or_else(|| v.get("ex"))
+        .and_then(JsonValue::as_str)
+        .map(String::from)
+}
+
 /// Build a unified `CTOK` (`ver = 5`, Picky-SuperToken + Minimum-Token DP + `<UTF8_VEC>` + `KGLY`)
-/// for `8k`, `16k`, `32k`, `64k`, or `128k`.
+/// for `8k`, `16k`, `32k`, `64k`, `128k`, or `256k`.
 pub fn build_ctok(size: CtokSize, cfg: &BuildConfig) -> Result<(), String> {
     let t0 = Instant::now();
     let target_v = size.vocab_size();
@@ -680,7 +940,7 @@ pub fn build_ctok(size: CtokSize, cfg: &BuildConfig) -> Result<(), String> {
     } else {
         harvest_top_jis2_from_corpus(&cfg.wiki_jsonl, &jis2, 250)
     };
-    let base_set = collect_base_chars(
+    let mut base_set = collect_base_chars(
         &jis1,
         &jis2,
         &jis3,
@@ -711,15 +971,6 @@ pub fn build_ctok(size: CtokSize, cfg: &BuildConfig) -> Result<(), String> {
         .as_deref()
         .map(|p| vec![(p, cfg.extra_ja_lines)])
         .unwrap_or_default();
-    let (ja_super_tokens, ja_tok_freq, pmi_texts) = train_super_dp_ja_vocab(
-        &cfg.wiki_jsonl,
-        cfg.wiki_lines,
-        &extra_corpora,
-        &base_set,
-        size.ja_bpe_merges(),
-        size.ja_top_k_chunks(),
-        120_000,
-    )?;
 
     let mut vocab_set: HashSet<String> = ["[PAD]", "[BOS]", "[REV_BOS]", "[EOS]", "<UTF8_VEC>"]
         .into_iter()
@@ -733,11 +984,58 @@ pub fn build_ctok(size: CtokSize, cfg: &BuildConfig) -> Result<(), String> {
             vocab_set.insert(op.to_string());
         }
     }
-    for tok in ja_super_tokens {
-        if vocab_set.len() >= target_v {
-            break;
+
+    let (ja_super_tokens, ja_tok_freq, pmi_texts) = if let Some(base_p) = &cfg.base_ctok {
+        let base_tok = ctok::CombuTok::load(base_p)?;
+        for tid in 0..base_tok.vocab_size {
+            let p = base_tok.piece_str(tid);
+            if !p.is_empty() {
+                vocab_set.insert(p.to_string());
+                if p.chars().count() == 1 {
+                    if let Some(c) = p.chars().next() {
+                        base_set.insert(c);
+                    }
+                }
+            }
         }
-        vocab_set.insert(tok);
+        println!(
+            "[CTOK {}] Seeded {} pieces from base {}",
+            size.name(),
+            vocab_set.len(),
+            base_p.display()
+        );
+        harvest_top_ja_chunks_fast(
+            &cfg.wiki_jsonl,
+            cfg.wiki_lines,
+            &extra_corpora,
+            &base_set,
+            &vocab_set,
+            55_000,
+            120_000,
+        )?
+    } else {
+        train_super_dp_ja_vocab(
+            &cfg.wiki_jsonl,
+            cfg.wiki_lines,
+            &extra_corpora,
+            &base_set,
+            size.ja_bpe_merges(),
+            size.ja_top_k_chunks(),
+            120_000,
+        )?
+    };
+    let ja_add_limit = if cfg.base_ctok.is_some() {
+        vocab_set.len() + 35_000
+    } else {
+        target_v
+    };
+    let mut ja_overflow: Vec<String> = Vec::new();
+    for tok in ja_super_tokens {
+        if vocab_set.len() < ja_add_limit && vocab_set.len() < target_v {
+            vocab_set.insert(tok);
+        } else {
+            ja_overflow.push(tok);
+        }
     }
     let ja_after_bpe = vocab_set.len();
 
@@ -791,7 +1089,12 @@ pub fn build_ctok(size: CtokSize, cfg: &BuildConfig) -> Result<(), String> {
 
     // 2. 75:25 space-prefixed / bare English words & code identifiers (incl. all 52 " a".." Z")
     if let Some(qwen_p) = &cfg.qwen_tok_json {
-        let en_words = harvest_english_oed_and_code(qwen_p, 65_000)?;
+        let en_limit = if size == CtokSize::K256 {
+            72_000
+        } else {
+            65_000
+        };
+        let en_words = harvest_english_oed_and_code(qwen_p, en_limit)?;
         for w in en_words {
             en_word_rank.entry(w.clone()).or_insert(en_rank_cursor);
             en_rank_cursor += 1;
@@ -801,6 +1104,62 @@ pub fn build_ctok(size: CtokSize, cfg: &BuildConfig) -> Result<(), String> {
             if w.chars().all(|c| base_set.contains(&c)) {
                 vocab_set.insert(w);
             }
+        }
+    }
+    // 3. For K256: dedicated Code resilience (StarCoder2 / Qwen) + CJK/Hangul/Unicode extension
+    if size == CtokSize::K256 {
+        let code_src = cfg
+            .code_tok_json
+            .as_deref()
+            .or(cfg.qwen_tok_json.as_deref());
+        if let Some(code_p) = code_src {
+            let code_toks = harvest_code_tokens(code_p, 42_000)?;
+            let code_cap = vocab_set.len() + 38_000;
+            for w in code_toks {
+                if vocab_set.len() >= target_v || vocab_set.len() >= code_cap {
+                    break;
+                }
+                if w.chars().all(|c| base_set.contains(&c)) && vocab_set.insert(w.clone()) {
+                    en_word_rank.entry(w).or_insert(en_rank_cursor);
+                    en_rank_cursor += 1;
+                }
+            }
+        }
+        if let Some(qwen_p) = &cfg.qwen_tok_json {
+            let qwen_code = harvest_code_tokens(qwen_p, 40_000)?;
+            let qcode_cap = vocab_set.len() + 20_000;
+            for w in qwen_code {
+                if vocab_set.len() >= target_v || vocab_set.len() >= qcode_cap {
+                    break;
+                }
+                if w.chars().all(|c| base_set.contains(&c)) && vocab_set.insert(w.clone()) {
+                    en_word_rank.entry(w).or_insert(en_rank_cursor);
+                    en_rank_cursor += 1;
+                }
+            }
+            let (cjk_singles, cjk_words) =
+                harvest_cjk_and_unicode_extension(qwen_p, &vocab_set, 12_000, 80_000)?;
+            for ch in cjk_singles {
+                if vocab_set.len() >= target_v {
+                    break;
+                }
+                base_set.insert(ch);
+                vocab_set.insert(ch.to_string());
+            }
+            for w in cjk_words {
+                if vocab_set.len() >= target_v {
+                    break;
+                }
+                if w.chars().all(|c| base_set.contains(&c)) {
+                    vocab_set.insert(w);
+                }
+            }
+        }
+        for tok in ja_overflow {
+            if vocab_set.len() >= target_v {
+                break;
+            }
+            vocab_set.insert(tok);
         }
     }
     if vocab_set.len() < target_v {
