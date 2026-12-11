@@ -2,6 +2,19 @@
 
 All notable changes to `combu-tokenizer` (`CTOK`) are documented in this file.
 
+## [Unreleased]
+
+- **Zero-dependency morphological alignment & anti-over-specialization (`crates/ctok-train/src/quality.rs`)**:
+  - Added pure-Rust (`std`-only) vocabulary quality filters integrated across JA BPE, Picky DP pruning (sublinear length gain `(chars - 1)^0.70` + length-scaled frequency floors), English/Code harvesting, and Chinese harvesting.
+  - Eliminated all over-specialized Wikipedia template tokens, punctuation/bracket-attached tokens, unbalanced-bracket tokens, kanji/katakana+particle over-merges, multi-word EN phrases, indented code-statement fragments, >16-byte framework identifiers, and the 650 multi-digit vocab tokens previously leaked into `ctok_256k`.
+  - Added `ctok audit <model.ctok> [--strict]` CLI subcommand and workspace test `test_bundled_models_pass_strict_quality_audit` enforcing all 9 quality invariants across all 6 bundled models (`8k / 16k / 32k / 64k / 128k / 256k`).
+- **Retrained all 6 bundled models (`models/ctok_{8k,16k,32k,64k,128k,256k}`)**:
+  - Trained on diverse FineWeb2 JA + balanced JA + FineWeb-Edu EN + Mozc + Qwen reference vocabularies with strict quality gates.
+  - Unseen official JGLUE v1.1.0 morphological alignment jumped from Sudachi F1 `0.666–0.682` to **`0.756–0.835`** (UniDic F1 **`0.778–0.840`**), cutting Noun+Particle over-merge from `14.6%–41.0%` down to **`2.2%–5.3%`**.
+  - Verified **100.000% CPU ↔ CUDA bit-exact parity (`0 diffs`)** across all 6 retrained models on RTX 4080.
+- **Documentation & spec clarity**:
+  - Clarified `ver = 5` SWAR R2L-BitPack digit encoding (0 multi-digit vocab tokens) vs ID-only `encode()` lossiness in `README.md`, `README.ja.md`, and `docs/BENCHMARKS.md`.
+
 ## [1.2.0] - 2026-12-10
 
 - **Lossless bit-packed Hangul pairs & SWAR digit packing (`ver = 5`)**:

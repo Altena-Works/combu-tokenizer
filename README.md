@@ -27,7 +27,8 @@ bindings, shipped in six vocabulary sizes: **8k**, **16k**, **32k**, **64k**, **
 - Lossless without byte fallback: out-of-vocabulary codepoints and contiguous 2–7 ASCII digit
   runs (SWAR bit-parallel scan, R2L nibble-packed in bit 31 of the `u32` side-channel, **0 extra
   vocab slots**) become a single `<UTF8_VEC>` token (`encode_v2` / `decode_v2`).
-- Single-token coverage of JIS level 1–2 kanji (16k) or level 1–3 kanji (32k, 64k), 100% 1-digit/token consistency, and 100% UTF-8 character integrity.
+- Strict vocabulary quality & morphological-alignment gate (`ctok audit --strict`): **0** invalid UTF-8 tokens, **0** multi-digit vocab tokens, **0** unbalanced-bracket / noun-punct tokens, **0** kanji/katakana+particle over-merged tokens, and **0** over-specialized long templates across all 6 sizes — while holding the **#1 Japanese Pareto frontier** on unseen JGLUE (`ctok_128k` `2.14` / `ctok_256k` `2.18 ch/tok`, Sudachi F1 `0.710–0.789` / UniDic F1 `0.735–0.798`, Noun+Particle over-merge `2.3%–5.8%`).
+- Single-token coverage of JIS level 1–2 kanji (16k) or level 1–3 kanji (32k–256k), 0 multi-digit vocab tokens (2–7 digit runs handled losslessly via `ver = 5` SWAR R2L-BitPack on `<UTF8_VEC>`), and 100% UTF-8 character integrity.
 - Optional 32-dimensional per-token direction basis (`.glyph`, format `KGLY`).
 
 > **Intended use:** CTOK is designed for **new Japanese/bilingual LLM pretraining, edge/IME models,
@@ -39,12 +40,12 @@ bindings, shipped in six vocabulary sizes: **8k**, **16k**, **32k**, **64k**, **
 
 | Model | Vocab | `.ctok` (in repo) | `.glyph` (GitHub Release) | Single-token kanji / CJK coverage |
 |---|---:|---:|---:|---|
-| `models/ctok_8k/` | 8,192 | 87 KiB | 1.0 MiB | JIS 1 (2,965 / 2,965) + top-250 JIS 2 |
-| `models/ctok_16k/` | 16,384 | 178 KiB | 2.0 MiB | JIS 1–2 (6,355 / 6,355) |
-| `models/ctok_32k/` | 32,768 | 395 KiB | 4.0 MiB | JIS 1–3 (7,615 / 7,615) |
-| `models/ctok_64k/` | 65,536 | 852 KiB | 8.0 MiB | JIS 1–3 (7,615 / 7,615) |
-| `models/ctok_128k/` | 131,072 | 1.65 MiB | 16.0 MiB | JIS 1–3 (7,615 / 7,615) |
-| `models/ctok_256k/` | 262,144 | 3.38 MiB | 32.0 MiB | JIS 1–3 + CJK (ZH/KO) + StarCoder2/Qwen Code |
+| `models/ctok_8k/` | 8,192 | 79 KiB | 1.0 MiB | JIS 1 (2,965 / 2,965) + top-250 JIS 2 |
+| `models/ctok_16k/` | 16,384 | 161 KiB | 2.0 MiB | JIS 1–2 (6,355 / 6,355) |
+| `models/ctok_32k/` | 32,768 | 364 KiB | 4.0 MiB | JIS 1–3 (7,615 / 7,615) |
+| `models/ctok_64k/` | 65,536 | 801 KiB | 8.0 MiB | JIS 1–3 (7,615 / 7,615) |
+| `models/ctok_128k/` | 131,072 | 1.62 MiB | 16.0 MiB | JIS 1–3 (7,615 / 7,615) |
+| `models/ctok_256k/` | 262,144 | 3.14 MiB | 32.0 MiB | JIS 1–3 + CJK (ZH/KO) + Code |
 
 Optional `.glyph` (`KGLY` 32-dim direction basis) files for all six sizes are distributed as
 [GitHub Release assets](https://github.com/Altena-Works/combu-tokenizer/releases) rather than

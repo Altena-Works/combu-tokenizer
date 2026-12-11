@@ -14,6 +14,9 @@ use crate::jis::{
     enumerate_jis123, is_ascii_code_or_en_word, is_cjk_kanji, load_variant_pairs, CODE_OPS,
 };
 use crate::json::JsonValue;
+use crate::quality::{
+    audit_ctok_vocab, is_clean_ascii_piece, is_clean_ja_piece, is_clean_zh_piece,
+};
 
 /// Supported CTOK vocabulary size lineup (`8k`, `16k`, `32k`, `64k`, `128k`, `256k`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -73,12 +76,12 @@ impl CtokSize {
 
     fn ja_bpe_merges(self) -> usize {
         match self {
-            Self::K8 => 3_550,
-            Self::K16 => 7_000,
-            Self::K32 => 17_800,
-            Self::K64 => 40_000,
-            Self::K128 => 72_000,
-            Self::K256 => 105_000,
+            Self::K8 => 3_800,
+            Self::K16 => 7_600,
+            Self::K32 => 19_500,
+            Self::K64 => 44_000,
+            Self::K128 => 82_000,
+            Self::K256 => 120_000,
         }
     }
 
@@ -106,24 +109,28 @@ impl CtokSize {
 
     fn en_reserve(self) -> usize {
         match self {
-            Self::K8 => 950,
-            Self::K16 => 2_200,
-            Self::K32 => 6_300,
-            Self::K64 => 16_400,
-            Self::K128 => 48_000,
-            Self::K256 => 142_000,
+            Self::K8 => 700,
+            Self::K16 => 1_600,
+            Self::K32 => 4_600,
+            Self::K64 => 12_400,
+            Self::K128 => 38_000,
+            Self::K256 => 127_000,
         }
     }
 
-    fn en_supertoken_budgets(self) -> (usize, usize) {
-        // (max_2word_bigrams, max_word_punct)
+    fn en_supertoken_budgets(self, compact_profile: bool) -> (usize, usize) {
+        if !compact_profile {
+            // Default clean profile: keep English single-word / morpheme boundaries clean
+            return (0, 0);
+        }
+        // Optional compact profile: allow high-frequency English function-word bigrams only
         match self {
-            Self::K8 => (40, 20),
-            Self::K16 => (120, 60),
-            Self::K32 => (500, 200),
-            Self::K64 => (2_200, 700),
-            Self::K128 => (5_000, 1_500),
-            Self::K256 => (10_000, 3_000),
+            Self::K8 => (30, 0),
+            Self::K16 => (80, 0),
+            Self::K32 => (200, 0),
+            Self::K64 => (400, 0),
+            Self::K128 => (500, 0),
+            Self::K256 => (500, 0),
         }
     }
 
@@ -177,6 +184,9 @@ pub struct BuildConfig {
     pub qwen_tok_json: Option<PathBuf>,
     pub code_tok_json: Option<PathBuf>,
     pub out_dir: PathBuf,
+    /// Training profile: `false` = default `clean` (strict morphology & 0 over-specialized),
+    /// `true` = `compact` (allows high-frequency EN function-word bigrams).
+    pub compact_profile: bool,
 }
 
 impl BuildConfig {
@@ -199,6 +209,7 @@ impl BuildConfig {
             qwen_tok_json: find_hf_qwen_tok(),
             code_tok_json: None,
             out_dir,
+            compact_profile: false,
         }
     }
 }
@@ -300,17 +311,17 @@ fn harvest_code_tokens(path: &Path, target_count: usize) -> Result<Vec<String>, 
             continue;
         };
         let bytes = s.as_bytes();
-        if bytes.len() < 2 || bytes.len() > 24 {
+        if bytes.len() < 2 || bytes.len() > 20 {
             continue;
         }
-        // Pure printable ASCII + tab/newline only; skip pure digit runs (handled by SWAR R2L BitPack)
+        // Pure printable ASCII + tab/newline only; enforce strict anti-over-specialization & zero multi-digit
         if !bytes
             .iter()
             .all(|&b| b == b'\t' || b == b'\n' || (32..127).contains(&b))
         {
             continue;
         }
-        if bytes.iter().all(|b| b.is_ascii_digit()) {
+        if !is_clean_ascii_piece(&s) {
             continue;
         }
         if seen.insert(s.clone()) {
@@ -404,7 +415,7 @@ fn harvest_cjk_and_unicode_extension(
             {
                 ko_words.push(s);
             } else if all_zh
-                && (2..=6).contains(&clen)
+                && (2..=4).contains(&clen)
                 && zh_words.len() < max_cjk_words
                 && word_seen.insert(s.clone())
             {
@@ -459,10 +470,10 @@ pub fn harvest_english_oed_and_code(
 
     for (raw_p, _) in items {
         let s = decode_gpt2_piece(raw_p);
-        if s.len() < 2 || s.len() > 24 || !s.bytes().all(|b| (32..127).contains(&b)) {
+        if s.len() < 2 || s.len() > 20 || !s.bytes().all(|b| (32..127).contains(&b)) {
             continue;
         }
-        if is_ascii_code_or_en_word(&s) && seen.insert(s.clone()) {
+        if is_ascii_code_or_en_word(&s) && is_clean_ascii_piece(&s) && seen.insert(s.clone()) {
             if s.starts_with(' ') {
                 space_words.push(s);
             } else {
@@ -934,10 +945,11 @@ fn harvest_zh_supertokens(
     }
     let mut cands: Vec<(u64, String)> = freq
         .into_iter()
-        .filter(|(k, cnt)| *cnt >= 8 && !existing.contains(k))
+        .filter(|(k, cnt)| *cnt >= 8 && !existing.contains(k) && is_clean_zh_piece(k))
         .map(|(k, cnt)| {
             let cc = k.chars().count() as u64;
-            (cnt * (cc - 1), k)
+            let gain = (cc.saturating_sub(1) as f64).powf(0.70);
+            (((cnt as f64) * gain) as u64, k)
         })
         .collect();
     cands.sort_unstable_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
@@ -988,14 +1000,17 @@ fn harvest_top_ja_chunks_fast(
             let mut pos = 0usize;
             let mut at_ls = true;
             while pos < text.len() {
-                let (clen_b, next_ls) = ctok::pretokenize_v5_next(&text, pos, at_ls);
+                let (clen_b, next_ls) = ctok::pretokenize_v4_next(&text, pos, at_ls);
                 let chunk = &text[pos..pos + clen_b];
                 pos += clen_b;
                 at_ls = next_ls;
                 let first = chunk.chars().next().unwrap_or('\0');
-                if !first.is_ascii() && ctok::is_v5_ja_run(first) {
+                if !first.is_ascii() && crate::jis::is_v4_ja_script(first) {
                     let cc = chunk.chars().count();
-                    if (2..=12).contains(&cc) && chunk.chars().all(|c| base_set.contains(&c)) {
+                    if (2..=7).contains(&cc)
+                        && is_clean_ja_piece(chunk)
+                        && chunk.chars().all(|c| base_set.contains(&c))
+                    {
                         *chunk_freq.entry(chunk.to_string()).or_insert(0) += 1;
                     }
                 }
@@ -1011,10 +1026,21 @@ fn harvest_top_ja_chunks_fast(
 
     let mut cands: Vec<(u64, String)> = chunk_freq
         .iter()
-        .filter(|(k, &cnt)| cnt >= 3 && !existing.contains(*k))
+        .filter(|(k, &cnt)| {
+            let cc = k.chars().count();
+            let min_cnt = match cc {
+                2..=3 => 8,
+                4 => 20,
+                5 => 50,
+                6..=7 => 100,
+                _ => u64::MAX,
+            };
+            cnt >= min_cnt && !existing.contains(*k) && is_clean_ja_piece(k)
+        })
         .map(|(k, &cnt)| {
             let cc = k.chars().count() as u64;
-            (cnt * cc.saturating_sub(1), k.clone())
+            let gain = (cc.saturating_sub(1) as f64).powf(0.70);
+            (((cnt as f64) * gain) as u64, k.clone())
         })
         .collect();
     cands.sort_unstable_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
@@ -1174,7 +1200,7 @@ pub fn build_ctok(size: CtokSize, cfg: &BuildConfig) -> Result<(), String> {
 
     let mut en_word_rank: HashMap<String, usize> = HashMap::new();
     // 1. High-value English contractions + corpus-learned 2-word SuperTokens & punct-words
-    let (max_bi, max_pu) = size.en_supertoken_budgets();
+    let (max_bi, max_pu) = size.en_supertoken_budgets(cfg.compact_profile);
     let (en_bigrams, en_puncts) =
         harvest_english_supertokens(cfg.en_jsonl.as_deref(), cfg.en_lines, max_bi, max_pu);
     let mut en_rank_cursor = 0usize;
@@ -1200,7 +1226,7 @@ pub fn build_ctok(size: CtokSize, cfg: &BuildConfig) -> Result<(), String> {
     // 2. 75:25 space-prefixed / bare English words & code identifiers (incl. all 52 " a".." Z")
     if let Some(qwen_p) = &cfg.qwen_tok_json {
         let en_limit = if size == CtokSize::K256 {
-            72_000
+            95_000
         } else {
             65_000
         };
@@ -1447,6 +1473,23 @@ pub fn build_ctok(size: CtokSize, cfg: &BuildConfig) -> Result<(), String> {
         id_to_piece.len(),
         t0.elapsed().as_secs_f64()
     );
+    if let Ok(loaded) = ctok::CombuTok::from_bytes(&ctok_bytes) {
+        let rep = audit_ctok_vocab(&loaded);
+        println!(
+            "[AUDIT CTOK {}] gate={} | invalid_utf8={} multi_digit={} jp_punct={} unbal_br={} k+p={} ja_ge7={} en_punct={} ascii_gt20={} max_len={}",
+            size.name(),
+            if rep.passes_strict_gate() { "PASS" } else { "WARN" },
+            rep.invalid_utf8_tokens,
+            rep.multi_digit_tokens,
+            rep.jp_punct_attached_tokens,
+            rep.unbalanced_bracket_tokens,
+            rep.kanji_kata_particle_tokens,
+            rep.ja_overlong_ge7_tokens,
+            rep.en_word_punct_tokens,
+            rep.ascii_overlong_gt20_tokens,
+            rep.max_char_len,
+        );
+    }
     Ok(())
 }
 

@@ -12,6 +12,7 @@ use ctok::{is_v5_ja_run, pretokenize_v3, pretokenize_v4, pretokenize_v5};
 
 use crate::jis::{is_v3_ja_content, is_v4_ja_script};
 use crate::json::extract_json_string_field;
+use crate::quality::{is_clean_ja_clause_punct, is_clean_ja_piece};
 
 /// Exact BPE merge simulation matching `ctok::CombuTok`.
 pub fn bpe_sim_str(
@@ -343,6 +344,21 @@ pub fn train_bpe_from_weighted_chunks(
     base_chars: &HashSet<char>,
     target_new_merges: usize,
 ) -> (Vec<(String, String)>, HashMap<String, u64>) {
+    train_bpe_from_weighted_chunks_with_filter(
+        weighted_chunks,
+        base_chars,
+        target_new_merges,
+        false,
+    )
+}
+
+/// Weighted BPE trainer with optional morphological/anti-over-specialization quality filter.
+pub fn train_bpe_from_weighted_chunks_with_filter(
+    weighted_chunks: &[(String, u64)],
+    base_chars: &HashSet<char>,
+    target_new_merges: usize,
+    clean_ja_filter: bool,
+) -> (Vec<(String, String)>, HashMap<String, u64>) {
     let t1 = Instant::now();
 
     let mut base_sorted: Vec<char> = base_chars.iter().copied().collect();
@@ -418,15 +434,19 @@ pub fn train_bpe_from_weighted_chunks(
         let a_id = (top.pair >> 32) as u32;
         let b_id = (top.pair & 0xFFFF_FFFF) as u32;
         let new_clen = id_char_len[a_id as usize].saturating_add(id_char_len[b_id as usize]);
-        if new_clen > 16 {
+        let max_clen = if clean_ja_filter { 10 } else { 7 };
+        if new_clen > max_clen {
             pair_counts.insert(top.pair, 0);
             continue;
+        }
+        if clean_ja_filter && top.count < 8 {
+            break;
         }
         let mut merged =
             String::with_capacity(id_to_str[a_id as usize].len() + id_to_str[b_id as usize].len());
         merged.push_str(&id_to_str[a_id as usize]);
         merged.push_str(&id_to_str[b_id as usize]);
-        if vocab_set.contains(&merged) {
+        if vocab_set.contains(&merged) || (clean_ja_filter && !is_clean_ja_piece(&merged)) {
             pair_counts.insert(top.pair, 0);
             continue;
         }
@@ -608,9 +628,15 @@ pub fn train_super_dp_ja_vocab(
     collect_pmi_cap: usize,
 ) -> Result<SuperDpOutput, String> {
     let t0 = Instant::now();
-    let mut chunk_freq: HashMap<String, u64> = HashMap::with_capacity(1 << 19);
+    // Stream-mine clean 2..=7 char JA n-grams + 8..=10 char clean katakana across ALL lines
+    // (including unique cnt==1 full sentences, which make up >90% of real prose!), while
+    // also collecting a representative sample of real chunks for 3-pass Picky DP evaluation.
+    let mut sub_freq: HashMap<String, u64> = HashMap::with_capacity(1 << 20);
+    let mut dp_eval_freq: HashMap<String, u64> = HashMap::with_capacity(1 << 19);
     let mut pmi_texts: Vec<String> = Vec::with_capacity(collect_pmi_cap.min(200_000));
     let mut total_scanned = 0usize;
+    let mut total_chunks_seen = 0u64;
+    let mut offs = [0usize; 33];
 
     let mut all_sources: Vec<(&Path, usize)> = Vec::with_capacity(1 + extra_corpora.len());
     all_sources.push((corpus_path, max_lines));
@@ -648,107 +674,182 @@ pub fn train_super_dp_ja_vocab(
                 pmi_texts.push(txt.clone());
             }
 
+            let sample_for_dp = dp_eval_freq.len() < 450_000;
             for ck in pretokenize_v5(&txt) {
-                let mut it = ck.chars();
-                let Some(c0) = it.next() else { continue };
-                if it.next().is_none() {
+                let mut l = 0usize;
+                let mut all_base = true;
+                let mut first_c = '\0';
+                for (bpos, c) in ck.char_indices() {
+                    if l == 0 {
+                        first_c = c;
+                        if (c as u32) < 128 || !is_v5_ja_run(c) {
+                            all_base = false;
+                            break;
+                        }
+                    }
+                    if l >= 32 || !base_chars.contains(&c) {
+                        all_base = false;
+                        break;
+                    }
+                    offs[l] = bpos;
+                    l += 1;
+                }
+                if !all_base || l < 2 || first_c == '\0' {
                     continue;
                 }
-                if (c0 as u32) >= 128 && is_v5_ja_run(c0) {
-                    *chunk_freq.entry(ck.to_string()).or_insert(0) += 1;
+                offs[l] = ck.len();
+                total_chunks_seen += 1;
+
+                if sample_for_dp {
+                    *dp_eval_freq.entry(ck.to_string()).or_insert(0) += 1;
+                } else if let Some(v) = dp_eval_freq.get_mut(ck) {
+                    *v += 1;
                 }
+
+                // Mine all clean 2..=7 char substrings directly from EVERY real sentence chunk!
+                for i in 0..l {
+                    let max_n = (l - i).min(7);
+                    for n in 2..=max_n {
+                        let sub = &ck[offs[i]..offs[i + n]];
+                        if is_clean_ja_piece(sub) {
+                            if let Some(v) = sub_freq.get_mut(sub) {
+                                *v += 1;
+                            } else {
+                                sub_freq.insert(sub.to_string(), 1);
+                            }
+                        }
+                    }
+                }
+                // Also capture 8..=10 char clean katakana loanwords
+                if (8..=10).contains(&l) && is_clean_ja_piece(ck) {
+                    if let Some(v) = sub_freq.get_mut(ck) {
+                        *v += 1;
+                    } else {
+                        sub_freq.insert(ck.to_string(), 1);
+                    }
+                }
+            }
+
+            // Periodic low-count pruning (every 100k lines only, avoiding per-line thrashing)
+            if scanned.is_multiple_of(100_000) && sub_freq.len() > 1_800_000 {
+                sub_freq.retain(|_, v| *v >= 2);
             }
         }
         total_scanned += scanned;
     }
 
     println!(
-        "[JA-SuperDP] Scanned {total_scanned} lines -> {} unique JA chunks in {:.2}s",
-        chunk_freq.len(),
+        "[JA-SuperDP] Stream-scanned {total_scanned} lines ({total_chunks_seen} JA chunks) -> {} clean n-grams, {} DP eval chunks in {:.2}s",
+        sub_freq.len(),
+        dp_eval_freq.len(),
         t0.elapsed().as_secs_f64()
     );
 
-    let mut freq_vec: Vec<(String, u64)> = chunk_freq.into_iter().collect();
-    freq_vec.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-    freq_vec.truncate(top_k_chunks);
+    let t_mine = Instant::now();
+    let mut sub_vec: Vec<(u64, u64, String)> = sub_freq
+        .into_iter()
+        .filter(|(s, c)| {
+            let clen = s.chars().count();
+            let floor = if is_clean_ja_clause_punct(s) {
+                20
+            } else {
+                match clen {
+                    2..=3 => 8,
+                    4 => 15,
+                    5 => 25,
+                    6 => 45,
+                    7 => 75,
+                    _ => 100,
+                }
+            };
+            *c >= floor
+        })
+        .map(|(s, c)| {
+            let gain = c.saturating_mul((s.chars().count().saturating_sub(1)) as u64);
+            (gain, c, s)
+        })
+        .collect();
+    sub_vec.sort_unstable_by(|a, b| {
+        b.0.cmp(&a.0)
+            .then_with(|| b.1.cmp(&a.1))
+            .then_with(|| a.2.cmp(&b.2))
+    });
+    let cand_cap = (target_ja_tokens * 3).clamp(100_000, 320_000);
+    let cands: Vec<String> = sub_vec
+        .into_iter()
+        .take(cand_cap)
+        .map(|(_, _, s)| s)
+        .collect();
+    println!(
+        "[JA-SuperDP] Selected {} top clean candidates (2..=10ch) in {:.2}s",
+        cands.len(),
+        t_mine.elapsed().as_secs_f64()
+    );
 
-    // Stage 1: Over-generate BPE merges (1.6x target, up to 16 chars) + high-freq whole chunks
-    let over_merges = ((target_ja_tokens as f64) * 1.55) as usize;
-    let (bpe_merges, _bpe_freq) =
-        train_bpe_from_weighted_chunks(&freq_vec, base_chars, over_merges.min(72_000));
-
-    let mut cand_set: HashSet<String> = HashSet::with_capacity(over_merges + 40_000);
-    let mut cands: Vec<String> = Vec::with_capacity(over_merges + 40_000);
-    for (a, b) in bpe_merges {
-        let ab = format!("{a}{b}");
-        if cand_set.insert(ab.clone()) {
-            cands.push(ab);
-        }
-    }
-    // Add direct high-frequency whole chunks (2..=16 chars) that occur >= 12 times
-    for (ck, cnt) in &freq_vec {
-        if *cnt < 12 {
-            break;
-        }
-        let clen = ck.chars().count();
-        if (2..=16).contains(&clen)
-            && ck.chars().all(|c| base_chars.contains(&c))
-            && cand_set.insert(ck.clone())
-        {
-            cands.push(ck.clone());
-        }
-    }
-
-    // Stage 2: 2-Pass Picky DP Pruning (maximize exact tokens saved = usage * (chars - 1))
+    // Stage 2: 3-Pass Picky DP Pruning over real-sentence eval chunks (maximizes exact tokens saved)
     let t_dp = Instant::now();
-    let dp_eval_chunks = &freq_vec[..freq_vec.len().min(300_000)];
+    let mut dp_eval_chunks: Vec<(String, u64)> = dp_eval_freq.into_iter().collect();
+    dp_eval_chunks.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    dp_eval_chunks.truncate(top_k_chunks.min(450_000));
 
-    // Pass 1: prune to 1.25x target
-    let usage1 = dp_count_usage(dp_eval_chunks, &cands);
+    let score_fn =
+        |u: u64, clen: usize| -> u64 { u.saturating_mul((clen.saturating_sub(1)) as u64) };
+
+    // Pass 1: prune to 1.60x target
+    let usage1 = dp_count_usage(&dp_eval_chunks, &cands);
     let mut scored1: Vec<(u64, u64, String)> = cands
         .into_iter()
         .zip(usage1)
         .filter(|(_, u)| *u > 0)
-        .map(|(p, u)| {
-            let saved = u.saturating_mul((p.chars().count().saturating_sub(1)) as u64);
-            (saved, u, p)
-        })
+        .map(|(p, u)| (score_fn(u, p.chars().count()), u, p))
         .collect();
     scored1.sort_by(|a, b| {
         b.0.cmp(&a.0)
             .then_with(|| b.1.cmp(&a.1))
             .then_with(|| a.2.cmp(&b.2))
     });
-    let keep1 = ((target_ja_tokens as f64) * 1.25) as usize;
-    scored1.truncate(keep1);
+    scored1.truncate(((target_ja_tokens as f64) * 1.60) as usize);
     let cands2: Vec<String> = scored1.into_iter().map(|(_, _, p)| p).collect();
 
-    // Pass 2: re-count post-pruning usage and select exact top `target_ja_tokens`
-    let usage2 = dp_count_usage(dp_eval_chunks, &cands2);
+    // Pass 2: prune to 1.20x target
+    let usage2 = dp_count_usage(&dp_eval_chunks, &cands2);
     let mut scored2: Vec<(u64, u64, String)> = cands2
         .into_iter()
         .zip(usage2)
         .filter(|(_, u)| *u > 0)
-        .map(|(p, u)| {
-            let saved = u.saturating_mul((p.chars().count().saturating_sub(1)) as u64);
-            (saved, u, p)
-        })
+        .map(|(p, u)| (score_fn(u, p.chars().count()), u, p))
         .collect();
     scored2.sort_by(|a, b| {
         b.0.cmp(&a.0)
             .then_with(|| b.1.cmp(&a.1))
             .then_with(|| a.2.cmp(&b.2))
     });
-    scored2.truncate(target_ja_tokens);
+    scored2.truncate(((target_ja_tokens as f64) * 1.20) as usize);
+    let cands3: Vec<String> = scored2.into_iter().map(|(_, _, p)| p).collect();
 
-    let mut tok_freq: HashMap<String, u64> = HashMap::with_capacity(scored2.len());
-    let mut selected: Vec<String> = Vec::with_capacity(scored2.len());
-    for (_, u, p) in scored2 {
+    // Pass 3: exact top `target_ja_tokens` with zero dead tokens
+    let usage3 = dp_count_usage(&dp_eval_chunks, &cands3);
+    let mut scored3: Vec<(u64, u64, String)> = cands3
+        .into_iter()
+        .zip(usage3)
+        .filter(|(_, u)| *u > 0)
+        .map(|(p, u)| (score_fn(u, p.chars().count()), u, p))
+        .collect();
+    scored3.sort_by(|a, b| {
+        b.0.cmp(&a.0)
+            .then_with(|| b.1.cmp(&a.1))
+            .then_with(|| a.2.cmp(&b.2))
+    });
+    scored3.truncate(target_ja_tokens);
+
+    let mut tok_freq: HashMap<String, u64> = HashMap::with_capacity(scored3.len());
+    let mut selected: Vec<String> = Vec::with_capacity(scored3.len());
+    for (_, u, p) in scored3 {
         tok_freq.insert(p.clone(), u);
         selected.push(p);
     }
     println!(
-        "[JA-SuperDP] Picky DP pruned to {} high-gain SuperTokens in {:.2}s",
+        "[JA-SuperDP] 3-Pass Picky DP pruned to {} high-gain SuperTokens in {:.2}s",
         selected.len(),
         t_dp.elapsed().as_secs_f64()
     );

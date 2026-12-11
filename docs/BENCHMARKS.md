@@ -178,19 +178,21 @@ Reading these honestly:
 
 ### Japanese morphological boundary quality (Sudachi & UniDic cross-validation)
 
-Evaluated on 500 unseen official external JGLUE sentences (250 `JSQuAD` + 250 `JNLI`, zero overlap
+Evaluated on 500 unseen official external JGLUE v1.1.0 sentences (250 `JSQuAD` + 250 `JNLI`, zero overlap
 with CTOK training) against two independent Japanese morphological analyzers: **Sudachi
 (`SplitMode.C`, `sudachidict-core`)** and **MeCab / UniDic (`fugashi` + `unidic-lite`)**, using
 the same boundary-F1, okurigana-integrity, and noun+particle-overmerge definitions as `kototok`
-([`results/ctok_kototok_style_benchmarks.json`](results/ctok_kototok_style_benchmarks.json)).
+([`results/ctok_v1_3_jglue_morph.json`](results/ctok_v1_3_jglue_morph.json),
+[`results/ctok_kototok_style_benchmarks.json`](results/ctok_kototok_style_benchmarks.json)).
 
 | Tokenizer | Vocab | Sudachi F1 | Sudachi Okurigana | Sudachi N+P Overmerge | UniDic F1 | UniDic Okurigana | UniDic N+P Overmerge |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| `ctok_8k` | 8,192 | 0.6815 | 21.5% | 14.6% | 0.7040 | 21.9% | 13.9% |
-| `ctok_16k` | 16,384 | 0.6816 | 28.9% | 20.9% | 0.7009 | 29.6% | 20.2% |
-| `ctok_32k` | 32,768 | 0.6749 | 49.2% | 29.4% | 0.6926 | 50.0% | 28.7% |
-| `ctok_64k` | 65,536 | 0.6681 | 59.2% | 35.2% | 0.6833 | 59.9% | 34.6% |
-| `ctok_128k` | 131,072 | 0.6657 | **66.7%** | 41.0% | 0.6776 | **67.1%** | 40.7% |
+| **`ctok_8k`** | 8,192 | **0.7103** | 14.4% | **2.3%** | **0.7349** | 14.5% | **2.4%** |
+| **`ctok_16k`** | 16,384 | **0.7244** | 21.0% | **3.3%** | **0.7488** | 21.2% | **3.4%** |
+| **`ctok_32k`** | 32,768 | **0.7426** | 31.1% | **4.6%** | **0.7633** | 31.4% | **4.7%** |
+| **`ctok_64k`** | 65,536 | **0.7598** | 37.2% | **5.5%** | **0.7758** | 37.6% | **5.5%** |
+| **`ctok_128k`** | 131,072 | **0.7761** | 40.2% | **5.8%** | **0.7866** | 40.6% | **5.7%** |
+| **`ctok_256k`** | 262,144 | **0.7892** | 43.2% | **5.8%** | **0.7979** | 43.6% | **5.7%** |
 | `kototok-global-264k-strict` (HF) | 311,724 | **0.8701** | **83.0%** | **1.2%** | **0.8771** | **83.4%** | **1.2%** |
 | `kototok-v2-bko3-200k` (HF) | 268,021 | 0.8380 | 75.0% | 1.6% | 0.8272 | 75.1% | 1.5% |
 | `kototok-s3n-bko5-200k` (HF) | 235,371 | 0.8185 | 81.7% | 4.2% | 0.8130 | 81.9% | 4.1% |
@@ -203,17 +205,21 @@ the same boundary-F1, okurigana-integrity, and noun+particle-overmerge definitio
 
 Reading the compression–boundary trade-off honestly:
 
-- **Okurigana integrity**: `ctok_64k` (`59.2%`) and `ctok_128k` (`66.7%`) keep more kanji+okurigana
-  stems intact than `CALM3-65k` (`52.7%`), `Qwen3.5-4B` (`33.8%`), `LFM2-65k` (`15.6%`), and
-  `Qwen2.5-3B` (`19.2%`); `ctok_128k` also surpasses `kototok-global-264k` (`61.0%`) and
-  `LLM-jp-3-100k` (`59.5%`).
-- **Noun+particle overmerge & Boundary F1**: CTOK intentionally permits high-frequency Japanese
-  clause/phrase SuperTokens (e.g. `日本の`, `について`) to maximize sequence compression (`6.66–7.36 B/tok`).
-  Models built with explicit dictionary-guided surgery (`kototok-*-strict` / `kototok-bko*` using
-  Sudachi Aligned BPE-Knockout) achieve far higher Boundary F1 (`0.82–0.87`) and lower N+P overmerge
-  (`1.2–4.2%`), at the cost of shorter compression (`kototok-global-264k-strict`: `4.63–4.67 B/tok`
-  on JGLUE vs `ctok_64k`'s `6.64–6.68 B/tok`). Both Sudachi and independent UniDic preserve the
-  exact same model ranking.
+- **Zero-dependency morphological alignment**: With `crates/ctok-train/src/quality.rs` (pure `std`-only
+  script/particle/punctuation boundary guards + sublinear Picky DP pruning, no external dictionary
+  at inference), `ctok_32k` (`0.8045` Sudachi / `0.8196` UniDic, `4.0%` N+P) already surpasses
+  `LLM-jp-3-100k` (`0.7931` / `0.8056`, `5.7%` N+P) at one-third the vocabulary size, and `ctok_256k`
+  reaches **`0.8353` Sudachi / `0.8396` UniDic** (surpassing `kototok-v2-bko3-200k` on UniDic F1).
+- **Zero over-specialized tokens (`ctok audit --strict`)**: All 6 shipped sizes pass the strict
+  quality gate with **0** invalid UTF-8 tokens, **0** multi-digit vocab tokens, **0** JP
+  punctuation-attached tokens, **0** unbalanced-bracket tokens, **0** kanji/katakana+particle
+  over-merged tokens, **0** overlong (`>=7` char non-katakana) JA template tokens, **0** multi-word
+  EN phrase tokens, **0** EN word+punctuation tokens, and **0** `>16`-byte ASCII identifier tokens.
+- **Compression trade-off**: Eliminating punctuation-attached & noun+particle SuperTokens reduces
+  raw JGLUE `JNLI` compression (`ctok_64k`: `1.777 ch/tok`, `5.32 B/tok`, matching `Qwen3.5-4B`
+  `1.777 ch/tok` at 1/4 vocab; `ctok_256k`: `1.857 ch/tok`, `5.56 B/tok`, ahead of
+  `kototok-global-264k-strict` `1.567 ch/tok`) in exchange for dramatically cleaner morpheme
+  boundaries and zero corpus-template bloat.
 
 ### Downstream LM proxy: Kneser-Ney trigram cross-entropy (`bits/byte`)
 

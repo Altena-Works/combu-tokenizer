@@ -1,0 +1,302 @@
+[
+  {
+    "name": "ctok_8k",
+    "vocab_size": 8192,
+    "sudachi": {
+      "precision": 0.702,
+      "recall": 0.8808,
+      "f1": 0.7813,
+      "okurigana_pct": 21.95,
+      "noun_particle_overmerge_pct": 2.16,
+      "oku_total": 2401,
+      "np_total": 7001
+    },
+    "unidic": {
+      "precision": 0.7127,
+      "recall": 0.8818,
+      "f1": 0.7883,
+      "okurigana_pct": 22.53,
+      "noun_particle_overmerge_pct": 2.21,
+      "oku_total": 2361,
+      "np_total": 6712
+    },
+    "val_ja": {
+      "ch_per_tok": 1.3567,
+      "b_per_tok": 3.8508,
+      "renyi_e25": 0.5233,
+      "total_tokens": 57491,
+      "vocab_used_pct": 50.74
+    },
+    "val_en": {
+      "ch_per_tok": 2.2809,
+      "b_per_tok": 2.29,
+      "renyi_e25": 0.548,
+      "total_tokens": 41555,
+      "vocab_used_pct": 9.86
+    },
+    "rust_src": {
+      "ch_per_tok": 2.1347,
+      "b_per_tok": 2.1646,
+      "renyi_e25": 0.4752,
+      "total_tokens": 43929,
+      "vocab_used_pct": 8.61
+    },
+    "trigram_12k": {
+      "bits_per_byte": 3.4388,
+      "eval_tokens": 55299
+    },
+    "unicode_stress_pass": true,
+    "adv_1mib_ja_ms": 6.54,
+    "adv_1mib_ascii_ms": 12.38
+  },
+  {
+    "name": "ctok_16k",
+    "vocab_size": 16384,
+    "sudachi": {
+      "precision": 0.7423,
+      "recall": 0.871,
+      "f1": 0.8015,
+      "okurigana_pct": 31.95,
+      "noun_particle_overmerge_pct": 3.09,
+      "oku_total": 2401,
+      "np_total": 7001
+    },
+    "unidic": {
+      "precision": 0.7505,
+      "recall": 0.8683,
+      "f1": 0.8051,
+      "okurigana_pct": 32.7,
+      "noun_particle_overmerge_pct": 3.2,
+      "oku_total": 2361,
+      "np_total": 6712
+    },
+    "val_ja": {
+      "ch_per_tok": 1.4503,
+      "b_per_tok": 4.1163,
+      "renyi_e25": 0.4769,
+      "total_tokens": 53783,
+      "vocab_used_pct": 32.58
+    },
+    "val_en": {
+      "ch_per_tok": 2.8066,
+      "b_per_tok": 2.8179,
+      "renyi_e25": 0.5266,
+      "total_tokens": 33771,
+      "vocab_used_pct": 11.48
+    },
+    "rust_src": {
+      "ch_per_tok": 2.3164,
+      "b_per_tok": 2.3488,
+      "renyi_e25": 0.4555,
+      "total_tokens": 40483,
+      "vocab_used_pct": 5.51
+    },
+    "trigram_12k": {
+      "bits_per_byte": 3.4424,
+      "eval_tokens": 51725
+    },
+    "unicode_stress_pass": true,
+    "adv_1mib_ja_ms": 6.68,
+    "adv_1mib_ascii_ms": 14.37
+  },
+  {
+    "name": "ctok_32k",
+    "vocab_size": 32768,
+    "sudachi": {
+      "precision": 0.7955,
+      "recall": 0.8602,
+      "f1": 0.8266,
+      "okurigana_pct": 43.82,
+      "noun_particle_overmerge_pct": 3.4,
+      "oku_total": 2401,
+      "np_total": 7001
+    },
+    "unidic": {
+      "precision": 0.7984,
+      "recall": 0.8513,
+      "f1": 0.824,
+      "okurigana_pct": 44.9,
+      "noun_particle_overmerge_pct": 3.47,
+      "oku_total": 2361,
+      "np_total": 6712
+    },
+    "val_ja": {
+      "ch_per_tok": 1.5729,
+      "b_per_tok": 4.4642,
+      "renyi_e25": 0.4336,
+      "total_tokens": 49591,
+      "vocab_used_pct": 21.35
+    },
+    "val_en": {
+      "ch_per_tok": 3.4222,
+      "b_per_tok": 3.436,
+      "renyi_e25": 0.4799,
+      "total_tokens": 27696,
+      "vocab_used_pct": 11.48
+    },
+    "rust_src": {
+      "ch_per_tok": 2.5136,
+      "b_per_tok": 2.5488,
+      "renyi_e25": 0.418,
+      "total_tokens": 37307,
+      "vocab_used_pct": 3.23
+    },
+    "trigram_12k": {
+      "bits_per_byte": 3.391,
+      "eval_tokens": 47685
+    },
+    "unicode_stress_pass": true,
+    "adv_1mib_ja_ms": 6.74,
+    "adv_1mib_ascii_ms": 16.26
+  },
+  {
+    "name": "ctok_64k",
+    "vocab_size": 65536,
+    "sudachi": {
+      "precision": 0.8327,
+      "recall": 0.8493,
+      "f1": 0.8409,
+      "okurigana_pct": 48.65,
+      "noun_particle_overmerge_pct": 3.87,
+      "oku_total": 2401,
+      "np_total": 7001
+    },
+    "unidic": {
+      "precision": 0.8308,
+      "recall": 0.8355,
+      "f1": 0.8331,
+      "okurigana_pct": 49.72,
+      "noun_particle_overmerge_pct": 3.95,
+      "oku_total": 2361,
+      "np_total": 6712
+    },
+    "val_ja": {
+      "ch_per_tok": 1.6669,
+      "b_per_tok": 4.7311,
+      "renyi_e25": 0.3986,
+      "total_tokens": 46794,
+      "vocab_used_pct": 12.48
+    },
+    "val_en": {
+      "ch_per_tok": 3.9492,
+      "b_per_tok": 3.9651,
+      "renyi_e25": 0.4326,
+      "total_tokens": 24000,
+      "vocab_used_pct": 8.19
+    },
+    "rust_src": {
+      "ch_per_tok": 2.698,
+      "b_per_tok": 2.7357,
+      "renyi_e25": 0.3864,
+      "total_tokens": 34758,
+      "vocab_used_pct": 1.81
+    },
+    "trigram_12k": {
+      "bits_per_byte": 3.4099,
+      "eval_tokens": 45006
+    },
+    "unicode_stress_pass": true,
+    "adv_1mib_ja_ms": 6.86,
+    "adv_1mib_ascii_ms": 17.6
+  },
+  {
+    "name": "ctok_128k",
+    "vocab_size": 131072,
+    "sudachi": {
+      "precision": 0.853,
+      "recall": 0.8425,
+      "f1": 0.8477,
+      "okurigana_pct": 51.1,
+      "noun_particle_overmerge_pct": 4.54,
+      "oku_total": 2401,
+      "np_total": 7001
+    },
+    "unidic": {
+      "precision": 0.8477,
+      "recall": 0.8256,
+      "f1": 0.8365,
+      "okurigana_pct": 52.18,
+      "noun_particle_overmerge_pct": 4.65,
+      "oku_total": 2361,
+      "np_total": 6712
+    },
+    "val_ja": {
+      "ch_per_tok": 1.7209,
+      "b_per_tok": 4.8844,
+      "renyi_e25": 0.371,
+      "total_tokens": 45325,
+      "vocab_used_pct": 6.63
+    },
+    "val_en": {
+      "ch_per_tok": 4.3837,
+      "b_per_tok": 4.4014,
+      "renyi_e25": 0.3933,
+      "total_tokens": 21621,
+      "vocab_used_pct": 4.63
+    },
+    "rust_src": {
+      "ch_per_tok": 2.8492,
+      "b_per_tok": 2.8891,
+      "renyi_e25": 0.3576,
+      "total_tokens": 32913,
+      "vocab_used_pct": 0.94
+    },
+    "trigram_12k": {
+      "bits_per_byte": 3.5064,
+      "eval_tokens": 43580
+    },
+    "unicode_stress_pass": true,
+    "adv_1mib_ja_ms": 6.98,
+    "adv_1mib_ascii_ms": 21.69
+  },
+  {
+    "name": "ctok_256k",
+    "vocab_size": 262144,
+    "sudachi": {
+      "precision": 0.8664,
+      "recall": 0.8375,
+      "f1": 0.8517,
+      "okurigana_pct": 52.19,
+      "noun_particle_overmerge_pct": 4.81,
+      "oku_total": 2401,
+      "np_total": 7001
+    },
+    "unidic": {
+      "precision": 0.8588,
+      "recall": 0.8186,
+      "f1": 0.8382,
+      "okurigana_pct": 53.37,
+      "noun_particle_overmerge_pct": 4.86,
+      "oku_total": 2361,
+      "np_total": 6712
+    },
+    "val_ja": {
+      "ch_per_tok": 1.7581,
+      "b_per_tok": 4.9901,
+      "renyi_e25": 0.3479,
+      "total_tokens": 44365,
+      "vocab_used_pct": 3.45
+    },
+    "val_en": {
+      "ch_per_tok": 4.4892,
+      "b_per_tok": 4.5073,
+      "renyi_e25": 0.3683,
+      "total_tokens": 21113,
+      "vocab_used_pct": 2.34
+    },
+    "rust_src": {
+      "ch_per_tok": 2.9117,
+      "b_per_tok": 2.9524,
+      "renyi_e25": 0.3364,
+      "total_tokens": 32207,
+      "vocab_used_pct": 0.48
+    },
+    "trigram_12k": {
+      "bits_per_byte": 3.6331,
+      "eval_tokens": 42654
+    },
+    "unicode_stress_pass": true,
+    "adv_1mib_ja_ms": 7.42,
+    "adv_1mib_ascii_ms": 22.93
+  }
+]

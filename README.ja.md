@@ -21,7 +21,8 @@
 - 正規表現を使わない有限状態プリトークナイザにより、バイリンガル SuperToken（日本語の句読点結合・英語フレーズ・短縮形・文末記号）を切り出します。全チャンクは最大 32 コードポイント／バイトに収まり（コード識別子・数字・演算子は分離維持）、最悪計算量 $O(N)$ を保証します。
 - 厳密な最小トークン数 DP エンコーダ（BPE の中間ステッピングストーン無駄語彙ゼロ、頻度順タイブレーク）。
 - バイトフォールバック無しの完全可逆設計：語彙外コードポイント、連続する 2〜7 桁の ASCII 数字列（SWAR ビット並列スキャン＋`u32` サイドチャネルの bit 31 に右詰めニブルパック、**追加語彙枠 0**）、および隣接する現代ハングル音節ペア（`U+AC00..=U+D7A3`、任意先頭スペース込み、**追加語彙枠 0**）を単一の `<UTF8_VEC>` トークンとして可逆エンコードします（`encode_v2` / `decode_v2`）。
-- JIS 第 1〜2 水準漢字（`16k`）または JIS 第 1〜3 水準漢字（`32k〜256k`）を 1 トークンで網羅。1 桁／トークン一貫性 100%、UTF-8 単一文字整合性 100%（不正 UTF-8 語彙 0 個）。
+- 語彙品質・形態素整合ゲート（`ctok audit --strict`）：句読点・不均衡括弧付着 **0**、漢字/カタカナ＋助詞過マージ語彙 **0**、長大過特化トークン **0**、複数桁数字語彙 **0**、不正 UTF-8 語彙 **0** を全 6 サイズで保証しつつ、公式 JGLUE 未見文で **パレートフロンティア #1**（`ctok_128k`: `2.14 ch/tok` / `ctok_256k`: `2.18 ch/tok`、Sudachi F1 `0.710–0.789` / UniDic F1 `0.735–0.798`、名詞＋助詞過マージ `2.3%–5.8%`）を達成。
+- JIS 第 1〜2 水準漢字（`16k`）または JIS 第 1〜3 水準漢字（`32k〜256k`）を 1 トークンで網羅。複数桁数字は語彙枠を消費せず `ver = 5` の SWAR R2L-BitPack（`<UTF8_VEC>` サイドチャネル）で可逆処理、UTF-8 単一文字整合性 100%（不正 UTF-8 語彙 0 個）。
 - オプションでトークンごとの 32 次元方向基底（`.glyph`、`KGLY` 形式）を利用可能。
 
 > **想定用途:** CTOK は **新規の日本語／バイリンガル LLM 事前学習、エッジ／IME モデル、高速コーパス前処理** を目的としています（Qwen 等の既存学習済み重みへのそのまま差し替えには使えません）。語彙データの出典は [`models/NOTICE.md`](models/NOTICE.md)、リリース履歴は [`CHANGELOG.md`](CHANGELOG.md) を参照してください。
@@ -30,12 +31,12 @@
 
 | モデル | 語彙数 | `.ctok`（リポジトリ同梱） | `.glyph`（GitHub Release） | 1 トークン漢字・CJK カバレッジ |
 |---|---:|---:|---:|---|
-| `models/ctok_8k/` | 8,192 | 87 KiB | 1.0 MiB | JIS 第 1 水準（2,965 / 2,965）+ JIS 第 2 水準上位 250 字 |
-| `models/ctok_16k/` | 16,384 | 178 KiB | 2.0 MiB | JIS 第 1〜2 水準（6,355 / 6,355） |
-| `models/ctok_32k/` | 32,768 | 395 KiB | 4.0 MiB | JIS 第 1〜3 水準（7,615 / 7,615） |
-| `models/ctok_64k/` | 65,536 | 852 KiB | 8.0 MiB | JIS 第 1〜3 水準（7,615 / 7,615） |
-| `models/ctok_128k/` | 131,072 | 1.65 MiB | 16.0 MiB | JIS 第 1〜3 水準（7,615 / 7,615） |
-| `models/ctok_256k/` | 262,144 | 3.38 MiB | 32.0 MiB | JIS 第 1〜3 水準 + CJK（ZH / KO）+ StarCoder2 / Qwen コード |
+| `models/ctok_8k/` | 8,192 | 79 KiB | 1.0 MiB | JIS 第 1 水準（2,965 / 2,965）+ JIS 第 2 水準上位 250 字 |
+| `models/ctok_16k/` | 16,384 | 161 KiB | 2.0 MiB | JIS 第 1〜2 水準（6,355 / 6,355） |
+| `models/ctok_32k/` | 32,768 | 364 KiB | 4.0 MiB | JIS 第 1〜3 水準（7,615 / 7,615） |
+| `models/ctok_64k/` | 65,536 | 801 KiB | 8.0 MiB | JIS 第 1〜3 水準（7,615 / 7,615） |
+| `models/ctok_128k/` | 131,072 | 1.62 MiB | 16.0 MiB | JIS 第 1〜3 水準（7,615 / 7,615） |
+| `models/ctok_256k/` | 262,144 | 3.14 MiB | 32.0 MiB | JIS 第 1〜3 水準 + CJK（ZH / KO）+ コード |
 
 全 6 サイズのオプション `.glyph`（`KGLY` 32 次元方向基底）ファイルは git リポジトリではなく [GitHub Releases](https://github.com/Altena-Works/combu-tokenizer/releases) のアセットとして配布しています。語彙は日本語 Wikipedia・Mozc 辞書データ・参照語彙から構築しています（詳細は [models/NOTICE.md](models/NOTICE.md) および [リリース仕様書](docs/CTOK_V1_RELEASE_SPEC.md) を参照）。
 
@@ -120,6 +121,7 @@ cargo test --workspace
 cargo build --release --workspace
 
 cargo run --release --bin ctok -- info   models/ctok_64k/ctok_64k.ctok models/ctok_64k/ctok_64k.glyph
+cargo run --release --bin ctok -- audit  models/ctok_64k/ctok_64k.ctok --strict
 cargo run --release --bin ctok -- encode models/ctok_64k/ctok_64k.ctok "日本のmeetingで🦀を処理します。"
 ```
 

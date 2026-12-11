@@ -1656,13 +1656,18 @@ impl CombuTok {
     }
 
     #[inline(always)]
-    pub fn piece_str(&self, tid: usize) -> &str {
+    pub fn piece_bytes(&self, tid: usize) -> &[u8] {
         if tid >= self.vocab_size {
-            return "";
+            return &[];
         }
         let s = self.vocab_offsets[tid] as usize;
         let e = self.vocab_offsets[tid + 1] as usize;
-        std::str::from_utf8(&self.vocab_bytes[s..e]).unwrap_or("")
+        &self.vocab_bytes[s..e]
+    }
+
+    #[inline(always)]
+    pub fn piece_str(&self, tid: usize) -> &str {
+        std::str::from_utf8(self.piece_bytes(tid)).unwrap_or("")
     }
 
     #[inline(always)]

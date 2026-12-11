@@ -6,6 +6,7 @@ use ctok_train::{
     builder::{build_ctok, build_glyph_from_tokenizer_json, BuildConfig, CtokSize},
     chart::render_fair_dashboard_file,
     export::export_hf_json_to_ctok,
+    quality::audit_ctok_vocab,
 };
 use std::env;
 use std::fs::File;
@@ -21,13 +22,14 @@ fn usage() -> ! {
   ctok encode     <model.ctok> [--gpu [--device N]] <text>
   ctok decode     <model.ctok> <id1,id2,...>
   ctok verify     <model.ctok> [model.glyph]
+  ctok audit      <model.ctok> [--strict]
   ctok gpu-info
   ctok verify-gpu <model.ctok> [--device N] [--file <lines.txt>]
   ctok gpu-bench  <model.ctok> <lines.txt> [--repeat N] [--iters N] [--device N]
   ctok export     <tokenizer.json> <out.ctok> [--version 1|2]
   ctok chart      <ctok_fair_results.json> <out.svg>
   ctok glyph      <tokenizer.json> <out.glyph> [--kanji-dims 20] [--kana-dims 8] [--mozc-single-kanji <dir>]
-  ctok train      --size 8k|16k|32k|64k|128k|256k --wiki-jsonl <path> [--wiki-lines 400000] [--extra-ja-jsonl <path>] [--extra-ja-lines 250000] [--en-jsonl <path>] [--en-lines 50000] [--zh-jsonl <path>] [--zh-lines 50000] [--mozc-dict <dir>] [--mozc-single-kanji <dir>] [--base-16k <json>] [--base-ctok <ctok>] [--qwen-tok <json>] [--code-tok <json>] [--out-dir <dir>]"
+  ctok train      --size 8k|16k|32k|64k|128k|256k --wiki-jsonl <path> [--wiki-lines 400000] [--extra-ja-jsonl <path>] [--extra-ja-lines 250000] [--en-jsonl <path>] [--en-lines 50000] [--zh-jsonl <path>] [--zh-lines 50000] [--mozc-dict <dir>] [--mozc-single-kanji <dir>] [--base-16k <json>] [--base-ctok <ctok>] [--qwen-tok <json>] [--code-tok <json>] [--profile clean|compact] [--out-dir <dir>]"
     );
     process::exit(2);
 }
@@ -100,6 +102,17 @@ fn parse_train_args(args: &[String]) -> (CtokSize, BuildConfig) {
             }
             "--code-tok" if i + 1 < args.len() => {
                 cfg.code_tok_json = Some(PathBuf::from(&args[i + 1]));
+                i += 2;
+            }
+            "--profile" if i + 1 < args.len() => {
+                match args[i + 1].to_ascii_lowercase().as_str() {
+                    "clean" => cfg.compact_profile = false,
+                    "compact" => cfg.compact_profile = true,
+                    other => {
+                        eprintln!("Error: unsupported --profile '{other}' (use clean|compact)");
+                        process::exit(2);
+                    }
+                }
                 i += 2;
             }
             "--out-dir" if i + 1 < args.len() => {
@@ -621,6 +634,55 @@ fn main() {
                 samples.len(),
                 samples.len()
             );
+        }
+        "audit" => {
+            let strict = args.iter().skip(3).any(|a| a == "--strict");
+            let rep = audit_ctok_vocab(&tok);
+            let gate = if rep.passes_strict_gate() {
+                "PASS"
+            } else {
+                "FAIL"
+            };
+            println!(
+                "AUDIT {gate}: {} (ver={}, V={}, max_char_len={})",
+                model_path, rep.version, rep.vocab_size, rep.max_char_len
+            );
+            println!("  invalid_utf8_tokens        : {}", rep.invalid_utf8_tokens);
+            println!("  multi_digit_tokens         : {}", rep.multi_digit_tokens);
+            println!(
+                "  jp_punct_attached_tokens   : {}",
+                rep.jp_punct_attached_tokens
+            );
+            println!(
+                "  unbalanced_bracket_tokens  : {}",
+                rep.unbalanced_bracket_tokens
+            );
+            println!(
+                "  kanji_kata_particle_tokens : {}",
+                rep.kanji_kata_particle_tokens
+            );
+            println!(
+                "  ja_overlong_ge7_tokens     : {}",
+                rep.ja_overlong_ge7_tokens
+            );
+            println!("  en_multiword_tokens        : {}", rep.en_multiword_tokens);
+            println!(
+                "  en_word_punct_tokens       : {}",
+                rep.en_word_punct_tokens
+            );
+            println!(
+                "  ascii_overlong_gt20_tokens : {}",
+                rep.ascii_overlong_gt20_tokens
+            );
+            if !rep.sample_violations.is_empty() {
+                println!("  sample_violations:");
+                for (tok_s, kind) in &rep.sample_violations {
+                    println!("    [{kind}] {tok_s:?}");
+                }
+            }
+            if strict && !rep.passes_strict_gate() {
+                process::exit(1);
+            }
         }
         _ => usage(),
     }

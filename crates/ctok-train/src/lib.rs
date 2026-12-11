@@ -9,3 +9,4 @@ pub mod glyph;
 pub mod jis;
 pub mod json;
 pub mod linalg;
+pub mod quality;
